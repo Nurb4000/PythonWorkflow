@@ -32,11 +32,44 @@ from pathlib import Path
 # can be imported in a bare environment (the suite normally provides one via conftest).
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-readme-consistency")
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-README = REPO_ROOT / "README.md"
-API_DIR = REPO_ROOT / "backend" / "app" / "api"
-MAIN = REPO_ROOT / "backend" / "app" / "main.py"
-STEP_EXECUTORS = REPO_ROOT / "backend" / "app" / "services" / "step_executors.py"
+def _find_app_root() -> Path:
+    """Directory that contains the ``app`` package (where ``main.py`` lives).
+
+    Normal (local/CI): the test lives at ``<root>/backend/tests/``, so the app
+    root is ``<root>/backend``. Docker compose mounts ``./backend`` flat to
+    ``/app``, so the test lives at ``/app/tests/`` and the app package is at
+    ``/app/app``. A single upward search for a directory holding ``app/main.py``
+    covers both layouts; no hard-coded ``parents[N]`` assumption.
+    """
+    here = Path(__file__).resolve()
+    for base in [here] + list(here.parents):
+        if (base / "app" / "main.py").is_file():
+            return base
+    flat = Path("/app")
+    if (flat / "app" / "main.py").is_file():
+        return flat
+    return here.parents[1]  # <root>/backend historical default
+
+
+def _find_readme() -> Path:
+    """Locate ``README.md`` across layouts.
+
+    Walk upward from this test for a directory that contains it. In the flat
+    container mount ``README.md`` is mounted at ``/app/README.md``, which the
+    walk finds at the app-root level; locally it is found at the repo root.
+    """
+    here = Path(__file__).resolve()
+    for base in [here] + list(here.parents):
+        if (base / "README.md").is_file():
+            return base / "README.md"
+    return here.parents[2] / "README.md"  # historical default (raises if absent)
+
+
+APP_ROOT = _find_app_root()
+README = _find_readme()
+API_DIR = APP_ROOT / "app" / "api"
+MAIN = APP_ROOT / "app" / "main.py"
+STEP_EXECUTORS = APP_ROOT / "app" / "services" / "step_executors.py"
 
 # Endpoint code blocks introduced for the previously-undocumented feature areas.
 NEW_FEATURE_HEADERS = [
