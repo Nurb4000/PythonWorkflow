@@ -375,7 +375,13 @@ class AuthService:
                     select(User.password_changed_at).where(User.id == user_id)
                 )
                 changed_at = row.scalar_one_or_none()
-                if changed_at is not None and iat < changed_at:
+                if changed_at is None:
+                    return False
+                # ``iat`` is a JWT NumericDate (int epoch seconds); ``password_changed_at``
+                # is a tz-aware DateTime. Compare in the same domain by turning iat into a
+                # UTC datetime, so the "<" never mixes int and datetime.
+                iat_dt = datetime.fromtimestamp(int(iat), tz=timezone.utc)
+                if iat_dt < changed_at:
                     return True
         return False
 
