@@ -55,8 +55,10 @@ def _find_readme() -> Path:
     """Locate ``README.md`` across layouts.
 
     Walk upward from this test for a directory that contains it. In the flat
-    container mount ``README.md`` is mounted at ``/app/README.md``, which the
-    walk finds at the app-root level; locally it is found at the repo root.
+    container mount ``README.md`` is mounted at the top level (``/README.md``),
+    which the walk finds at the filesystem-root level; locally it is found at the
+    repo root. A top-level mount is used because a nested ``/app/README.md`` is
+    shadowed by the ``./backend:/app`` bind mount.
     """
     here = Path(__file__).resolve()
     for base in [here] + list(here.parents):
