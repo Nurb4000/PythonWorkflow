@@ -94,6 +94,9 @@ async def test_credential_keys_are_exactly_the_secrets():
         "smtp_password",
         "imap_password",
         "ldap_bind_password",
+        # G4 outgoing webhook signing secret is encrypted at rest via set_setting
+        # just like the other credentials, so it must be counted here too.
+        "webhook_secret",
         "bootstrap_admin_password",  # findings #7: bootstrap admin pw encrypted at rest
     }
 
