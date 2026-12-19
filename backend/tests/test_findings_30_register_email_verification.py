@@ -31,9 +31,13 @@ class FakeUser:
 
 
 class FakeRequest:
-    def __init__(self, data=None, url_root="http://testserver"):
+    def __init__(self, data=None, url_root="http://testserver", path="/auth/register"):
         self._data = data or {}
         self.url_root = url_root
+        # register() builds the absolute verify-link from request.url (it parses
+        # str(request.url)); a real FastAPI Request exposes .url, so the fake must
+        # too -- otherwise register() raises AttributeError on the fake.
+        self.url = f"{url_root}{path}"
 
     async def json(self):
         return self._data
