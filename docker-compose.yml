@@ -37,6 +37,11 @@ services:
       # (tests/test_readme_consistency.py) can run inside the container,
       # where only ./backend is otherwise bind-mounted flat to /app.
       - ./README.md:/app/README.md:ro
+      # Repo `scripts/` (setup_admin.py) lives at the repo root, not under
+      # backend/, so it is shadowed by the ./backend:/app mount above. Mount it
+      # in read-only so tests doing `from scripts import setup_admin` (findings
+      # #7 / N8) resolve it via the /app on PYTHONPATH.
+      - ./scripts:/app/scripts:ro
     depends_on:
       postgres:
         condition: service_healthy

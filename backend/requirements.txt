@@ -41,3 +41,9 @@ python-json-logger==2.0.7
 pytest==9.2.0             # was 7.4.3
 pytest-asyncio==1.5.0     # was 0.23.2
 ldap3>=2.9
+
+# aiosqlite: in-memory SQLite async driver used by several unit tests (findings #8,
+# N8) that spin up a real async engine against `sqlite+aiosqlite:///:memory:`.
+# Previously absent from the image, so every such test ERRORED at setup instead of
+# running -- hiding real behavior. Ships cp313 wheels, no compiler needed.
+aiosqlite==0.20.0
