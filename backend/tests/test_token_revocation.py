@@ -15,7 +15,7 @@ from app.services.auth_service import auth_service, pwd_context
 async def _make_user(db, role="user"):
     user = User(username=f"rev_{role}", email=f"{role}@rev.test",
                 password_hash=pwd_context.hash("strongpassword123"),
-                role=role, is_active=True)
+                role=role, is_active=True, is_verified=True)
     db.add(user)
     await db.commit()
     await db.refresh(user)

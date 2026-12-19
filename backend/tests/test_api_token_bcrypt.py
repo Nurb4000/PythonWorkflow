@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 
 from app.api.auth import check_api_token_cmdb_permission
-from app.services.auth_service import pwd_context
+from app.services.auth_service import pwd_context, refresh_token_index
 from app.models.auth import User, APIToken
 
 
@@ -32,6 +32,7 @@ async def _token_record(db, user, permissions, plaintext="super-secret-api-token
         user_id=user.id,
         name=f"test-{permissions}",
         token_hash=pwd_context.hash(plaintext),
+        token_index=refresh_token_index(plaintext),
         permissions=permissions,
         is_active=True,
     )
@@ -123,6 +124,7 @@ async def test_aware_expiry_valid_token_passes(db_session):
     api_token = APIToken(
         user_id=user.id, name="aware-valid",
         token_hash=pwd_context.hash("aware-valid-token"),
+        token_index=refresh_token_index("aware-valid-token"),
         permissions="cmdb_read", is_active=True,
         expires_at=datetime.now(timezone.utc) + timedelta(days=1),
     )

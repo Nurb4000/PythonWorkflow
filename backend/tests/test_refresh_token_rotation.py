@@ -8,6 +8,7 @@ successful rotation issues a successor that links back via
 detected as a leak and revokes the whole chain (RFC 8693 style).
 """
 from datetime import datetime, timedelta, timezone
+import types
 
 import pytest
 from fastapi import HTTPException
@@ -29,11 +30,16 @@ async def _make_user(db, role="user", password="strongpassword123"):
     import uuid
     user = User(username=f"rf_{role}_{uuid.uuid4().hex[:10]}", email=f"{role}@rf.test",
                 password_hash=pwd_context.hash(password),
-                role=role, is_active=True)
+                role=role, is_active=True, is_verified=True)
     db.add(user)
     await db.commit()
     await db.refresh(user)
     return user
+
+
+def _req(ip="127.0.0.1"):
+    """Minimal Request stand-in for direct login() calls (FastAPI injects this)."""
+    return types.SimpleNamespace(client=types.SimpleNamespace(host=ip), headers={})
 
 
 async def _access_token_for(db, user):
@@ -215,7 +221,7 @@ async def test_sessions_listing_excludes_rotated_away_parent(db_session):
 async def test_login_returns_usable_refresh_token(db_session):
     user = await _make_user(db_session)
     form = OAuth2PasswordRequestForm(username=user.username, password="strongpassword123")
-    resp = await login(form, db_session)
+    resp = await login(form, _req(), db_session)
     assert resp.get("refresh_token")
     result = await auth_service.rotate_refresh_token(db_session, resp["refresh_token"])
     assert result is not None
