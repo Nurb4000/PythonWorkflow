@@ -8,6 +8,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request, Depends
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from app.middleware.active_tenant import ActiveTenantMiddleware
@@ -249,6 +250,13 @@ async def add_request_id(request: Request, call_next):
 
 # E5: GZip compression for API responses
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# T3.1: Observability — capture request metrics for every HTTP request. Added last so it
+# wraps the full chain and observes final status codes (including those set by later
+# middleware / route handlers). Dependency-free; see app/services/metrics.py.
+from app.services.metrics import MetricsMiddleware, metrics_registry  # noqa: E402
+
+app.add_middleware(MetricsMiddleware)
 
 # Include routers (nginx strips /api prefix, so backend routes exclude it)
 app.include_router(workflows.router, prefix="/workflows", tags=["workflows"])
@@ -601,3 +609,45 @@ async def health_check():
         "status": overall,
         "components": components,
     }
+
+
+@app.get("/liveness", tags=["observability"])
+async def liveness():
+    """Liveness probe: 200 while the process is up, regardless of dependency health.
+
+    Kubernetes/orchestrators use this to decide whether to restart the container. It must
+    never fail closed on a downstream outage -- a healthy process with a down DB should
+    still report alive so the orchestrator doesn't thrash.
+    """
+    return {"status": "ok"}
+
+
+@app.get("/readiness", tags=["observability"])
+async def readiness():
+    """Readiness probe: 503 when the database is unreachable, else 200.
+
+    Load balancers stop routing traffic to an instance that cannot serve requests. Unlike
+    /liveness this fails closed on DB outage so the instance is marked not-ready.
+    """
+    from sqlalchemy import text
+
+    try:
+        async with async_session_factory() as db:
+            await db.execute(text("SELECT 1"))
+    except Exception as e:
+        return JSONResponse(
+            status_code=503, content={"status": "not_ready", "detail": str(e)}
+        )
+    return {"status": "ready"}
+
+
+@app.get("/metrics", tags=["observability"])
+async def metrics():
+    """Prometheus text-exposition endpoint (T3.1).
+
+    Returns in-process request counters, latency histogram, active-request gauge, uptime
+    and an app_info constant. See app/services/metrics.py for the registry.
+    """
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(metrics_registry.render(), media_type="text/version=0.0.4")
