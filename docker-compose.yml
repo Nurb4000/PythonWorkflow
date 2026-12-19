@@ -33,6 +33,10 @@ services:
     volumes:
       - ./backend:/app
       - ./knowledge-base:/app/knowledge-base
+      # README is mounted read-only so repo-vs-doc consistency tests
+      # (tests/test_readme_consistency.py) can run inside the container,
+      # where only ./backend is otherwise bind-mounted flat to /app.
+      - ./README.md:/app/README.md:ro
     depends_on:
       postgres:
         condition: service_healthy
