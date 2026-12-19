@@ -26,6 +26,11 @@ from app.services.auth_service import (
     _as_aware,
     refresh_token_index,
 )
+from app.services.password_policy import (
+    load_password_policy,
+    validate_password,
+    PasswordPolicyError,
+)
 from app.models.auth import User, Group, APIToken
 from app.models.schemas import Workflow
 from app.schemas.workflow import AuditLogEntry
@@ -413,8 +418,13 @@ async def change_password(
     if not old_password or not new_password:
         raise HTTPException(status_code=400, detail="Both old_password and new_password are required")
 
-    if len(new_password) < 8:
-        raise HTTPException(status_code=400, detail="New password must be at least 8 characters")
+    # Enforce the configured password policy (findings T3.5) instead of the old
+    # hard-coded length check.
+    try:
+        policy = await load_password_policy(db)
+        validate_password(new_password, policy)
+    except PasswordPolicyError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     # pwd_context is imported at module level (native bcrypt via auth_service).
     if not pwd_context.verify(old_password, current_user.password_hash):
@@ -762,6 +772,8 @@ async def update_user(
             "roles": user.roles or [],
             "is_active": user.is_active
         }
+    except PasswordPolicyError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except HTTPException:

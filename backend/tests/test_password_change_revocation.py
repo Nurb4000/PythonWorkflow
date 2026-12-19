@@ -98,7 +98,7 @@ async def test_change_password_revokes_refresh_and_api_tokens(db_session):
     await db_session.commit()
 
     result = await change_password(
-        {"old_password": "strongpassword123", "new_password": "brandnewpass999"},
+        {"old_password": "strongpassword123", "new_password": "BrandNewPass999"},
         current_user=user,
         db=db_session,
     )
