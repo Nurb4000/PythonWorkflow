@@ -4,7 +4,7 @@ Database models for the workflow system
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, ForeignKey, Boolean, Table, Index, text as sa_text, text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, backref
 from sqlalchemy.sql import func
 from app.core.database import Base
 
@@ -73,7 +73,11 @@ class WorkflowVersion(Base):
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    workflow = relationship("Workflow", backref="versions")
+    workflow = relationship(
+        "Workflow",
+        backref=backref("versions", cascade="all, delete-orphan"),
+        passive_deletes=True,
+    )
     creator = relationship("User", backref="workflow_versions")
 
 
