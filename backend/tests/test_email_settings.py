@@ -26,6 +26,7 @@ from app.api.system_settings import (
 from app.core.config import settings as app_settings
 from app.models.system_settings import SystemSetting
 from app.services import email_service
+from app.utils.secret_encryption import decrypt_secret
 
 
 @pytest_asyncio.fixture
@@ -102,7 +103,7 @@ class TestUpdateEmailSettings:
         assert rows["smtp_host"] == "smtp.example.com"
         assert rows["smtp_port"] == "465"
         assert rows["smtp_tls"] == "false"
-        assert rows["smtp_password"] == "secret"
+        assert decrypt_secret(rows["smtp_password"]) == "secret"
         assert resp["message"] == "Email settings updated"
 
     @pytest.mark.asyncio

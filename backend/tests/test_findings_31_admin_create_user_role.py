@@ -31,9 +31,10 @@ class FakeUser:
 
 
 class FakeRequest:
-    def __init__(self, data=None, url_root="http://testserver"):
+    def __init__(self, data=None, url_root="http://testserver", url="http://testserver"):
         self._data = data or {}
         self.url_root = url_root
+        self.url = url
 
     async def json(self):
         return self._data
