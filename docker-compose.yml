@@ -32,16 +32,27 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./backend:/app
-      - ./knowledge-base:/app/knowledge-base
+      # knowledge-base is mounted at the top level (/knowledge-base) rather than a
+      # nested /app/knowledge-base, because nested mounts under the ./backend:/app
+      # bind mount are unreliable (the parent overlay hides the sub-mount).
+      # resolve_project_root() walks up from app/core and finds the populated
+      # knowledge-base at "/", so template_service / ai_service load correctly.
+      - ./knowledge-base:/knowledge-base
       # README is mounted read-only so repo-vs-doc consistency tests
       # (tests/test_readme_consistency.py) can run inside the container,
-      # where only ./backend is otherwise bind-mounted flat to /app.
-      - ./README.md:/app/README.md:ro
-      # Repo `scripts/` (setup_admin.py) lives at the repo root, not under
-      # backend/, so it is shadowed by the ./backend:/app mount above. Mount it
-      # in read-only so tests doing `from scripts import setup_admin` (findings
-      # #7 / N8) resolve it via the /app on PYTHONPATH.
-      - ./scripts:/app/scripts:ro
+      # where only ./backend is otherwise bind-mounted flat to /app. Mounted at
+      # the top level (/README.md) rather than a nested /app/README.md because
+      # nested mounts under a bind-mounted parent are unreliable (the parent
+      # overlay hides the sub-mount); the test's upward search finds it at "/".
+      - ./README.md:/README.md:ro
+      # Repo `scripts/` (setup_admin.py, seed_marketplace_demos.py) lives at the repo
+      # root, which is not under backend/, so it is shadowed by the ./backend:/app
+      # mount above. Mount it read-only at the top level (/scripts); the test suite
+      # inserts the repo root ("/" in the flat container) onto sys.path, so `from
+      # scripts import setup_admin` (findings #7 / N8) resolves it. A top-level mount
+      # is used instead of a nested /app/scripts mount because nested mounts under a
+      # bind-mounted parent are unreliable (the parent overlay hides the sub-mount).
+      - ./scripts:/scripts:ro
     depends_on:
       postgres:
         condition: service_healthy
