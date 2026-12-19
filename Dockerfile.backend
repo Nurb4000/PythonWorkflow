@@ -28,6 +28,12 @@ COPY --from=builder /install /usr/local
 # Copy application code
 COPY backend/ .
 
+# Repo `scripts/` (setup_admin.py, seed_marketplace_demos.py) lives at the repo
+# root, which is not under backend/, so it is absent from the image by default.
+# findings #7 / N8: tests do `from scripts import setup_admin`; /app is on
+# PYTHONPATH, so copying scripts/ here makes that import resolve in-container.
+COPY scripts/ scripts/
+
 # Create non-root user
 RUN useradd -m -u 1000 workflow && chown -R workflow:workflow /app
 USER workflow
