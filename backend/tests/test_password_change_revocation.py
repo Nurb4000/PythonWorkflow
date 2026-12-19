@@ -42,18 +42,21 @@ async def test_verify_token_rejects_token_issued_before_password_change(db_sessi
     though its jti is not in the blocklist (findings #2)."""
     user = await _make_user(db_session)
 
-    # Password "changed" 1 minute ago.
-    ago = _utcnow() - timedelta(minutes=1)
-    user.password_changed_at = ago
+    # Token minted before the password change: mark the change as happening in the
+    # future so the token minted now has iat < password_changed_at (issued before).
+    user.password_changed_at = _utcnow() + timedelta(minutes=1)
     await db_session.commit()
 
-    # Token minted before the change (iat < password_changed_at).
+    # Token minted before the change (iat < password_changed_at) -> revoked.
     old_token = auth_service.create_access_token(
         {"sub": str(user.id), "role": user.role, "username": user.username}
     )
     assert await auth_service.verify_token(db_session, old_token) is None
 
-    # A token minted after the change still verifies.
+    # A token minted after the change still verifies: mark the change in the past.
+    user.password_changed_at = _utcnow() - timedelta(minutes=1)
+    await db_session.commit()
+
     new_token = auth_service.create_access_token(
         {"sub": str(user.id), "role": user.role, "username": user.username}
     )
@@ -84,7 +87,7 @@ async def test_change_password_revokes_refresh_and_api_tokens(db_session):
 
     # Seed a refresh token + an active API token.
     raw_refresh = await auth_service.issue_refresh_token(db_session, user.id)
-    db.add(
+    db_session.add(
         APIToken(
             user_id=user.id,
             name="test-token",
