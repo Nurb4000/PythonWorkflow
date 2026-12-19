@@ -16,6 +16,10 @@ from sqlalchemy.orm import selectinload
 from app.models.auth import User, Group, APIToken, TokenRevocation, RefreshToken
 from app.models.tenancy import Tenant
 from app.services.tenant_scoping import DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG
+from app.services.password_policy import (
+    load_password_policy,
+    validate_password,
+)
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -213,6 +217,12 @@ class AuthService:
         if result_email.scalar_one_or_none():
             raise ValueError(f"Email '{email}' already exists")
 
+        # Enforce the configured password policy before storing the hash
+        # (findings T3.5) so both self-registered and admin-created users must
+        # choose a compliant password.
+        policy = await load_password_policy(db)
+        validate_password(password, policy)
+
         # Hash password
         password_hash = pwd_context.hash(password)
 
@@ -268,6 +278,10 @@ class AuthService:
                 setattr(user, field, kwargs[field])
 
         if 'password' in kwargs and kwargs['password']:
+            # Enforce the configured password policy on admin-reset passwords
+            # (findings T3.5) so a weak reset cannot bypass registration rules.
+            policy = await load_password_policy(db)
+            validate_password(kwargs['password'], policy)
             user.password_hash = pwd_context.hash(kwargs['password'])
 
         if 'custom_data' in kwargs and kwargs['custom_data'] is not None:

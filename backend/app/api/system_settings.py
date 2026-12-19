@@ -13,8 +13,15 @@ from typing import Optional
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.system_settings import SystemSetting
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, get_current_admin
 from app.utils.secret_encryption import SECRET_SETTING_KEYS, encrypt_secret
+from app.services.password_policy import (
+    default_password_policy,
+    normalize_policy,
+    load_password_policy,
+    save_password_policy,
+    POLICY_STORAGE_KEY,
+)
 # NOTE: use the real application config singleton. This module previously
 # defined its own in-memory Settings class whose values nothing ever read —
 # saving email/LLM settings appeared to work but silently went nowhere.
@@ -280,6 +287,36 @@ async def update_ai_settings(
         "anthropic_model": settings.anthropic_model,
         "anthropic_base_url": settings.anthropic_base_url,
     }}
+
+
+@router.get("/settings/password-policy")
+async def get_password_policy(
+    current_user: User = Depends(get_current_admin),
+):
+    """Return the active password policy (findings T3.5). Non-secret config only."""
+    return {"policy": default_password_policy()}
+
+
+@router.put("/settings/password-policy")
+async def update_password_policy(
+    policy: dict,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update the password policy (findings T3.5).
+
+    Accepts any subset of the policy keys; omitted keys fall back to defaults and
+    values are sanitised via ``normalize_policy`` so a malformed payload can never
+    break later validation.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    try:
+        normalized = await save_password_policy(db, policy)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid password policy: {e}")
+    return {"message": "Password policy updated", "policy": normalized}
 
 
 SMTP_PERSIST_KEYS = ("smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_from", "smtp_tls")

@@ -114,12 +114,12 @@ class _CreateDB:
 async def test_create_user_honors_is_verified_flag():
     # is_verified=False -> unverified account (self-registration path).
     unverified = await auth_service.create_user(
-        _CreateDB(), "uuser", "u@example.com", "pass", is_verified=False
+        _CreateDB(), "uuser", "u@example.com", "StrongPass1", is_verified=False
     )
     assert unverified.is_verified is False
     # Default remains True so admin/trusted-created users are not locked out.
     default_user = await auth_service.create_user(
-        _CreateDB(), "duser", "d@example.com", "pass"
+        _CreateDB(), "duser", "d@example.com", "StrongPass1"
     )
     assert default_user.is_verified is True
 
