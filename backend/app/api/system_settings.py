@@ -319,6 +319,45 @@ async def update_password_policy(
     return {"message": "Password policy updated", "policy": normalized}
 
 
+@router.get("/settings/maintenance")
+async def get_maintenance_mode(
+    current_user: User = Depends(get_current_admin),
+):
+    """Return the maintenance/read-only mode setting (findings T5.1)."""
+    from app.services.maintenance_mode import is_maintenance_mode
+
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    return {"maintenance_mode": is_maintenance_mode()}
+
+
+@router.put("/settings/maintenance")
+async def update_maintenance_mode(
+    body: dict,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Enable or disable maintenance/read-only mode (findings T5.1).
+
+    Accepts ``{"maintenance_mode": <bool>}``. Persists the flag and updates the live
+    in-memory state so the read-only middleware enforces it immediately.
+    """
+    from app.services.maintenance_mode import set_persisted_maintenance_mode
+
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    raw = body.get("maintenance_mode", False)
+    if not isinstance(raw, bool):
+        raise HTTPException(
+            status_code=400, detail=f"maintenance_mode must be a boolean, got {raw!r}"
+        )
+
+    value = await set_persisted_maintenance_mode(db, raw)
+    return {"message": "Maintenance mode updated", "maintenance_mode": value}
+
+
 SMTP_PERSIST_KEYS = ("smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_from", "smtp_tls")
 
 

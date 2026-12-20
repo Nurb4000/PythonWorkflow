@@ -161,6 +161,11 @@ async def lifespan(fastapi_app: FastAPI):
     # so admin edits survive restarts instead of resetting to env defaults.
     from app.services.ldap_service import load_ldap_overrides
     await load_ldap_overrides()
+    # T5.1: seed the in-memory maintenance/read-only flag from persisted settings so
+    # an operator's read-only window survives restarts.
+    from app.services.maintenance_mode import load_maintenance_mode
+    async with async_session_factory() as db:
+        await load_maintenance_mode(db)
     await scheduler_service.initialize(async_session_factory)
     from app.services.sql_view_service import sql_view_service
     async with async_session_factory() as db:
@@ -250,6 +255,16 @@ async def add_request_id(request: Request, call_next):
 
 # E5: GZip compression for API responses
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# T5.1: read-only enforcement. Registered before metrics so a 503 from maintenance mode
+# is still counted; bypasses health probes and the management endpoint so orchestrators
+# keep the instance healthy and admins can toggle the mode back off.
+from app.middleware.maintenance import MaintenanceMiddleware  # noqa: E402
+
+app.add_middleware(
+    MaintenanceMiddleware,
+    bypass_paths=["/liveness", "/readiness", "/settings/maintenance"],
+)
 
 # T3.1: Observability — capture request metrics for every HTTP request. Added last so it
 # wraps the full chain and observes final status codes (including those set by later
