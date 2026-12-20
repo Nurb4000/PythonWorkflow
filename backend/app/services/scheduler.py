@@ -36,9 +36,30 @@ class SchedulerService:
         self.db_session_factory = None
     
     async def initialize(self, db_session_factory):
-        """Initialize scheduler with existing schedules"""
+        """Initialize scheduler with existing schedules.
+
+        Idempotent across restarts and test runs. ``scheduler_service`` is a
+        module-level singleton shared by the whole process, so when the app
+        lifespan re-enters (e.g. each ``TestClient(app)`` in the suite starts
+        and stops its own event loop) the previous APScheduler instance may
+        still hold a reference to a now-closed loop. APScheduler's
+        ``AsyncIOScheduler.start()`` captures ``asyncio.get_event_loop()`` only
+        once (the ``_eventloop`` class attribute is never cleared by
+        ``shutdown()``), so reusing the stale instance raises
+        ``RuntimeError: Event loop is closed``. Recreate it here so ``start()``
+        binds to the current running loop; jobs are reloaded from the DB below.
+        """
+        if self._initialized or self.scheduler.running:
+            try:
+                if self.scheduler.running:
+                    self.scheduler.shutdown(wait=False)
+            except Exception as exc:  # noqa: BLE001 - scheduler may hold a closed loop
+                logger.warning(f"Discarding stale scheduler during re-initialize: {exc}")
+            self.scheduler = AsyncIOScheduler()
+            self._initialized = False
+
         self.db_session_factory = db_session_factory
-        
+
         # Load existing schedules from database
         async with db_session_factory() as db:
             stmt = select(Schedule).where(Schedule.is_enabled == True)
