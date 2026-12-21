@@ -71,6 +71,13 @@ class WebhookLog(Base):
     # legacy unit tests that still build an in-memory SQLite schema.
     request_payload = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
 
+    # Full, un-redacted delivery URL used only when an operator replays this attempt
+    # (T5.4: POST /webhook-logs/{id}/retry). Kept separate from the sanitized
+    # ``endpoint`` so list/detail responses stay redacted (Slack/webhook URLs are
+    # credentials) while a replay still reaches the real endpoint. NULL for inbound
+    # rows, which have no delivery to replay.
+    retry_url = Column(String(2000), nullable=True)
+
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
