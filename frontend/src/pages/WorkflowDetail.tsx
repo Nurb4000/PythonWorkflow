@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi } from '../services/api'
+import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
 
 interface Workflow {
@@ -729,6 +730,11 @@ export const WorkflowDetail: React.FC = () => {
           <p style={{ color: '#7f8c8d', padding: '1rem' }}>No runs yet. Click "Run Now" to execute.</p>
         )}
       </div>
+
+      {/* T1.2: Workflow version history / restore governance section */}
+      {canDevelop && (
+        <WorkflowVersions workflowId={workflowId} canDevelop={canDevelop} />
+      )}
 
       {/* Publish to Marketplace Modal */}
       {showPublishModal && (

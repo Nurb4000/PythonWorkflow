@@ -79,7 +79,13 @@ export const workflowApi = {
   deleteStep: (workflowId: number, stepId: number) =>
     api.delete(`/workflows/${workflowId}/steps/${stepId}`),
   triggerRun: (workflowId: number, data: any) => 
-    api.post(`/workflows/${workflowId}/run`, data)
+    api.post(`/workflows/${workflowId}/run`, data),
+  // T1.2: workflow version history / restore (backend-only, now surfaced in UI)
+  listVersions: (workflowId: number) => api.get(`/workflows/${workflowId}/versions`),
+  getVersion: (workflowId: number, versionId: number) =>
+    api.get(`/workflows/${workflowId}/versions/${versionId}`),
+  restoreVersion: (workflowId: number, versionId: number) =>
+    api.post(`/workflows/${workflowId}/versions/${versionId}/restore`)
 }
 
 // Notification APIs (T1.1: in-app notification center — backend-only, now surfaced)
