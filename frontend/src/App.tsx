@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { notificationApi } from './services/api'
 import { AuthProvider, useAuth, LoginForm, RegisterForm, roleDefaultPath } from './components/Auth'
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
@@ -12,6 +14,7 @@ import { AdminDashboard } from './pages/AdminDashboard'
 import { WorkflowRunsAdmin } from './pages/WorkflowRunsAdmin'
 import { UploadsAdmin } from './pages/UploadsAdmin'
 import { WebhookLogsAdmin } from './pages/WebhookLogsAdmin'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { AdminTaskDashboard } from './pages/AdminTaskDashboard'
 import { RoleTaskDashboard } from './pages/RoleTaskDashboard'
 import { TaskDetail } from './pages/TaskDetail'
@@ -319,6 +322,7 @@ const Navbar: React.FC = () => {
       {/* Right side: user controls */}
       {user && (
         <div className="nav-user-controls">
+          <NotificationBell />
           <TenantSwitcher />
           <span style={{ opacity: 0.8, fontSize: '0.9rem' }}>
             {user.full_name || user.username} ({user.role})
@@ -392,6 +396,40 @@ const Navbar: React.FC = () => {
   )
 }
 
+const NotificationBell: React.FC = () => {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { data } = useQuery({
+    queryKey: ['notification-unread-global'],
+    queryFn: async () => (await notificationApi.unreadCount()).data as { unread: number },
+    refetchInterval: 20000,
+  })
+  const unread = data?.unread ?? 0
+
+  return (
+    <Link
+      to="/notifications"
+      className="nav-link bell"
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', color: 'white', textDecoration: 'none', fontSize: '1.1rem' }}
+      title="Notifications"
+    >
+      🔔
+      {unread > 0 && (
+        <span
+          style={{
+            position: 'absolute', top: '-8px', right: '-10px',
+            background: '#e74c3c', color: 'white', borderRadius: '10px',
+            fontSize: '0.65rem', fontWeight: '700', minWidth: '16px', height: '16px',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px',
+          }}
+        >
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 const AppContent: React.FC = () => {
   const { user, isAuthenticated, initializing } = useAuth()
 
@@ -427,6 +465,7 @@ const AppContent: React.FC = () => {
           <Route path="/admin/runs" element={<RoleRoute roles={['admin']}><WorkflowRunsAdmin /></RoleRoute>} />
           <Route path="/admin/uploads" element={<RoleRoute roles={['admin']}><UploadsAdmin /></RoleRoute>} />
           <Route path="/admin/webhook-logs" element={<RoleRoute roles={['admin']}><WebhookLogsAdmin /></RoleRoute>} />
+          <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/admin/tasks" element={<RoleRoute roles={['admin']}><AdminTaskDashboard /></RoleRoute>} />
           <Route path="/admin/services" element={<RoleRoute roles={['admin']}><ServiceManager /></RoleRoute>} />
           <Route path="/admin/kb" element={<RoleRoute roles={['admin']}><KBManagement /></RoleRoute>} />

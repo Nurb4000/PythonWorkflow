@@ -82,6 +82,24 @@ export const workflowApi = {
     api.post(`/workflows/${workflowId}/run`, data)
 }
 
+// Notification APIs (T1.1: in-app notification center — backend-only, now surfaced)
+export const notificationApi = {
+  list: (params?: { page?: number; page_size?: number; unread?: boolean; type?: string }) =>
+    api.get('/notifications', { params }),
+  unreadCount: () => api.get('/notifications/unread-count'),
+  markRead: (id: number) => api.post(`/notifications/${id}/read`),
+  markAllRead: () => api.post('/notifications/read-all'),
+  delete: (id: number) => api.delete(`/notifications/${id}`),
+  channels: () => api.get('/notifications/channels'),
+  updateChannels: (data: {
+    slack_webhook_url?: string | null
+    webhook_url?: string | null
+    webhook_secret?: string | null
+    routing?: Record<string, string[]> | null
+  }) => api.put('/notifications/channels', data),
+  testChannel: (channel: string) => api.post('/notifications/channels/test', null, { params: { channel } }),
+}
+
 // Auth / user / group APIs
 export const authApi = {
   listUsers: (includeInactive?: boolean) => api.get('/auth/users', { params: includeInactive ? { include_inactive: true } : {} }),
