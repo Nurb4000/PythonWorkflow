@@ -94,6 +94,35 @@ code {
   font-weight: 600;
 }
 
+/* Tabbed section primitives (used by the notifications page) */
+.nav-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #e0e0e0;
+  margin-bottom: 1rem;
+}
+
+.nav-tab {
+  background: transparent;
+  border: none;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  font: inherit;
+  color: #566b75;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.nav-tab:hover {
+  color: #2c3e50;
+}
+
+.nav-tab.active {
+  color: #2c3e50;
+  font-weight: 600;
+  border-bottom-color: #2c3e50;
+}
+
 .modal-card {
   max-width: 400px;
   width: 90%;
@@ -315,6 +344,11 @@ code {
 .badge-info {
   background: #d1ecf1;
   color: #0c5460;
+}
+
+.badge-neutral {
+  background: #e2e3e5;
+  color: #383d41;
 }
 
 /* Grid layout */
