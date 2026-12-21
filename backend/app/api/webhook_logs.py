@@ -164,6 +164,48 @@ async def get_webhook_log(
     return webhook_logs.serialize_log(row, include_payload=True)
 
 
+@router.post("/webhook-logs/{log_id}/retry")
+async def retry_webhook_log(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """Re-deliver one stored *failed* outgoing webhook (admin only, tenant-scoped).
+
+    Replays the delivery from the row's stored payload + idempotency key (so a
+    receiver that already processed it but lost the ack is not double-charged) and
+    writes a fresh log row continuing the attempt chain. Incoming events, already
+    successful deliveries, and rows with no stored URL are rejected with 400.
+    """
+    tenant_id = _effective_tenant_id(current_user)
+    row = (
+        await db.execute(
+            _scoped(select(WebhookLog), tenant_id).where(WebhookLog.id == log_id)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Webhook log not found")
+    if row.direction != webhook_logs.DIRECTION_OUTGOING:
+        raise HTTPException(
+            status_code=400, detail="Only outgoing deliveries can be retried"
+        )
+    if row.success:
+        raise HTTPException(status_code=400, detail="Delivery already succeeded")
+    if not row.retry_url:
+        raise HTTPException(status_code=400, detail="No stored URL to replay")
+
+    result = await webhook_logs.retry_outgoing_delivery(row)
+    return {
+        "retried_log_id": log_id,
+        "success": result["success"],
+        "status_code": result["status_code"],
+        "attempt": result["attempt"],
+        "idempotency_key": result["idempotency_key"],
+        "new_log_ids": result["new_log_ids"],
+        "detail": result["detail"],
+    }
+
+
 @router.delete("/webhook-logs")
 async def cleanup_webhook_logs(
     older_than_days: int = Query(30, ge=0, le=3650),

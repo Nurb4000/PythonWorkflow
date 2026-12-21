@@ -172,36 +172,49 @@ async def log_webhook_event(
     detail: str = "",
     response_snippet: str = "",
     request_payload: Any = None,
+    retry_url: Optional[str] = None,
 ) -> Optional[int]:
     """Persist one webhook event. Never raises; returns the row id on success.
 
     Uses its own DB session so outbound logging is independent of the caller's
     transaction (notification dispatch often happens after a run commits).
+
+    ``retry_url`` is the full, un-redacted delivery target used by T5.4's manual
+    replay endpoint. When omitted it is inferred from the raw ``endpoint`` for
+    outgoing events (so a failed delivery can be replayed faithfully even though
+    the display ``endpoint`` is sanitized) and left NULL for inbound events.
     """
     global _last_prune
     try:
+        is_outgoing = direction == DIRECTION_OUTGOING
+        stored_retry_url = (
+            retry_url
+            if retry_url is not None
+            else (endpoint if is_outgoing else None)
+        )
+        row = WebhookLog(
+            direction=direction,
+            event_type=event_type,
+            status=status or (STATUS_SUCCESS if success else STATUS_FAILED),
+            success=bool(success),
+            workflow_id=workflow_id,
+            run_id=run_id,
+            tenant_id=tenant_id,
+            endpoint=safe_endpoint(endpoint, incoming=direction == DIRECTION_INCOMING)[:1000],
+            method=(method or "POST")[:10],
+            source_ip=(source_ip or "")[:64],
+            idempotency_key=(idempotency_key or "")[:200],
+            attempt=max(1, int(attempt or 1)),
+            max_attempts=max(1, int(max_attempts or 1)),
+            will_retry=bool(will_retry),
+            status_code=status_code,
+            duration_ms=int(duration_ms) if duration_ms is not None else None,
+            detail=snippet(detail),
+            response_snippet=snippet(response_snippet),
+            request_payload=redact_payload(request_payload),
+            retry_url=(stored_retry_url or "")[:2000] if is_outgoing else None,
+        )
         async with async_session_factory() as db:
-            row = WebhookLog(
-                direction=direction,
-                event_type=event_type,
-                status=status or (STATUS_SUCCESS if success else STATUS_FAILED),
-                success=bool(success),
-                workflow_id=workflow_id,
-                run_id=run_id,
-                tenant_id=tenant_id,
-                endpoint=safe_endpoint(endpoint, incoming=direction == DIRECTION_INCOMING)[:1000],
-                method=(method or "POST")[:10],
-                source_ip=(source_ip or "")[:64],
-                idempotency_key=(idempotency_key or "")[:200],
-                attempt=max(1, int(attempt or 1)),
-                max_attempts=max(1, int(max_attempts or 1)),
-                will_retry=bool(will_retry),
-                status_code=status_code,
-                duration_ms=int(duration_ms) if duration_ms is not None else None,
-                detail=snippet(detail),
-                response_snippet=snippet(response_snippet),
-                request_payload=redact_payload(request_payload),
-            )
             db.add(row)
             await db.flush()
             await db.commit()
@@ -236,6 +249,94 @@ async def prune_webhook_logs(older_than_days: int, tenant_id: Optional[int] = No
     except Exception as e:
         logger.debug("Could not prune webhook logs: %s", e)
         return 0
+
+
+async def retry_outgoing_delivery(
+    row: WebhookLog, *, secret: Optional[str] = None
+) -> dict:
+    """Re-deliver a stored *failed* outgoing attempt (T5.4 manual replay).
+
+    Reuses the stored ``retry_url``, ``request_payload`` and ``idempotency_key`` so
+    the replay reaches the real endpoint, carries the same payload, and -- crucially
+    -- the same idempotency key the original delivery used. A well-behaved receiver
+    deduplicates on that key, so replaying a delivery whose HTTP ack was lost does
+    not double-process; this is intentional at-least-once semantics.
+
+    Signing uses ``settings.webhook_secret`` (the secret the notification webhook
+    channel signed with); for channels that did not sign (e.g. Slack) the extra
+    ``X-Signature`` header is ignored by the receiver, so always signing is safe.
+
+    Every attempt of the replay is written as a NEW ``webhook_logs`` row, continuing
+    the original attempt chain (first replayed attempt = ``row.attempt + 1``) so
+    operators see one coherent retry history. Returns the sender result plus the ids
+    of the newly written log rows.
+    """
+    from app.services.outgoing_webhook import (
+        OutgoingWebhookSender,
+        WebhookRequest,
+        make_idempotency_key,
+    )
+
+    if secret is None:
+        secret = getattr(settings, "webhook_secret", "") or ""
+
+    payload = row.request_payload if isinstance(row.request_payload, dict) else {}
+    idem_key = row.idempotency_key or make_idempotency_key(None)
+
+    new_log_ids: list[int] = []
+
+    async def _log_replay(attempt) -> None:
+        # Continue the operator-visible chain from whichever row was clicked.
+        logged_attempt = row.attempt + attempt.attempt
+        status = (
+            STATUS_SUCCESS
+            if attempt.success
+            else (STATUS_RETRY if attempt.will_retry else STATUS_FAILED)
+        )
+        rid = await log_webhook_event(
+            direction=DIRECTION_OUTGOING,
+            event_type=row.event_type,
+            endpoint=attempt.url,
+            success=attempt.success,
+            status=status,
+            tenant_id=row.tenant_id,
+            workflow_id=row.workflow_id,
+            run_id=row.run_id,
+            idempotency_key=attempt.idempotency_key,
+            attempt=logged_attempt,
+            max_attempts=attempt.max_attempts,
+            will_retry=attempt.will_retry,
+            status_code=attempt.status_code,
+            duration_ms=attempt.duration_ms,
+            detail=attempt.detail,
+            response_snippet="" if attempt.success else attempt.detail,
+            request_payload=attempt.payload,
+            retry_url=attempt.url,
+        )
+        if rid is not None:
+            new_log_ids.append(rid)
+
+    sender = OutgoingWebhookSender()
+
+    result = await sender.deliver(
+        WebhookRequest(
+            url=row.retry_url,
+            payload=payload,
+            secret=secret,
+            idempotency_key=idem_key,
+            attempt_logger=_log_replay,
+            log_event_type=row.event_type,
+        )
+    )
+
+    return {
+        "success": result.success,
+        "status_code": result.status_code,
+        "attempt": result.attempt,
+        "idempotency_key": result.idempotency_key,
+        "detail": result.detail,
+        "new_log_ids": new_log_ids,
+    }
 
 
 def serialize_log(row: WebhookLog, *, include_payload: bool = False) -> dict:
