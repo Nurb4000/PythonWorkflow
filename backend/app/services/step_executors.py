@@ -864,26 +864,100 @@ def _sandbox_isinstance(obj: Any, cls_tuple: Any) -> bool:
     return isinstance(real_obj, cls_tuple)
 
 
-def _custom_code_worker(code: str, input_data: Dict[str, Any], result_q, timeout: int) -> None:
-    """Run custom code inside a child process and report the result via ``result_q``.
+def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str, timeout: int) -> None:
+    """Run custom code inside a child process and report the result by writing it
+    to ``result_path`` (a temp file).
+
+    A temp-file channel is used instead of a multiprocessing ``Queue`` on purpose:
+    under heavy concurrent-fork load from a multi-threaded parent, the child has
+    been observed blocking *inside* ``Queue.put()`` even though its code finished
+    in milliseconds (the inherited queue's feeder/pipe path deadlocks). Writing a
+    file avoids that fragile put()/feeder-thread path entirely.
 
     Resource limits (CPU time + address space) are applied *inside* the child so a
     runaway step cannot exhaust host resources. See findings/PythonWorkflow-Findings.md #1.
     """
+    import os as _os
+    import time as _t
+    import sys as _s
+    import pickle as _pickle
+
+    def _d(msg):
+        try:
+            _s.stderr.write(
+                f"[CC_CHILD] pid={_os.getpid()} t={_t.monotonic():.2f} {msg}\n"
+            )
+            _s.stderr.flush()
+        except Exception:
+            pass
+
     try:
         # Hard CPU-time ceiling with a small grace margin above the configured
         # timeout; an address-space cap bounds memory-based DoS.
         resource.setrlimit(resource.RLIMIT_CPU, (timeout + 5, timeout + 5))
         resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-    except (ValueError, OSError):
-        # Limits are best-effort; some environments restrict what we can set.
-        pass
-
-    try:
+        _d("rlimits set")
         data = CustomCodeExecutor()._run_code(code, input_data, timeout)
-        result_q.put(("ok", data))
+        _d(f"code done result_bytes={len(_pickle.dumps(data))}")
+        _write_result(result_path, ("ok", data))
+        _d("result written")
     except BaseException as exc:  # noqa: BLE001 - re-raised in the parent
-        result_q.put(("err", exc))
+        _d(f"exc {type(exc).__name__}: {str(exc)[:80]}")
+        # Store type name + message (not the exception object) so the parent can
+        # reconstruct an equivalent exception without relying on picklability.
+        _write_result(result_path, ("err", type(exc).__name__, str(exc)))
+    _d("worker exiting")
+
+
+def _write_result(result_path: str, record) -> None:
+    """Atomically write ``record`` (pickled) to ``result_path`` so the parent
+    never observes a partially written file."""
+    import os as _os
+    import pickle as _pickle
+    tmp = f"{result_path}.tmp.{_os.getpid()}"
+    try:
+        with open(tmp, "wb") as _f:
+            _pickle.dump(record, _f, protocol=_pickle.HIGHEST_PROTOCOL)
+            _f.flush()
+            _os.fsync(_f.fileno())
+        _os.replace(tmp, result_path)
+    except Exception:
+        # Last resort: leave a marker so the parent stops polling and times out
+        # rather than waiting forever on a file that will never be valid.
+        try:
+            with open(tmp, "wb") as _f:
+                _f.write(b"<cc-write-error>")
+            _os.replace(tmp, result_path)
+        except Exception:
+            pass
+
+
+# Exceptions we can reconstruct by name in the parent. Unknown types fall back to
+# RuntimeError so a custom exception still surfaces (wrapped by execute()).
+_EXCEPTION_TYPES = {
+    "ValueError": ValueError,
+    "TypeError": TypeError,
+    "KeyError": KeyError,
+    "IndexError": IndexError,
+    "RuntimeError": RuntimeError,
+    "ZeroDivisionError": ZeroDivisionError,
+    "OverflowError": OverflowError,
+    "FloatingPointError": FloatingPointError,
+    "ImportError": ImportError,
+    "ModuleNotFoundError": ModuleNotFoundError,
+    "NameError": NameError,
+    "AttributeError": AttributeError,
+    "OSError": OSError,
+    "IOError": IOError,
+}
+
+
+def _reconstruct_exception(err_type: str, err_msg: str) -> BaseException:
+    cls = _EXCEPTION_TYPES.get(err_type, RuntimeError)
+    try:
+        return cls(err_msg)
+    except Exception:
+        return RuntimeError(err_msg)
 
 
 class CustomCodeExecutor(BaseExecutor):
@@ -903,7 +977,7 @@ class CustomCodeExecutor(BaseExecutor):
       loop.
     """
 
-    DEFAULT_TIMEOUT = 30
+    DEFAULT_TIMEOUT = 60
 
     def _run_code(self, code: str, input_data: Dict[str, Any], timeout: int) -> Dict[str, Any]:
         """Synchronous code execution in restricted namespace."""
@@ -994,21 +1068,100 @@ class CustomCodeExecutor(BaseExecutor):
         # resource limits. run_in_executor keeps the event loop free while the
         # blocking Process.join(timeout) runs in a thread-pool worker.
         def _run_blocking():
+            import os as _os
+            import sys as _sys
+            import time as _t
+            import uuid as _uuid
+            import pickle as _pickle
+            import tempfile as _tempfile
             ctx = mp.get_context("fork")
-            result_q = ctx.Queue()
-            proc = ctx.Process(target=_custom_code_worker, args=(code, input_data, result_q, timeout))
+            # Unique temp file for this step's result. The child writes it as soon
+            # as its code finishes; the parent polls for it. This avoids the
+            # multiprocessing Queue put()/feeder-thread deadlock seen under heavy
+            # concurrent-fork load (child blocked in put() despite fast code).
+            result_path = _os.path.join(
+                _tempfile.gettempdir(),
+                f"cc_result_{_os.getpid()}_{_uuid.uuid4().hex}",
+            )
+            proc = ctx.Process(
+                target=_custom_code_worker, args=(code, input_data, result_path, timeout)
+            )
             proc.start()
-            proc.join(timeout)
-            if proc.is_alive():
-                proc.terminate()
-                proc.join()
-                raise TimeoutError(
-                    f"Custom code step exceeded timeout of {timeout}s and was terminated"
-                )
-            status, payload = result_q.get()
+
+            def _load_record():
+                with open(result_path, "rb") as _f:
+                    return _pickle.load(_f)
+
+            _deadline = _t.monotonic() + timeout + 2.0
+            record = None
+            while True:
+                try:
+                    if _os.path.exists(result_path):
+                        record = _load_record()
+                        break
+                except Exception:
+                    # File may be mid-write or not yet flushed; keep polling.
+                    pass
+                if not proc.is_alive():
+                    # Child exited without producing a usable result file.
+                    try:
+                        record = _load_record()
+                        break
+                    except Exception:
+                        pass
+                    _diag = f"code={code!r} child_exited_no_result"
+                    print(f"[CC_DEBUG] {_diag}", file=_sys.stderr, flush=True)
+                    proc.terminate()
+                    try:
+                        proc.join(5)
+                    except Exception:
+                        pass
+                    raise TimeoutError(
+                        f"Custom code step exited without delivering a result [{_diag}]"
+                    )
+                if _t.monotonic() >= _deadline:
+                    _cstate = "?"
+                    try:
+                        with open(f"/proc/{proc.pid}/status") as _sf:
+                            _cstate = next(
+                                (l.split(None, 1)[1].strip()
+                                 for l in _sf.read().splitlines()
+                                 if l.startswith("State:")), "?"
+                            )
+                    except Exception:
+                        pass
+                    _diag = f"code={code!r} timeout={timeout}s child_state={_cstate}"
+                    print(f"[CC_DEBUG] {_diag}", file=_sys.stderr, flush=True)
+                    proc.terminate()
+                    try:
+                        proc.join(5)
+                    except Exception:
+                        pass
+                    raise TimeoutError(
+                        f"Custom code step exceeded timeout of {timeout}s and was terminated [{_diag}]"
+                    )
+                # Yield CPU between polls: a tight busy-wait in many concurrent
+                # thread-pool threads starves the main event loop under full-suite
+                # load (manifested as flaky "run did not finish in time" in
+                # test_retry_backoff). A short sleep keeps latency low (~50ms) while
+                # letting other work proceed.
+                _t.sleep(0.05)
+
+            # Reap the child (bounded) so zombies do not accumulate across many steps.
+            try:
+                proc.join(2)
+            except Exception:
+                pass
+            try:
+                _os.unlink(result_path)
+            except Exception:
+                pass
+
+            status = record[0] if isinstance(record, tuple) and record else None
             if status == "err":
-                raise payload
-            return payload
+                _, err_type, err_msg = record
+                raise _reconstruct_exception(err_type, err_msg)
+            return record[1]
 
         loop = asyncio.get_running_loop()
         try:
