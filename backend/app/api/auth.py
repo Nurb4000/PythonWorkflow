@@ -262,10 +262,13 @@ async def check_api_token_cmdb_permission(token: str = Depends(oauth2_scheme), d
 
 
 async def user_can_access_workflow(db: AsyncSession, user: User, workflow_id: int) -> bool:
-    """Admin/developer see all workflows; other roles only see workflows permitted to their groups"""
-    if user.role in ("admin", "developer"):
-        return True
+    """Return whether ``user`` may access ``workflow_id``.
 
+    All roles are tenant-gated: the workflow must live in one of the user's member
+    tenants (fail-closed -- denies cross-tenant access by ID). Admin/developer then
+    see every workflow in those tenants; other roles additionally need a group grant
+    on the workflow.
+    """
     stmt = (
         select(Workflow)
         .where(Workflow.id == workflow_id)
@@ -275,6 +278,16 @@ async def user_can_access_workflow(db: AsyncSession, user: User, workflow_id: in
     workflow = result.scalar_one_or_none()
     if not workflow:
         return False
+
+    # Tenant gate (all roles): deny if the workflow's tenant is not among the user's
+    # member tenants. Closes the leak where any admin/developer could read/modify
+    # another tenant's workflow purely by knowing its ID.
+    allowed = await member_tenant_ids(db, user)
+    if workflow.tenant_id not in allowed:
+        return False
+
+    if user.role in ("admin", "developer"):
+        return True
 
     user_group_ids = {g.id for g in user.groups}
     allowed_ids = {g.id for g in workflow.allowed_groups}

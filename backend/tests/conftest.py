@@ -41,6 +41,10 @@ def _resolve_test_database_url() -> str:
 
 _TEST_DATABASE_URL = _resolve_test_database_url()
 os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
+# config.py validates SECRET_KEY at import time; pin a test default so the suite is
+# self-contained and does not depend on an externally exported secret (same pattern
+# used by test_readme_consistency.py). A non-default value clears the validation.
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-ci")
 
 import pytest
 import pytest_asyncio

@@ -29,7 +29,7 @@ from sqlalchemy.pool import StaticPool
 
 import app.api.workflow_runs as workflow_runs_api
 from app.core.database import Base
-from app.models.schemas import WorkflowRun
+from app.models.schemas import WorkflowRun, Workflow
 from app.models.field_library import FieldDefinition
 from app.api.workflow_runs import cancel_run
 from app.api.field_library import deprecate_field_definition
@@ -37,14 +37,21 @@ from app.api.field_library import deprecate_field_definition
 
 @pytest.fixture()
 async def sqlite():
-    """In-memory SQLite with just the workflow_runs table; returns a session factory."""
+    """In-memory SQLite with the workflow_runs + workflows tables; returns a factory.
+
+    ``workflows`` is required because ``cancel_run`` -> ``_check_workflow_access`` ->
+    ``user_can_access_workflow`` now tenant-gates by loading the workflow row (N1), and
+    that loader also ``selectinload``-s ``Workflow.allowed_groups`` (joining
+    ``workflow_permissions`` + ``groups``). We create the full schema so those joins
+    resolve; the test only exercises workflow_runs behaviour.
+    """
     engine = create_async_engine(
         "sqlite+aiosqlite:///:memory:",
         poolclass=StaticPool,
         connect_args={"check_same_thread": False},
     )
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all, tables=[WorkflowRun.__table__])
+        await conn.run_sync(Base.metadata.create_all)
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield factory
@@ -68,15 +75,23 @@ async def sqlite_fields():
 
 
 class _FakeUser:
-    """Minimal user; role 'admin' short-circuits workflow access checks."""
+    """Minimal user; role 'admin' short-circuits workflow access checks.
 
-    def __init__(self, role="admin", uid=1):
+    ``tenant_id`` is set so the N1 tenant gate in ``user_can_access_workflow`` passes
+    against the workflow row (same tenant) that ``_insert_run`` seeds.
+    """
+
+    def __init__(self, role="admin", uid=1, tenant_id=1):
         self.role = role
         self.id = uid
+        self.tenant_id = tenant_id
 
 
 async def _insert_run(factory, run_id, status):
     async with factory() as db:
+        # Seed the workflow row so ``user_can_access_workflow`` (N1 tenant gate) finds
+        # it and sees a matching tenant; the run references workflow_id=1.
+        db.add(Workflow(id=1, tenant_id=1, name="Test Flow"))
         db.add(WorkflowRun(id=run_id, workflow_id=1, status=status))
         await db.commit()
 

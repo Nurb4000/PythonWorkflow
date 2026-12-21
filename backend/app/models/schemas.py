@@ -262,6 +262,10 @@ class Notification(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    # N1: tenant isolation. Notifications are user-owned but must also be scoped to
+    # the owner's tenant so one tenant can never read another's inbox. Set on write
+    # (notification_service.notify) and enforced on read via scope_current_tenant.
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True, nullable=True)
     title = Column(String(255), nullable=False)
     message = Column(Text, default="")
     type = Column(String(50), default="info", nullable=False, index=True)

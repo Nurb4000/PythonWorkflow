@@ -35,10 +35,12 @@ async def create_notification(
     type: str = "info",
     related_entity_type: Optional[str] = None,
     related_entity_id: Optional[int] = None,
+    tenant_id: Optional[int] = None,
 ) -> Notification:
     """Create and flush a notification for ``user_id`` in the current transaction."""
     notification = Notification(
         user_id=user_id,
+        tenant_id=tenant_id,
         title=title,
         message=message,
         type=type,
@@ -145,6 +147,7 @@ async def notify(
         type=type,
         related_entity_type=related_entity_type,
         related_entity_id=related_entity_id,
+        tenant_id=getattr(user, "tenant_id", None),
     )
     results: dict = {}
     if dispatch:

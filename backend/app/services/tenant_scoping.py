@@ -114,11 +114,23 @@ async def member_tenant_ids(db: AsyncSession, user: Optional[User]) -> set:
     if user is None:
         return set()
 
-    allowed = {user.tenant_id} if user.tenant_id is not None else set()
-    result = await db.execute(
-        select(user_tenants.c.tenant_id).where(user_tenants.c.user_id == user.id)
-    )
-    allowed.update(row[0] for row in result.all())
+    # ``getattr`` (not ``user.tenant_id``) so any user-like object is tolerated:
+    # real ORM ``User`` rows always carry ``tenant_id`` after the content migration,
+    # but tests/anonymous callers may pass a partial stub without it. A missing
+    # attribute is treated as "no default tenant" (empty set), which callers interpret
+    # as no implicit membership -- fail-closed, never a crash.
+    default_tid = getattr(user, "tenant_id", None)
+    allowed = {default_tid} if default_tid is not None else set()
+
+    # Look up additional member tenants from the join table. A user-like object that
+    # lacks an ``id`` (e.g. a test stub) cannot have join rows, so skip the query
+    # rather than crash on ``user.id``.
+    user_id = getattr(user, "id", None)
+    if user_id is not None:
+        result = await db.execute(
+            select(user_tenants.c.tenant_id).where(user_tenants.c.user_id == user_id)
+        )
+        allowed.update(row[0] for row in result.all())
     return allowed
 
 
@@ -166,6 +178,14 @@ def apply_tenant_scope(
     the caller decides whether that is acceptable). The primary entity's column is
     used when resolvable (robust against joins); a single-table fallback uses the
     hardcoded column name, which is safe because it is a constant, not user input.
+
+    Fail-closed behaviour: when the query targets a specific ORM model that does
+    **not** carry the tenant column, we raise instead of silently emitting raw SQL
+    (which would either error at execute time or, worse, scope against the wrong
+    table) or silently returning an unscoped query. This makes a missing
+    ``tenant_id`` column surface immediately in tests/dev rather than as a latent
+    cross-tenant leak. Queries with no resolvable entity (raw column/table selects)
+    keep the explicit raw-SQL fallback, since the caller opted into a non-model query.
     """
     if tenant_id is None:
         return query
@@ -174,10 +194,17 @@ def apply_tenant_scope(
     if getattr(query, "column_descriptions", None):
         entity = query.column_descriptions[0].get("entity")
 
-    if entity is not None and hasattr(entity, column):
-        return query.where(getattr(entity, column) == tenant_id)
+    if entity is not None:
+        if hasattr(entity, column):
+            return query.where(getattr(entity, column) == tenant_id)
+        raise ValueError(
+            f"apply_tenant_scope: entity {getattr(entity, '__name__', entity)!r} "
+            f"has no '{column}' column; add the column (+ migration) or stop scoping it."
+        )
 
-    # Single-table fallback: `column` is a hardcoded constant, so interpolation is safe.
+    # No resolvable ORM entity (raw column/table select). Fall back to a raw filter
+    # against the hardcoded column name. The caller opted into a non-model query, so
+    # we scope defensively but cannot verify the target table carries the column.
     return query.where(text(f"{column} = {tenant_id}"))
 
 
@@ -209,8 +236,9 @@ async def resolve_creation_tenant_id(db: AsyncSession, user: Optional[User]) -> 
     guarantees every *new* row lands in a tenant so the NOT NULL ``tenant_id`` column
     enforced by the content migration is always satisfied.
     """
-    if user is not None and user.tenant_id is not None:
-        return user.tenant_id
+    default_tid = getattr(user, "tenant_id", None)
+    if user is not None and default_tid is not None:
+        return default_tid
 
     # NOTE: parenthesise the ``await`` — ``await db.execute(...).scalar_one_or_none()``
     # parses as ``await (db.execute(...).scalar_one_or_none())`` and calls

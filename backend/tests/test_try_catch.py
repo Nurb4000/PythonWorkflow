@@ -341,7 +341,9 @@ class TestFailureRouting:
         from app.api.workflow_runs import get_run_inspector
 
         payload = await get_run_inspector(
-            run.id, SimpleNamespace(role="admin", username="tester"), session
+            run.id,
+            SimpleNamespace(role="admin", username="tester", tenant_id=wf.tenant_id),
+            session,
         )
         graph_step = next(s for s in payload["graph"]["steps"] if s["id"] == failed.id)
         assert graph_step["on_failure_target_step_id"] == handler.id
