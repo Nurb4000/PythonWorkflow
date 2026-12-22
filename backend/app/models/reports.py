@@ -39,3 +39,77 @@ class ReportDefinition(Base):
 
     # Relationships
     owner = relationship("User", foreign_keys=[owner_user_id])
+    schedules = relationship(
+        "ScheduledReport",
+        back_populates="report",
+        cascade="all, delete-orphan",
+    )
+
+
+class ScheduledReport(Base):
+    """A scheduled delivery of a :class:`ReportDefinition` (T2.1).
+
+    Separates *delivery* configuration (who gets it, when, in what format, with
+    what email body) from the report definition itself so one report can be
+    delivered on multiple schedules / to different recipients. The cron
+    expression is stored as a plain 5-field string and resolved by the scheduler
+    using the same ``CronTrigger`` path as workflow schedules.
+    """
+
+    __tablename__ = "scheduled_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    report_definition_id = Column(
+        Integer, ForeignKey("report_definitions.id"), nullable=False, index=True
+    )
+    name = Column(String(255), default="")  # human label for the schedule
+
+    # Schedule
+    cron_expression = Column(String(100), nullable=False)  # "minute hour dom month dow"
+    timezone = Column(String(50), default="UTC")
+    format = Column(String(20), default="csv")  # csv, json, excel
+
+    # Delivery
+    recipients = Column(Text, default="")  # comma-separated emails
+    subject_template = Column(Text, default="{report_name} - {date}")
+    body_template = Column(Text, default="")
+    include_attachment = Column(Boolean, default=True)
+    enabled = Column(Boolean, default=True, index=True)
+
+    # Ownership / lifecycle
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    last_run_at = Column(DateTime(timezone=True), nullable=True)
+    last_status = Column(String(20), nullable=True)  # success / failed / skipped
+
+    # Relationships
+    report = relationship("ReportDefinition", back_populates="schedules")
+    runs = relationship(
+        "ScheduledReportRun",
+        back_populates="scheduled_report",
+        cascade="all, delete-orphan",
+        order_by="ScheduledReportRun.started_at.desc()",
+    )
+
+
+class ScheduledReportRun(Base):
+    """One execution of a :class:`ScheduledReport` (T2.1 run history)."""
+
+    __tablename__ = "scheduled_report_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scheduled_report_id = Column(
+        Integer, ForeignKey("scheduled_reports.id"), nullable=False, index=True
+    )
+    status = Column(String(20), nullable=False, default="success")  # success/failed/skipped
+    triggered_by = Column(String(20), default="schedule")  # schedule / manual
+    started_at = Column(DateTime(timezone=True), server_default=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    rows_exported = Column(Integer, default=0)
+    email_sent = Column(Boolean, default=False)
+    error = Column(Text, nullable=True)
+    output_path = Column(String(500), nullable=True)
+
+    # Relationships
+    scheduled_report = relationship("ScheduledReport", back_populates="runs")
