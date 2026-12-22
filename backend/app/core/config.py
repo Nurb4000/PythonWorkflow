@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     # retention and per-row payload size so the audit table cannot grow forever.
     webhook_log_retention_days: int = 30
     webhook_log_payload_chars: int = 4000
+
+    # T2.1 fix: scheduled report exports write CSV/JSON files under a base data
+    # directory and are pruned after this many days. `data_dir` defaults next to
+    # the app (backend_data) so no deployment config is required; override via env
+    # for cloud-storage-backed deployments. Retention mirrors webhook_log_retention.
+    data_dir: str = "backend_data"
+    scheduled_export_retention_days: int = 30
     
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389

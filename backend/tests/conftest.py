@@ -13,6 +13,7 @@ PostgreSQL database so test behavior matches production exactly.
 """
 import os
 import socket
+import asyncio
 
 # Point the app's DB connection at the isolated test database *before* any app
 # module is imported. app.core.config reads DATABASE_URL via pydantic Settings,
@@ -48,7 +49,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-ci")
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.database import Base
@@ -116,14 +117,53 @@ async def db_engine():
 
     await _create_database_if_missing()
     engine = create_async_engine(TEST_DATABASE_URL)
+
+    @event.listens_for(engine, "connect")
+    def _set_statement_timeout(dbapi_connection, connection_record):
+        # Guard against a statement that waits on a lock (e.g. a lingering
+        # orphan) turning into an indefinite hang: fail fast after 30s instead.
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("SET statement_timeout = 30000")
+        finally:
+            cursor.close()
+
     try:
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP SCHEMA public CASCADE"))
-            await conn.execute(text("CREATE SCHEMA public"))
-            await conn.run_sync(Base.metadata.create_all)
+        await _reset_public_schema(engine)
         yield engine
     finally:
         await engine.dispose()
+
+
+async def _reset_public_schema(engine):
+    """Drop and recreate the public schema, tolerating lingering orphans.
+
+    Orphaned asyncpg connections from a previously SIGTERM'd pytest run can stay
+    "idle in transaction" and hold locks on the public schema, so a plain
+    ``DROP SCHEMA public CASCADE`` deadlocks waiting on them. Terminate the other
+    sessions first and retry a few times so the reset proceeds deterministically
+    even under that race.
+    """
+    db_name = TEST_DATABASE_URL.rsplit("/", 1)[1]
+    last_err = None
+    for _ in range(5):
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                        "WHERE datname = :db AND pid <> pg_backend_pid()"
+                    ),
+                    {"db": db_name},
+                )
+                await conn.execute(text("DROP SCHEMA public CASCADE"))
+                await conn.execute(text("CREATE SCHEMA public"))
+                await conn.run_sync(Base.metadata.create_all)
+            return
+        except Exception as err:  # noqa: BLE001 -- surfaced via the raise below
+            last_err = err
+        await asyncio.sleep(0.5)
+    raise RuntimeError(f"failed to reset test schema after retries: {last_err!r}")
 
 
 @pytest_asyncio.fixture()

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import init_db, close_db, async_session_factory, engine
-from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, ldap, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
+from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, scheduled_reports, ldap, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
 from app.services.scheduler import scheduler_service
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
 
@@ -170,6 +170,11 @@ async def lifespan(fastapi_app: FastAPI):
     from app.services.sql_view_service import sql_view_service
     async with async_session_factory() as db:
         await sql_view_service.sync_views(db)
+    # T2.1: register cron jobs for every enabled scheduled report now that the
+    # scheduler is up (mirrors how workflow schedules are loaded in initialize()).
+    from app.api.scheduled_reports import register_all_schedules
+    async with async_session_factory() as db:
+        await register_all_schedules(db)
     await scheduler_service.start_email_monitor()
     # E3/I7: Check migration version at startup (actually runs now)
     await _check_migrations()
@@ -322,6 +327,7 @@ app.include_router(field_library.router, tags=["field-library"])
 app.include_router(search.router, tags=["search"])
 app.include_router(bulk_operations.router, tags=["bulk-operations"])
 app.include_router(reports.router, tags=["reports"])
+app.include_router(scheduled_reports.router, tags=["scheduled-reports"])
 app.include_router(ldap.router, tags=["ldap"])
 app.include_router(lookup.router, tags=["lookup"])
 app.include_router(roles.router, tags=["roles"])
