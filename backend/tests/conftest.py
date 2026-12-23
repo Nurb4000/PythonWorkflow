@@ -93,6 +93,34 @@ def _reset_rate_limiter_state():
     api_rate_limiter.reset_all()
 
 
+@pytest.fixture(autouse=True)
+def _reset_scheduler_singleton():
+    """Isolate each test from the module-global ``scheduler_service`` singleton.
+
+    ``SchedulerService.scheduler`` is an ``AsyncIOScheduler`` that captures the
+    running event loop at ``start()``; its ``shutdown()`` does not clear the
+    class-level ``_eventloop`` attribute, so a loop closed by one test leaks into
+    the next (pytest-asyncio gives every async test its own loop). Later
+    ``add_job`` calls on that stale scheduler raise
+    ``RuntimeError: Event loop is closed`` -- surfaced as HTTP 400 from
+    ``api.scheduled_reports._register_job``. Reset to a fresh, stopped scheduler
+    before each test so no closed loop carries over. Production is unaffected:
+    the scheduler starts once at app boot, never across per-test loops.
+    """
+    from app.services.scheduler import scheduler_service
+
+    try:
+        if scheduler_service.scheduler.running:
+            scheduler_service.scheduler.shutdown(wait=False)
+    except Exception:  # noqa: BLE001 - scheduler may hold a closed loop
+        pass
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+    scheduler_service.scheduler = AsyncIOScheduler()
+    scheduler_service._initialized = False
+    scheduler_service.db_session_factory = None
+
+
 async def _create_database_if_missing() -> None:
     """Create the test database using the maintenance 'postgres' DB."""
     dbname = TEST_DATABASE_URL.rsplit("/", 1)[1]
@@ -118,7 +146,7 @@ async def db_engine():
     await _create_database_if_missing()
     engine = create_async_engine(TEST_DATABASE_URL)
 
-    @event.listens_for(engine, "connect")
+    @event.listens_for(engine.sync_engine, "connect")
     def _set_statement_timeout(dbapi_connection, connection_record):
         # Guard against a statement that waits on a lock (e.g. a lingering
         # orphan) turning into an indefinite hang: fail fast after 30s instead.

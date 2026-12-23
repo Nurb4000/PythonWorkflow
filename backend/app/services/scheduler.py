@@ -87,7 +87,22 @@ class SchedulerService:
             id="date_target_breach_monitor",
             replace_existing=True,
         )
-        logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitor")
+
+        # T3.2: prune old workflow run history (runs + steps + tasks + related
+        # logs/submissions) once a day, off-peak. Retention window is configurable
+        # via settings.run_history_retention_days. misfire_grace_time/coalesce mean
+        # a brief downtime does not drop the run or re-run a stale backlog.
+        from app.core.config import settings  # noqa: F401 - imported for timezone
+
+        self.scheduler.add_job(
+            self._prune_run_history,
+            trigger=CronTrigger(hour=2, minute=0, timezone=settings.scheduler_timezone),
+            id="run_history_retention",
+            replace_existing=True,
+            misfire_grace_time=3600,
+            coalesce=True,
+        )
+        logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitor + run-history retention")
     
     async def _add_schedule_job(self, schedule: Schedule):
         """Add a scheduled workflow run job"""
@@ -425,6 +440,32 @@ class SchedulerService:
 
             except Exception as e:
                 logger.error(f"Date target breach check failed: {e}")
+
+    async def _prune_run_history(self):
+        """T3.2 daily job: prune old workflow run history.
+
+        Delegates to ``run_retention_service.prune_run_history`` with the operator
+        configured window (``settings.run_history_retention_days``). Best-effort:
+        any error is logged and swallowed so a broken prune never crashes the loop.
+        """
+        try:
+            from app.core.config import settings
+            from app.services.run_retention_service import prune_run_history
+
+            retention_days = int(getattr(settings, "run_history_retention_days", 90))
+            counts = await prune_run_history(retention_days)
+            total = sum(counts.values())
+            if total:
+                logger.info(
+                    "Run-history retention pruned %s row(s) older than %d day(s): %s",
+                    total,
+                    retention_days,
+                    counts,
+                )
+            else:
+                logger.debug("Run-history retention: nothing older than %d days", retention_days)
+        except Exception as e:
+            logger.error(f"Run-history retention job failed: {e}")
 
     def stop(self):
         """Stop the scheduler and email monitor"""
