@@ -100,6 +100,14 @@ class Settings(BaseSettings):
     # for cloud-storage-backed deployments. Retention mirrors webhook_log_retention.
     data_dir: str = "backend_data"
     scheduled_export_retention_days: int = 30
+
+    # T3.2: workflow run history (workflow_runs + step_instances + their tasks,
+    # email-trigger logs and form submissions) is retained for this many days
+    # before a daily scheduled job prunes it. Mirrors webhook_log_retention_days /
+    # scheduled_export_retention_days so operators bound storage growth. 90 days is
+    # a reasonable audit-vs-storage balance; override via env for stricter/looser
+    # retention. Runs off-peak (02:00 scheduler_timezone) in scheduler.py.
+    run_history_retention_days: int = 90
     
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389
