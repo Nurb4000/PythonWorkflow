@@ -1,7 +1,7 @@
 """
 Service Management models — Phase 1 of SERVICE_MANAGEMENT_PLAN
 """
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON, text
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON, text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -62,8 +62,91 @@ class KnowledgeBaseArticle(Base):
     is_featured = Column(Boolean, default=False, server_default=text("false"))
     display_order = Column(Integer, default=0, server_default="0")
     sort_order = Column(Integer, default=0, server_default="0")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Relationships
     service = relationship("Service", back_populates="kb_articles")
+    author = relationship("User", foreign_keys=[created_by])
+    revisions = relationship(
+        "KnowledgeBaseArticleRevision",
+        back_populates="article",
+        cascade="all, delete-orphan",
+    )
+    comments = relationship(
+        "KnowledgeBaseArticleComment",
+        back_populates="article",
+        cascade="all, delete-orphan",
+    )
+    ratings = relationship(
+        "KnowledgeBaseArticleRating",
+        back_populates="article",
+        cascade="all, delete-orphan",
+    )
+
+
+class KnowledgeBaseArticleRevision(Base):
+    """Immutable snapshot of a KB article captured on every content change (version history)."""
+
+    __tablename__ = "knowledge_base_article_revisions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    article_id = Column(
+        Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version_number = Column(Integer, nullable=False)
+    title = Column(String(255), nullable=False)
+    slug = Column(String(255), nullable=False)
+    content = Column(Text, default="")
+    service_id = Column(Integer, ForeignKey("services.id"), nullable=True)
+    is_published = Column(Boolean, default=True)
+    is_featured = Column(Boolean, default=False)
+    display_order = Column(Integer, default=0)
+    sort_order = Column(Integer, default=0)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    change_note = Column(String(1000), default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    article = relationship("KnowledgeBaseArticle", back_populates="revisions")
+    author = relationship("User", foreign_keys=[created_by])
+
+
+class KnowledgeBaseArticleComment(Base):
+    """Reader/editor comments attached to a KB article."""
+
+    __tablename__ = "knowledge_base_article_comments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    article_id = Column(
+        Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    body = Column(Text, nullable=False)
+    is_approved = Column(Boolean, default=True, server_default=text("true"))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    article = relationship("KnowledgeBaseArticle", back_populates="comments")
+    author = relationship("User")
+
+
+class KnowledgeBaseArticleRating(Base):
+    """Reader helpful/unhelpful rating for a KB article (one per user per article)."""
+
+    __tablename__ = "knowledge_base_article_ratings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    article_id = Column(
+        Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    helpful = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("article_id", "user_id", name="uk_kb_rating_article_user"),
+    )
+
+    article = relationship("KnowledgeBaseArticle", back_populates="ratings")
