@@ -4,7 +4,7 @@ API endpoints for knowledge base and templates
 import re
 from fastapi import APIRouter, HTTPException, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, delete, insert
+from sqlalchemy import select, or_, delete, insert, func
 from sqlalchemy.orm import selectinload
 from typing import List, Optional
 from app.core.database import get_db
@@ -113,7 +113,13 @@ async def get_step_template(step_type: str):
 # Knowledge Base Articles (SERVICE_MANAGEMENT_PLAN Phase 6)
 # ------------------------------------------------------------------
 
-from app.models.services import KnowledgeBaseArticle, Service
+from app.models.services import (
+    KnowledgeBaseArticle,
+    KnowledgeBaseArticleRevision,
+    KnowledgeBaseArticleComment,
+    KnowledgeBaseArticleRating,
+    Service,
+)
 
 
 def _slugify(text: str) -> str:
@@ -121,7 +127,7 @@ def _slugify(text: str) -> str:
     return slug or 'article'
 
 
-def _kb_article_to_dict(article: KnowledgeBaseArticle) -> dict:
+def _kb_article_to_dict(article: KnowledgeBaseArticle, helpful_count: int = 0) -> dict:
     result = {
         "id": article.id,
         "title": article.title,
@@ -132,6 +138,8 @@ def _kb_article_to_dict(article: KnowledgeBaseArticle) -> dict:
         "is_featured": getattr(article, 'is_featured', False),
         "display_order": getattr(article, 'display_order', 0),
         "sort_order": article.sort_order or 0,
+        "author_id": getattr(article, 'created_by', None),
+        "helpful_count": helpful_count,
         "created_at": article.created_at,
         "updated_at": article.updated_at,
     }
@@ -166,6 +174,65 @@ async def _load_article_with_groups(db: AsyncSession, article_id: int):
     grp_result = await db.execute(grp_stmt)
     article.allowed_groups = grp_result.scalars().all()
     return article
+
+
+async def _load_helpful_counts(db: AsyncSession, article_ids):
+    """Return {article_id: helpful_count} for the given article ids in one query."""
+    if not article_ids:
+        return {}
+    stmt = (
+        select(KnowledgeBaseArticleRating.article_id, func.count())
+        .where(KnowledgeBaseArticleRating.helpful == True)
+        .where(KnowledgeBaseArticleRating.article_id.in_(article_ids))
+        .group_by(KnowledgeBaseArticleRating.article_id)
+    )
+    result = await db.execute(stmt)
+    return {article_id: count for article_id, count in result.all()}
+
+
+def _revision_to_dict(rev: KnowledgeBaseArticleRevision) -> dict:
+    return {
+        "id": rev.id,
+        "article_id": rev.article_id,
+        "version_number": rev.version_number,
+        "title": rev.title,
+        "slug": rev.slug,
+        "content": rev.content or "",
+        "service_id": rev.service_id,
+        "is_published": rev.is_published,
+        "is_featured": rev.is_featured,
+        "display_order": rev.display_order,
+        "sort_order": rev.sort_order,
+        "author_id": rev.created_by,
+        "change_note": rev.change_note or "",
+        "created_at": rev.created_at,
+    }
+
+
+async def _capture_revision(db: AsyncSession, article: KnowledgeBaseArticle, user_id: Optional[int], change_note: str = ""):
+    """Snapshot the article's current state as a new version (version history)."""
+    version_stmt = select(func.max(KnowledgeBaseArticleRevision.version_number)).where(
+        KnowledgeBaseArticleRevision.article_id == article.id
+    )
+    result = await db.execute(version_stmt)
+    next_version = (result.scalar_one() or 0) + 1
+
+    revision = KnowledgeBaseArticleRevision(
+        article_id=article.id,
+        version_number=next_version,
+        title=article.title,
+        slug=article.slug,
+        content=article.content or "",
+        service_id=article.service_id,
+        is_published=article.is_published,
+        is_featured=article.is_featured,
+        display_order=article.display_order,
+        sort_order=article.sort_order,
+        created_by=user_id,
+        change_note=(change_note or "")[:1000],
+    )
+    db.add(revision)
+    return revision
 
 
 @router.get("/kb-articles")
@@ -219,7 +286,8 @@ async def list_kb_articles(
     result = await db.execute(stmt)
     articles = result.scalars().all()
 
-    return [_kb_article_to_dict(a) for a in articles]
+    counts = await _load_helpful_counts(db, [a.id for a in articles])
+    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
 
 
 @router.get("/kb-articles/featured")
@@ -256,7 +324,8 @@ async def list_featured_kb_articles(
     result = await db.execute(stmt)
     articles = result.scalars().all()
 
-    return [_kb_article_to_dict(a) for a in articles]
+    counts = await _load_helpful_counts(db, [a.id for a in articles])
+    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
 
 
 @router.get("/kb-articles/admin")
@@ -278,7 +347,8 @@ async def list_kb_articles_admin(
         grp_result = await db.execute(grp_stmt)
         article.allowed_groups = grp_result.scalars().all()
 
-    return [_kb_article_to_dict(a) for a in articles]
+    counts = await _load_helpful_counts(db, [a.id for a in articles])
+    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
 
 
 @router.get("/kb-articles/export")
@@ -440,6 +510,7 @@ async def create_kb_article(
     is_featured: bool = False,
     display_order: int = 0,
     allowed_group_ids: Optional[List[int]] = Query(None),
+    current_user: User = Depends(get_current_user),
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -467,6 +538,7 @@ async def create_kb_article(
         sort_order=sort_order,
         is_featured=is_featured,
         display_order=display_order,
+        created_by=current_user.id,
     )
     db.add(article)
     await db.flush()
@@ -485,6 +557,9 @@ async def create_kb_article(
                 [{"article_id": article.id, "group_id": g.id} for g in groups]
             )
 
+    # Capture the initial version as revision #1 (git-style version history).
+    await _capture_revision(db, article, current_user.id, "Initial version")
+
     await db.commit()
     await db.refresh(article)
 
@@ -496,10 +571,11 @@ async def create_kb_article(
 async def update_kb_article(
     article_id: int,
     data: dict,
+    current_user: User = Depends(get_current_user),
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
-    """Update a KB article (admin only)."""
+    """Update a KB article (admin only). Captures a version-history snapshot on any content change."""
     stmt = select(KnowledgeBaseArticle).where(
         KnowledgeBaseArticle.id == article_id
     ).options(selectinload(KnowledgeBaseArticle.service))
@@ -508,6 +584,18 @@ async def update_kb_article(
 
     if not article:
         raise HTTPException(status_code=404, detail="Article not found")
+
+    # Capture pre-update values so a version snapshot is taken only on real changes.
+    orig = {
+        "title": article.title,
+        "content": article.content,
+        "slug": article.slug,
+        "service_id": article.service_id,
+        "is_published": article.is_published,
+        "is_featured": article.is_featured,
+        "display_order": article.display_order,
+        "sort_order": article.sort_order,
+    }
 
     if "title" in data:
         article.title = data["title"]
@@ -550,6 +638,10 @@ async def update_kb_article(
                 [{"article_id": article.id, "group_id": g.id} for g in groups]
             )
 
+    # Snapshot a version-history revision if any content-bearing field changed.
+    if any(k in data and data[k] != orig[k] for k in orig):
+        await _capture_revision(db, article, current_user.id, data.get("change_note", ""))
+
     await db.commit()
     await db.refresh(article)
 
@@ -574,3 +666,207 @@ async def delete_kb_article(
     article.is_published = False
     await db.commit()
     return {"message": "Article unpublished"}
+
+
+async def _ensure_visible_article(db: AsyncSession, article_id: int, current_user: User) -> KnowledgeBaseArticle:
+    """Load an article, raising 404 for non-admins viewing unpublished articles."""
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    result = await db.execute(stmt)
+    article = result.scalar_one_or_none()
+    if not article:
+        raise HTTPException(status_code=404, detail="Article not found")
+    if not article.is_published and current_user.role != "admin":
+        raise HTTPException(status_code=404, detail="Article not found")
+    return article
+
+
+# ------------------------------------------------------------------
+# Version history
+# ------------------------------------------------------------------
+
+@router.get("/kb-articles/{article_id}/revisions")
+async def list_kb_article_revisions(
+    article_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """List version-history snapshots for an article (newest last)."""
+    await _ensure_visible_article(db, article_id, current_user)
+    stmt = (
+        select(KnowledgeBaseArticleRevision)
+        .where(KnowledgeBaseArticleRevision.article_id == article_id)
+        .order_by(KnowledgeBaseArticleRevision.version_number.asc())
+    )
+    result = await db.execute(stmt)
+    return [_revision_to_dict(r) for r in result.scalars().all()]
+
+
+@router.get("/kb-articles/revisions/{revision_id}")
+async def get_kb_article_revision(
+    revision_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Fetch a single version-history snapshot."""
+    stmt = select(KnowledgeBaseArticleRevision).where(KnowledgeBaseArticleRevision.id == revision_id)
+    result = await db.execute(stmt)
+    rev = result.scalar_one_or_none()
+    if not rev:
+        raise HTTPException(status_code=404, detail="Revision not found")
+
+    # Non-admins may only read revisions of currently-published articles.
+    article_stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == rev.article_id)
+    article = (await db.execute(article_stmt)).scalar_one_or_none()
+    if article and not article.is_published and current_user.role != "admin":
+        raise HTTPException(status_code=404, detail="Revision not found")
+    return _revision_to_dict(rev)
+
+
+@router.post("/kb-articles/{article_id}/restore-revision/{revision_id}")
+async def restore_kb_article_revision(
+    article_id: int,
+    revision_id: int,
+    current_user: User = Depends(get_current_user),
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """Revert an article to a prior version snapshot (admin only)."""
+    article = await _ensure_visible_article(db, article_id, current_user)
+    stmt = select(KnowledgeBaseArticleRevision).where(
+        KnowledgeBaseArticleRevision.id == revision_id,
+        KnowledgeBaseArticleRevision.article_id == article_id,
+    )
+    rev = (await db.execute(stmt)).scalar_one_or_none()
+    if not rev:
+        raise HTTPException(status_code=404, detail="Revision not found")
+
+    # Guard against slug collisions when the restored version used a different slug.
+    if rev.slug != article.slug:
+        existing = await db.execute(
+            select(KnowledgeBaseArticle).where(
+                KnowledgeBaseArticle.slug == rev.slug, KnowledgeBaseArticle.id != article_id
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail="Article with this slug already exists")
+
+    article.title = rev.title
+    article.slug = rev.slug
+    article.content = rev.content or ""
+    article.service_id = rev.service_id
+    article.is_published = rev.is_published
+    article.is_featured = rev.is_featured
+    article.display_order = rev.display_order
+    article.sort_order = rev.sort_order
+
+    await db.commit()
+    await db.refresh(article)
+    result_article = await _load_article_with_groups(db, article.id)
+    return _kb_article_to_dict(result_article)
+
+
+# ------------------------------------------------------------------
+# Comments
+# ------------------------------------------------------------------
+
+@router.get("/kb-articles/{article_id}/comments")
+async def list_kb_article_comments(
+    article_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """List comments on an article. Admins see all; others see approved comments only."""
+    await _ensure_visible_article(db, article_id, current_user)
+    stmt = select(KnowledgeBaseArticleComment).where(
+        KnowledgeBaseArticleComment.article_id == article_id
+    )
+    if current_user.role != "admin":
+        stmt = stmt.where(KnowledgeBaseArticleComment.is_approved == True)
+    stmt = stmt.order_by(KnowledgeBaseArticleComment.created_at.asc())
+    result = await db.execute(stmt)
+    comments = result.scalars().all()
+    return [
+        {
+            "id": c.id,
+            "article_id": c.article_id,
+            "author_id": c.author_id,
+            "body": c.body,
+            "is_approved": c.is_approved,
+            "created_at": c.created_at,
+            "updated_at": c.updated_at,
+        }
+        for c in comments
+    ]
+
+
+@router.post("/kb-articles/{article_id}/comments")
+async def add_kb_article_comment(
+    article_id: int,
+    body: str = ...,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Add a comment to an article (authenticated users)."""
+    await _ensure_visible_article(db, article_id, current_user)
+    if not body or not body.strip():
+        raise HTTPException(status_code=400, detail="Comment body is required")
+
+    comment = KnowledgeBaseArticleComment(
+        article_id=article_id,
+        author_id=current_user.id,
+        body=body,
+        is_approved=True,
+    )
+    db.add(comment)
+    await db.commit()
+    await db.refresh(comment)
+    return {
+        "id": comment.id,
+        "article_id": comment.article_id,
+        "author_id": comment.author_id,
+        "body": comment.body,
+        "is_approved": comment.is_approved,
+        "created_at": comment.created_at,
+    }
+
+
+# ------------------------------------------------------------------
+# Helpful ratings
+# ------------------------------------------------------------------
+
+@router.post("/kb-articles/{article_id}/rating")
+async def set_kb_article_rating(
+    article_id: int,
+    helpful: bool = True,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Set or toggle a reader's helpful/unhelpful rating (one per user per article)."""
+    await _ensure_visible_article(db, article_id, current_user)
+
+    stmt = select(KnowledgeBaseArticleRating).where(
+        KnowledgeBaseArticleRating.article_id == article_id,
+        KnowledgeBaseArticleRating.user_id == current_user.id,
+    )
+    existing = (await db.execute(stmt)).scalar_one_or_none()
+    if existing:
+        existing.helpful = helpful
+        existing.updated_at = func.now()
+    else:
+        db.add(KnowledgeBaseArticleRating(
+            article_id=article_id,
+            user_id=current_user.id,
+            helpful=helpful,
+        ))
+    await db.commit()
+
+    count = (await db.execute(_load_helpful_counts_stmt(article_id))).scalar_one() or 0
+    return {"article_id": article_id, "user_id": current_user.id, "helpful": helpful, "helpful_count": count}
+
+
+def _load_helpful_counts_stmt(article_id: int):
+    """Scalar subquery: count of helpful ratings for one article."""
+    return select(func.count(KnowledgeBaseArticleRating.id)).where(
+        KnowledgeBaseArticleRating.article_id == article_id,
+        KnowledgeBaseArticleRating.helpful == True,
+    )
