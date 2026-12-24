@@ -155,6 +155,14 @@ class Settings(BaseSettings):
 
     # Scheduler
     scheduler_timezone: str = "UTC"
+    # APScheduler job store URL. A persistent (DB-backed) job store — instead of
+    # APScheduler's default in-memory store — is what makes scheduled workflows safe
+    # under horizontal scaling: every app instance shares one job store so each
+    # schedule is registered once and only one instance runs it, and jobs survive a
+    # process restart instead of being lost. Defaults to a file-based SQLite DB inside
+    # the app data dir (dependency-free); point this at a PostgreSQL/MySQL URL for a
+    # multi-host deployment.
+    scheduler_job_store_url: str = "sqlite:///" + str(Path("backend_data") / "jobstore.db")
     
     # SMTP / admin notices (leave host empty to disable)
     smtp_host: str = ""

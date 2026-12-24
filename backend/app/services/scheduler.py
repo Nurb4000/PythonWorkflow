@@ -10,6 +10,8 @@ from apscheduler.triggers.date import DateTrigger
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 
 from app.models.schemas import Workflow, WorkflowRun, Schedule
 from app.models.services import Service
@@ -17,6 +19,14 @@ from app.services.workflow_engine import WorkflowEngine
 from app.schemas.workflow import WorkflowRunCreate
 
 logger = logging.getLogger(__name__)
+
+# How long (seconds) after a job's scheduled fire time it may still run before
+# APScheduler treats it as "misfired" and skips it. A modest window means a brief
+# downtime does not silently drop a run; coalesce=True (set on every job below)
+# prevents a backlog of missed runs from piling up. For strict single-instance
+# execution across N app instances, operators set this to 0 so a job already taken
+# by another instance is skipped rather than re-run.
+DEFAULT_MISFIRE_GRACE_TIME = 60
 
 
 def _make_aware(dt: datetime) -> datetime:
@@ -26,15 +36,114 @@ def _make_aware(dt: datetime) -> datetime:
     return dt
 
 
+async def _run_scheduled_workflow(schedule_id: int):
+    """Module-level job callable for a scheduled workflow run.
+
+    Lives at module scope (not a closure) so APScheduler can determine a textual
+    reference and serialize it into the persistent job store. Looks the schedule up
+    by id and triggers its workflow using the global session factory.
+    """
+    from app.core.database import async_session_factory
+
+    async with async_session_factory() as db:
+        try:
+            stmt = select(Schedule).where(Schedule.id == schedule_id)
+            schedule = await db.execute(stmt).scalar_one_or_none()
+            if not schedule:
+                logger.warning(f"Scheduled workflow run: schedule {schedule_id} not found")
+                return
+
+            stmt = select(Workflow).where(Workflow.id == schedule.workflow_id)
+            workflow = await db.execute(stmt).scalar_one_or_none()
+            if not workflow or not workflow.is_active:
+                logger.warning(f"Workflow {schedule.workflow_id} not found or inactive")
+                return
+
+            run_data = WorkflowRunCreate(triggered_by="schedule")
+            run = await WorkflowEngine().trigger_workflow(db, workflow.id, run_data)
+
+            schedule.last_run_at = datetime.utcnow()
+            await db.commit()
+
+            logger.info(f"Scheduled workflow {workflow.id} run {run.id}")
+        except Exception as e:
+            logger.error(f"Scheduled run failed: {str(e)}")
+
+
 class SchedulerService:
     """Manage workflow scheduling and triggers"""
     
     def __init__(self):
-        self.scheduler = AsyncIOScheduler()
+        self.scheduler = self._build_scheduler()
         self.engine = WorkflowEngine()
         self._initialized = False
         self.db_session_factory = None
     
+    def _build_scheduler(self, job_store_url=None):
+        """Create the AsyncIOScheduler backed by a persistent SQLAlchemyJobStore.
+
+        A persistent (DB-backed) job store — rather than APScheduler's default
+        in-memory store — is what makes scheduling safe under horizontal scaling:
+        every app instance shares one job store so each schedule is registered once
+        and only one instance runs it, and jobs survive a process restart instead of
+        being lost. The URL defaults to a file-based SQLite DB (dependency-free);
+        point ``settings.scheduler_job_store_url`` at PostgreSQL/MySQL for multi-host.
+        """
+        from app.core.config import settings
+
+        url = job_store_url or getattr(settings, "scheduler_job_store_url", None)
+        if not url:
+            url = "sqlite:///:memory:"
+
+        kwargs = {}
+        if url in ("sqlite://", "sqlite:///:memory:"):
+            # In-memory SQLite gives each connection its own DB by default; StaticPool
+            # pins a single shared connection so the store is consistent for the
+            # scheduler's lifetime (this is what tests use for per-test isolation).
+            kwargs["poolclass"] = StaticPool
+        elif url.startswith("sqlite:///"):
+            # File-based SQLite: make sure the parent directory exists.
+            import os
+
+            db_path = url[len("sqlite:///"):]
+            parent = os.path.dirname(db_path)
+            if parent and not os.path.exists(parent):
+                os.makedirs(parent, exist_ok=True)
+
+        engine = create_engine(url, **kwargs)
+        from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+
+        return AsyncIOScheduler(
+            jobstores={"default": SQLAlchemyJobStore(engine=engine)},
+            default_job_store="default",
+        )
+
+    def __getstate__(self):
+        """Make SchedulerService picklable so its bound-method jobs can live in a
+        persistent job store. APScheduler serializes a bound job as
+        ``(func_ref, args=(self,))``, so the whole service is pickled. Drop the three
+        transient handles — the APScheduler instance (live event loop + threads), the
+        WorkflowEngine, and the async ``db_session_factory`` (whose SQLAlchemy engine
+        wraps a non-picklable local ``connect`` closure) — and rebuild them on load
+        via ``__setstate__``. The monitor callables only need ``db_session_factory``,
+        which is restored from the module-level session maker so a reloaded job runs
+        against the same database after a real process restart."""
+        state = self.__dict__.copy()
+        for key in ("scheduler", "engine", "db_session_factory"):
+            state.pop(key, None)
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.scheduler = self._build_scheduler()
+        try:
+            from app.core.database import async_session_factory
+
+            self.db_session_factory = async_session_factory
+        except Exception:  # noqa: BLE001 - best effort; monitor guards on None
+            self.db_session_factory = None
+        self.engine = WorkflowEngine()
+
     async def initialize(self, db_session_factory):
         """Initialize scheduler with existing schedules.
 
@@ -55,7 +164,7 @@ class SchedulerService:
                     self.scheduler.shutdown(wait=False)
             except Exception as exc:  # noqa: BLE001 - scheduler may hold a closed loop
                 logger.warning(f"Discarding stale scheduler during re-initialize: {exc}")
-            self.scheduler = AsyncIOScheduler()
+            self.scheduler = self._build_scheduler()
             self._initialized = False
 
         self.db_session_factory = db_session_factory
@@ -78,6 +187,8 @@ class SchedulerService:
             trigger=IntervalTrigger(minutes=15),
             id="sla_breach_monitor",
             replace_existing=True,
+            misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+            coalesce=True,
         )
 
         # Date target breach monitoring (INCIDENT_CHANGE_PLAN Phase 0) — runs every 5 minutes
@@ -86,6 +197,8 @@ class SchedulerService:
             trigger=IntervalTrigger(minutes=5),
             id="date_target_breach_monitor",
             replace_existing=True,
+            misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+            coalesce=True,
         )
 
         # T3.2: prune old workflow run history (runs + steps + tasks + related
@@ -105,34 +218,13 @@ class SchedulerService:
         logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitor + run-history retention")
     
     async def _add_schedule_job(self, schedule: Schedule):
-        """Add a scheduled workflow run job"""
-        
-        async def run_workflow():
-            """Async function to run the workflow"""
-            async with self.db_session_factory() as db:
-                try:
-                    # Get workflow
-                    stmt = select(Workflow).where(Workflow.id == schedule.workflow_id)
-                    result = await db.execute(stmt)
-                    workflow = result.scalar_one_or_none()
-                    
-                    if not workflow or not workflow.is_active:
-                        logger.warning(f"Workflow {schedule.workflow_id} not found or inactive")
-                        return
-                    
-                    # Trigger run
-                    run_data = WorkflowRunCreate(triggered_by="schedule")
-                    run = await self.engine.trigger_workflow(db, workflow.id, run_data)
-                    
-                    # Update schedule
-                    schedule.last_run_at = datetime.utcnow()
-                    await db.commit()
-                    
-                    logger.info(f"Scheduled workflow {workflow.id} run {run.id}")
-                    
-                except Exception as e:
-                    logger.error(f"Scheduled run failed: {str(e)}")
-        
+        """Add a scheduled workflow run job.
+
+        The job callable is the module-level ``_run_scheduled_workflow`` (keyed by
+        ``schedule.id``) rather than a closure here, so APScheduler can serialize it
+        into the persistent job store.
+        """
+
         # Create trigger based on cron expression
         try:
             from app.core.config import settings
@@ -169,10 +261,13 @@ class SchedulerService:
                 )
 
             self.scheduler.add_job(
-                run_workflow,
+                _run_scheduled_workflow,
                 trigger=trigger,
                 id=f"schedule_{schedule.id}",
-                replace_existing=True
+                replace_existing=True,
+                args=(schedule.id,),
+                misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+                coalesce=True,
             )
 
             # Recompute the next fire time from the resolved trigger so the stored
