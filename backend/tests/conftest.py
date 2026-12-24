@@ -114,9 +114,11 @@ def _reset_scheduler_singleton():
             scheduler_service.scheduler.shutdown(wait=False)
     except Exception:  # noqa: BLE001 - scheduler may hold a closed loop
         pass
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
-    scheduler_service.scheduler = AsyncIOScheduler()
+    # Build the scheduler through the same factory production uses so tests exercise
+    # the persistent job store path, but pin it to an isolated in-memory SQLite store
+    # (StaticPool => one shared connection) so each test starts with an empty store
+    # and nothing leaks across tests.
+    scheduler_service.scheduler = scheduler_service._build_scheduler("sqlite:///:memory:")
     scheduler_service._initialized = False
     scheduler_service.db_session_factory = None
 
