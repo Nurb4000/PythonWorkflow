@@ -66,7 +66,7 @@ async def test_get_current_admin_rejects_non_admin(role):
 # --------------------------------------------------------------------------- #
 @pytest.mark.asyncio
 async def test_entity_endpoint_returns_entries_as_admin(monkeypatch):
-    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100):
+    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
@@ -81,7 +81,7 @@ async def test_entity_endpoint_returns_entries_as_admin(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_user_endpoint_returns_entries_as_admin(monkeypatch):
-    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100):
+    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
@@ -98,7 +98,7 @@ async def test_user_endpoint_returns_entries_as_admin(monkeypatch):
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def app(monkeypatch):
-    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100):
+    async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
