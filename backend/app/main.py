@@ -244,6 +244,14 @@ app.openapi = _openapi_tolerant_callables
 # resolve the active tenant for every request. Runs before CORS/GZip/routing.
 app.add_middleware(ActiveTenantMiddleware)
 
+# N4 fix: recover the real client IP from proxy headers before anything keys on it.
+# Registered outermost so `request.client` (and thus the per-client rate limiter) sees
+# the true source behind the bundled nginx, not the nginx container IP. Only trusted
+# proxies (see settings.trusted_proxies) may supply X-Forwarded-For / X-Real-IP.
+from app.services.rate_limiter import ProxyHeadersMiddleware  # noqa: E402
+
+app.add_middleware(ProxyHeadersMiddleware)
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,

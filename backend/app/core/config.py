@@ -4,7 +4,7 @@ Application settings and configuration
 import logging
 from pathlib import Path
 from pydantic_settings import BaseSettings
-from typing import List
+from typing import List, Optional
 from pydantic import field_validator, model_validator
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,25 @@ class Settings(BaseSettings):
     # throttle above (which caps LLM spend per account). Tune via env vars.
     api_requests_per_window: int = 60
     api_request_window_seconds: int = 60
+
+    # N4 fix: rate-limiter backend + proxy-header handling.
+    #   * rate_limiter_backend: "memory" (default) is a single-worker in-process store;
+    #     "redis" shares one bucket across Gunicorn workers and needs REDIS_URL plus the
+    #     optional `redis` package. The production guide runs multiple workers, so those
+    #     deployments must use "redis" or their effective limit multiplies by worker count.
+    rate_limiter_backend: str = "memory"
+    #   * trusted_proxies: comma-separated IPs/networks (and the test-peer hostname
+    #     'testclient') whose connections are allowed to supply the real client IP via
+    #     X-Forwarded-For / X-Real-IP (ProxyHeadersMiddleware). Defaults to loopback +
+    #     private ranges so it works out of the box on localhost and inside Docker
+    #     (nginx is a separate container), while still not trusting public IPs that reach
+    #     the backend directly. 'testclient' is the Starlette TestClient peer host, used
+    #     by the suite; a real TCP peer can never report it, so including it is safe.
+    #     Tighten to nginx's address in public deployments.
+    trusted_proxies: str = "127.0.0.1,::1,testclient,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,10.0.0.0/8,192.168.0.0/16"
+    #   * redis_url: connection string for rate_limiter_backend="redis" (e.g.
+    #     redis://localhost:6379/0). Optional dependency; unused unless backend="redis".
+    redis_url: Optional[str] = None
 
     # G7 fix: export alerting. Cap hits (requested/clamped or row count at the
     # 100k hard cap) and export rate-limit hits are pushed through the configured
