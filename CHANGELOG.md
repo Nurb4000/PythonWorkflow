@@ -10,6 +10,10 @@ history and are not listed here.
 
 ### Added
 
+- **N2 — Persisted AI/LLM settings (`system_settings.py`, `main.py`).** `PUT /settings/ai` now persists provider/model/base-URL/API-key/fallback chain to `system_settings` via `set_setting` instead of mutating only the in-memory `settings` object. Added a `load_ai_overrides()` startup loader (wired into `main.py`) so an admin's AI config survives restarts, mirroring the SMTP/LDAP/IMAP override pattern. `openai_api_key` and `anthropic_api_key` were added to `SECRET_SETTING_KEYS` so both keys are encrypted at rest like the other credentials. `GET /settings` continues to mask API keys as `***`.
+- **N2 — Test suite** `tests/test_ai_settings_persistence.py` (7 tests): persistence, encryption-at-rest, masked-placeholder handling, GET masking, and restart reload via `load_ai_overrides`.
+
 ### Changed
 
-### Removed
+- **N2 — `update_ai_settings` signature.** Added `db: AsyncSession = Depends(get_db)` (previously missing, a latent `NameError` on the live route). Persistence is guarded by `_persist()`, which skips DB writes when the word is called directly without dependency injection so existing unit tests keep working.
+- **N2 — `SECRET_SETTING_KEYS`** now includes `openai_api_key` and `anthropic_api_key`; updated `tests/test_findings_34_secret_encryption_at_rest.py::test_credential_keys_are_exactly_the_secrets` to match.

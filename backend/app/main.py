@@ -151,6 +151,11 @@ async def lifespan(fastapi_app: FastAPI):
     await create_default_admin()
     from app.services.email_service import load_smtp_overrides
     await load_smtp_overrides()
+    # N2: re-apply DB-persisted AI/LLM settings at startup so admin edits
+    # (provider, models, base URLs, API keys) survive restarts instead of
+    # resetting to env defaults.
+    from app.api.system_settings import load_ai_overrides
+    await load_ai_overrides()
     # G4: re-apply DB-persisted notification channel config + routing at startup
     # so admin edits (Slack/webhook URLs, per-type channel routing) survive restarts.
     from app.services.notification_service import apply_routing, load_channel_overrides

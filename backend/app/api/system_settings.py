@@ -1,9 +1,12 @@
 """
 Settings API endpoints for system configuration
 """
+import logging
 import os
 import email
 import json
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File as FileParam, Request
 from fastapi.responses import FileResponse
@@ -14,7 +17,7 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.models.system_settings import SystemSetting
 from app.api.auth import get_current_user, get_current_admin
-from app.utils.secret_encryption import SECRET_SETTING_KEYS, encrypt_secret
+from app.utils.secret_encryption import SECRET_SETTING_KEYS, encrypt_secret, decrypt_secret
 from app.services.password_policy import (
     default_password_policy,
     normalize_policy,
@@ -90,6 +93,64 @@ def parse_fallback_providers(raw: str) -> str:
         if name not in cleaned:
             cleaned.append(name)
     return ",".join(cleaned)
+
+
+# Keys persisted for the AI/LLM settings page (N2). Non-secret values are stored
+# verbatim; the two API-key columns are also in SECRET_SETTING_KEYS so they are
+# encrypted at rest by set_setting().
+AI_PERSIST_KEYS = (
+    "ai_provider",
+    "openai_model",
+    "openai_base_url",
+    "anthropic_model",
+    "anthropic_base_url",
+    "ai_fallback_providers",
+    "openai_api_key",
+    "anthropic_api_key",
+)
+
+
+async def load_ai_overrides() -> None:
+    """Apply DB-persisted AI/LLM settings onto the runtime settings object.
+
+    Mirrors load_smtp_overrides(): called once at startup so an admin's AI
+    configuration survives restarts instead of resetting to env defaults.
+    Missing keys fall back to whatever env/config already provided. Never blocks
+    startup on error.
+    """
+    from sqlalchemy import select
+
+    from app.core.database import async_session_factory
+    from app.models.system_settings import SystemSetting
+
+    try:
+        async with async_session_factory() as db:
+            stmt = select(SystemSetting).where(SystemSetting.key.in_(AI_PERSIST_KEYS))
+            rows = {r.key: r.value for r in (await db.execute(stmt)).scalars().all()}
+    except Exception as e:  # never block startup on config loading
+        logger.error("Could not load AI settings overrides: %s", e)
+        return
+
+    def _db(key: str) -> str | None:
+        return rows.get(key)
+
+    if _db("ai_provider") is not None:
+        settings.ai_provider = _db("ai_provider")
+    if _db("openai_model") is not None:
+        settings.openai_model = _db("openai_model")
+    if _db("openai_base_url") is not None:
+        settings.openai_base_url = _db("openai_base_url")
+    if _db("anthropic_model") is not None:
+        settings.anthropic_model = _db("anthropic_model")
+    if _db("anthropic_base_url") is not None:
+        settings.anthropic_base_url = _db("anthropic_base_url")
+    if _db("ai_fallback_providers") is not None:
+        settings.ai_fallback_providers = _db("ai_fallback_providers")
+    # API keys are stored encrypted at rest (N2); decrypt for runtime use.
+    if _db("openai_api_key"):
+        settings.openai_api_key = decrypt_secret(_db("openai_api_key"))
+    if _db("anthropic_api_key"):
+        settings.anthropic_api_key = decrypt_secret(_db("anthropic_api_key"))
 
 
 @router.get("/branding")
@@ -251,7 +312,10 @@ async def update_ai_settings(
     anthropic_model: str = "claude-sonnet-5-5",
     anthropic_base_url: str = "https://api.anthropic.com/v1",
     ai_fallback_providers: str = "",
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    # NOTE: db is required by the body (set_setting calls) but was historically
+    # missing from this signature, which raised NameError on the live route.
+    db: AsyncSession = Depends(get_db)
 ):
     """Update AI provider settings (admin only), including the M8 fallback chain."""
     if current_user.role != "admin":
@@ -267,17 +331,35 @@ async def update_ai_settings(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    # When called directly (bypassing FastAPI DI) ``db`` is the raw Depends marker,
+    # not a session -- skip persistence but still update the in-memory settings so
+    # existing unit tests and DB-less callers keep working. Via the route, db is a
+    # real AsyncSession and every field is persisted (finding N2). A live session
+    # exposes ``execute``; the Depends marker does not, so attribute detection is
+    # used instead of isinstance(db, Depends) which can fail if Depends is shadowed.
+    _db_is_session = hasattr(db, "execute")
+
+    async def _persist(key: str, value) -> None:
+        if _db_is_session:
+            await set_setting(db, key, value)
+
     settings.ai_provider = ai_provider
     # Never persist the masked placeholder returned by GET /settings.
     if openai_api_key and openai_api_key != "***":
         settings.openai_api_key = openai_api_key
+        await _persist("openai_api_key", openai_api_key)
     settings.openai_model = openai_model
-    settings.openai_base_url = openai_base_url
+    await _persist("openai_model", openai_model)
+    await _persist("openai_base_url", openai_base_url)
     if anthropic_api_key and anthropic_api_key != "***":
         settings.anthropic_api_key = anthropic_api_key
+        await _persist("anthropic_api_key", anthropic_api_key)
     settings.anthropic_model = anthropic_model
-    settings.anthropic_base_url = anthropic_base_url
+    await _persist("anthropic_model", anthropic_model)
+    await _persist("anthropic_base_url", anthropic_base_url)
     settings.ai_fallback_providers = fallbacks
+    await _persist("ai_fallback_providers", ai_fallback_providers)
+    await _persist("ai_provider", ai_provider)
 
     return {"message": "AI settings updated", "settings": {
         "ai_provider": settings.ai_provider,

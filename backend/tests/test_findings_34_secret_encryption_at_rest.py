@@ -98,6 +98,10 @@ async def test_credential_keys_are_exactly_the_secrets():
         # just like the other credentials, so it must be counted here too.
         "webhook_secret",
         "bootstrap_admin_password",  # findings #7: bootstrap admin pw encrypted at rest
+        # N2: AI provider API keys are persisted and encrypted at rest like the
+        # other credentials so they never sit in cleartext in the database.
+        "openai_api_key",
+        "anthropic_api_key",
     }
 
 

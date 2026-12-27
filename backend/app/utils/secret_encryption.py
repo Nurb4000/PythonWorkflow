@@ -26,6 +26,11 @@ SECRET_SETTING_KEYS = frozenset({
     # G4 outgoing webhook signing secret. Encrypted at rest like the other
     # credentials so it never sits in cleartext in the database.
     "webhook_secret",
+    # N2: AI provider API keys. Encrypted at rest like the other credentials so the
+    # admin-configured OpenAI/Anthropic keys never sit in cleartext in the database;
+    # read back via decrypt_secret(get_setting(...)).
+    "openai_api_key",
+    "anthropic_api_key",
     # Bootstrap admin password created on first run (findings #7). Stored encrypted
     # at rest so the retrievable fallback credential never sits in cleartext in the
     # database; read back via decrypt_secret(get_setting(db, "bootstrap_admin_password")).
