@@ -31,7 +31,11 @@ class Settings(BaseSettings):
         return v
     
     # CORS
-    cors_origins: List[str] = ["http://localhost:3000", "http://localhost:8000"]
+    # localhost:3000 = local dev frontend, :8000 = local dev backend-served SPA,
+    # :9000 = the bundled Docker frontend (docker-compose maps 9000:80). N5: the
+    # Docker origin was missing, so cross-origin tenant switching preflighted-failed
+    # in the intended deployment. Overridable via CORS_ORIGINS (JSON array of URLs).
+    cors_origins: List[str] = ["http://localhost:3000", "http://localhost:8000", "http://localhost:9000"]
     
     # AI / llama.cpp
     llama_cpp_url: str = "http://localhost:8081"

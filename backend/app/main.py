@@ -250,7 +250,10 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "X-Webhook-Secret", "X-Api-Key"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Webhook-Secret", "X-Api-Key", "X-Tenant-Id", "X-Request-ID"],
+    # N5: X-Tenant-Id (sent by the frontend on every request for tenant switching) and
+    # X-Request-ID (echoed on every response for distributed tracing) were missing from
+    # allow_headers, so cross-origin preflight (OPTIONS) failed for them.
     # M8/F3: let browser clients read request-level AI provider attribution.
     expose_headers=["X-AI-Provider"],
 )
