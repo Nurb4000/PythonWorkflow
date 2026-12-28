@@ -2,7 +2,7 @@
 API endpoints for workflow management
 """
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
@@ -607,6 +607,26 @@ async def delete_step(
     step.is_enabled = False
     await db.commit()
     return {"message": "Step disabled successfully"}
+
+
+@router.post("/{workflow_id}/dry-run")
+async def dry_run(
+    workflow_id: int,
+    payload: dict = Body(default={}),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """T3.6: simulate a workflow with sample input. No side effects, no run rows."""
+    if not await user_can_access_workflow(db, current_user, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to run this workflow")
+    from app.services.workflow_dry_run import dry_run_workflow
+    input_data = payload.get("input_data") if isinstance(payload, dict) else None
+    if input_data is not None and not isinstance(input_data, dict):
+        raise HTTPException(status_code=400, detail="input_data must be an object")
+    try:
+        return await dry_run_workflow(db, workflow_id, input_data or {})
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/{workflow_id}/run", response_model=WorkflowRunResponse)

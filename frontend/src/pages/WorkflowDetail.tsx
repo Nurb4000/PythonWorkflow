@@ -54,6 +54,8 @@ export const WorkflowDetail: React.FC = () => {
   const [editDescription, setEditDescription] = useState('')
   const [versionIncremented, setVersionIncremented] = useState(false)
   const [showExportMenu, setShowExportMenu] = useState(false)
+  const [dryRunResult, setDryRunResult] = useState<any | null>(null)
+  const [dryRunError, setDryRunError] = useState('')
   const [showPublishModal, setShowPublishModal] = useState(false)
   const [publishForm, setPublishForm] = useState({
     name: '',
@@ -142,6 +144,31 @@ export const WorkflowDetail: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['runs', workflowId] })
     }
   })
+
+  const dryRunMutation = useMutation({
+    mutationFn: (inputData: any) => workflowApi.dryRun(workflowId, inputData),
+    onSuccess: (resp: any) => {
+      setDryRunError('')
+      setDryRunResult(resp.data)
+    },
+    onError: (err: any) => {
+      setDryRunError(err.response?.data?.detail || 'Dry run failed')
+      setDryRunResult(null)
+    },
+  })
+
+  const handleDryRun = () => {
+    const raw = window.prompt('Sample input JSON (optional):', '{}')
+    if (raw === null) return
+    let parsed: any = {}
+    try {
+      parsed = raw.trim() ? JSON.parse(raw) : {}
+    } catch {
+      setDryRunError('Input is not valid JSON')
+      return
+    }
+    dryRunMutation.mutate(parsed)
+  }
 
   const permissionsMutation = useMutation({
     mutationFn: () => workflowApi.setPermissions(workflowId, selectedGroupIds),
@@ -431,6 +458,14 @@ export const WorkflowDetail: React.FC = () => {
               </>
             )}
             <button
+              className="btn btn-secondary"
+              onClick={handleDryRun}
+              disabled={dryRunMutation.isPending}
+              title="Simulate with no side effects"
+            >
+              {dryRunMutation.isPending ? 'Simulating...' : 'Dry Run'}
+            </button>
+            <button
               className="btn btn-success"
               onClick={() => triggerRunMutation.mutate({})}
               disabled={triggerRunMutation.isPending}
@@ -439,6 +474,66 @@ export const WorkflowDetail: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {(dryRunResult || dryRunError) && (
+          <div className="card" style={{ marginTop: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Dry Run Result {dryRunResult ? (dryRunResult.valid ? '— Valid' : '— Problems found') : ''}
+              </h3>
+              <button className="btn btn-sm btn-secondary" onClick={() => { setDryRunResult(null); setDryRunError('') }}>
+                Close
+              </button>
+            </div>
+            {dryRunError && <div className="error" style={{ marginTop: '0.5rem' }}>{dryRunError}</div>}
+            {dryRunResult && (
+              <>
+                {(dryRunResult.errors || []).length > 0 && (
+                  <div style={{ marginTop: '0.5rem' }}>
+                    <strong>Errors</strong>
+                    <ul>
+                      {dryRunResult.errors.map((e: string, i: number) => (
+                        <li key={i} style={{ color: '#c0392b' }}>{e}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {(dryRunResult.warnings || []).length > 0 && (
+                  <div style={{ marginTop: '0.5rem' }}>
+                    <strong>Warnings</strong>
+                    <ul>
+                      {dryRunResult.warnings.map((w: string, i: number) => (
+                        <li key={i} style={{ color: '#b9770e' }}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <table className="table" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
+                  <thead>
+                    <tr>
+                      <th>Step</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Route</th>
+                      <th>Simulated output</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(dryRunResult.steps || []).map((st: any) => (
+                      <tr key={st.step_id}>
+                        <td>{st.title} (#{st.step_id})</td>
+                        <td>{st.step_type}</td>
+                        <td>{st.status}</td>
+                        <td>{(st.route_taken || []).join(', ') || '—'}</td>
+                        <td><code>{JSON.stringify(st.simulated_output)}</code></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        )}
 
         {!portalSettings.showInPortal && !selectedServiceId && canDevelop && (
           <div className="error" style={{ marginTop: '1rem' }}>

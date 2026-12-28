@@ -80,6 +80,8 @@ export const workflowApi = {
     api.delete(`/workflows/${workflowId}/steps/${stepId}`),
   triggerRun: (workflowId: number, data: any) => 
     api.post(`/workflows/${workflowId}/run`, data),
+  dryRun: (workflowId: number, inputData?: any) =>
+    api.post(`/workflows/${workflowId}/dry-run`, { input_data: inputData || {} }),
   // T1.2: workflow version history / restore (backend-only, now surfaced in UI)
   listVersions: (workflowId: number) => api.get(`/workflows/${workflowId}/versions`),
   getVersion: (workflowId: number, versionId: number) =>

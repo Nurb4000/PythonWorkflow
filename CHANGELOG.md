@@ -10,6 +10,10 @@ history and are not listed here.
 
 ### Added
 
+- **T3.6 — Workflow dry-run / simulation (`services/workflow_dry_run.py`, `api/workflows.py`, `WorkflowDetail.tsx`).** New `POST /workflows/{id}/dry-run` (body `{input_data}`) validates and simulates a workflow with sample input. It creates no run rows and executes no side effects: every step gets a mocked output (email/webhook/api_call/cmdb_update/human_task/form/etc. marked simulated), condition routes are evaluated with the sample input via the engine's condition evaluator, and the report lists per-step status/route/simulated output plus errors (unknown step types, custom-code syntax errors, missing target steps, bad condition expressions) and warnings (unsupported template references, unreachable steps). WorkflowDetail gets a **Dry Run** button with a sample-input prompt and a result panel. 5 tests in `tests/test_workflow_dry_run_t36.py`.
+
+### Added
+
 - **T3.8 — GDPR personal-data export and erasure (`api/privacy.py`, `main.py`).** New `/privacy` router. `GET /privacy/users/{id}/export` returns a JSON download of all personal data held for the user (profile without secrets, memberships, tokens/sessions metadata, notifications, audit logs, tasks, task comments/attachments, form submissions/uploads, KB comments/ratings, marketplace items/templates); admins can export any user, users can export their own. `POST /privacy/users/{id}/erase` (admin only, refuses self-erase and last active admin) anonymizes the user row into a tombstone, removes group/tenant memberships, revokes refresh tokens and API tokens, unassigns tasks, detaches form submissions/uploads, and writes an `erase_user_data` audit entry. 4 tests in `tests/test_privacy_gdpr_t38.py`.
 
 ### Added
