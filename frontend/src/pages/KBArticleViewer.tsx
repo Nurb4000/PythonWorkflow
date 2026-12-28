@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { kbApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface KbArticle {
   id: number
@@ -13,6 +14,7 @@ interface KbArticle {
 }
 
 export const KBArticleViewer: React.FC = () => {
+  const { t } = useTranslation()
   const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
   const [article, setArticle] = useState<KbArticle | null>(null)
@@ -30,15 +32,15 @@ export const KBArticleViewer: React.FC = () => {
   }, [slug])
 
   if (loading) {
-    return <div className="loading">Loading article...</div>
+    return <div className="loading">{t('kb.loadingArticle')}</div>
   }
 
   if (!article) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-        <h2>Article Not Found</h2>
-        <p>The requested help article doesn't exist or hasn't been published yet.</p>
-        <button className="btn btn-primary" onClick={() => navigate('/catalog')}>Back to Catalog</button>
+        <h2>{t('kb.articleNotFoundTitle')}</h2>
+        <p>{t('kb.articleNotFoundBody')}</p>
+        <button className="btn btn-primary" onClick={() => navigate('/catalog')}>{t('kb.backToCatalog')}</button>
       </div>
     )
   }
@@ -47,7 +49,7 @@ export const KBArticleViewer: React.FC = () => {
     <div>
       <div style={{ marginBottom: '1rem' }}>
         <button className="btn btn-sm btn-secondary" onClick={() => navigate(-1)}>
-          ← Back
+          {t('kb.back')}
         </button>
         {article.service && (
           <button

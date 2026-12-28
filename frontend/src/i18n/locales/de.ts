@@ -310,6 +310,11 @@ const de: Record<string, string> = {
   'kb.emptyAll': 'Noch keine Wissensdatenbank-Artikel verfügbar.',
   'kb.noContent': 'Kein Inhalt',
   'kb.featuredBadge': 'Hervorgehoben',
+  'kb.loadingArticle': 'Artikel wird geladen...',
+  'kb.articleNotFoundTitle': 'Artikel nicht gefunden',
+  'kb.articleNotFoundBody': 'Der gesuchte Hilfeartikel existiert nicht oder wurde noch nicht veröffentlicht.',
+  'kb.backToCatalog': 'Zurück zum Katalog',
+  'kb.back': '← Zurück',
 }
 
 export default de

@@ -313,6 +313,11 @@ const en = {
   'kb.emptyAll': 'No knowledge base articles available yet.',
   'kb.noContent': 'No content',
   'kb.featuredBadge': 'Featured',
+  'kb.loadingArticle': 'Loading article...',
+  'kb.articleNotFoundTitle': 'Article Not Found',
+  'kb.articleNotFoundBody': "The requested help article doesn't exist or hasn't been published yet.",
+  'kb.backToCatalog': 'Back to Catalog',
+  'kb.back': '← Back',
 } as const
 
 export default en
