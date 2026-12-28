@@ -296,6 +296,20 @@ const de: Record<string, string> = {
   'workflows.deactivateConfirmPrefix': 'Möchten Sie den Workflow wirklich deaktivieren:',
   'workflows.deactivateConfirmSuffix': '? Der Workflow wird aus Listen ausgeblendet, aber für Auditzwecke aufbewahrt.',
   'workflows.deactivating': 'Wird deaktiviert...',
+
+  // Knowledge Base browse
+  'kb.title': 'Wissensdatenbank',
+  'kb.loading': 'Wissensdatenbank wird geladen...',
+  'kb.searchLabel': 'Nach hilfreichen Wissensartikeln suchen',
+  'kb.searchPlaceholder': 'Nach Titel oder Inhalt suchen...',
+  'kb.clear': 'Zurücksetzen',
+  'kb.featuredCount': 'Hervorgehoben ({count})',
+  'kb.allArticlesCount': 'Alle Artikel ({count})',
+  'kb.noMatch': 'Keine Artikel passen zu "{query}"',
+  'kb.emptyFeatured': 'Noch keine hervorgehobenen Artikel. Schauen Sie bald wieder vorbei oder durchsuchen Sie alle Artikel.',
+  'kb.emptyAll': 'Noch keine Wissensdatenbank-Artikel verfügbar.',
+  'kb.noContent': 'Kein Inhalt',
+  'kb.featuredBadge': 'Hervorgehoben',
 }
 
 export default de

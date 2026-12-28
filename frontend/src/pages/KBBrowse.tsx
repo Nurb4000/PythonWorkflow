@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -21,6 +22,7 @@ interface KbArticle {
 }
 
 export const KBBrowse: React.FC = () => {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [featuredArticles, setFeaturedArticles] = useState<KbArticle[]>([])
   const [allArticles, setAllArticles] = useState<KbArticle[]>([])
@@ -71,24 +73,24 @@ export const KBBrowse: React.FC = () => {
   }
 
   if (loading) {
-    return <div className="loading">Loading Knowledge Base...</div>
+    return <div className="loading">{t('kb.loading')}</div>
   }
 
   return (
     <div>
       <div className="card-header">
-        <h2>Knowledge Base</h2>
+        <h2>{t('kb.title')}</h2>
       </div>
 
       {/* Search */}
       <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end' }}>
           <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-            <label className="form-label">Search for Helpful Knowledge Articles</label>
+            <label className="form-label">{t('kb.searchLabel')}</label>
             <input
               type="text"
               className="form-input"
-              placeholder="Search by title or content..."
+              placeholder={t('kb.searchPlaceholder')}
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
             />
@@ -99,7 +101,7 @@ export const KBBrowse: React.FC = () => {
               onClick={() => { setSearchInput(''); setSearchTerm('') }}
               style={{ marginBottom: 0 }}
             >
-              Clear
+              {t('kb.clear')}
             </button>
           )}
         </div>
@@ -118,7 +120,7 @@ export const KBBrowse: React.FC = () => {
           }}
           onClick={() => setActiveTab('featured')}
         >
-          Featured ({featuredArticles.length})
+          {t('kb.featuredCount', { count: featuredArticles.length })}
         </button>
         <button
           className="btn"
@@ -131,20 +133,18 @@ export const KBBrowse: React.FC = () => {
           }}
           onClick={() => setActiveTab('all')}
         >
-          All Articles ({allArticles.length})
+          {t('kb.allArticlesCount', { count: allArticles.length })}
         </button>
       </div>
 
       {/* Articles List */}
       {filteredArticles.length === 0 && searchTerm.trim() ? (
         <div className="card" style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-          No articles match "{searchTerm}"
+          {t('kb.noMatch', { query: searchTerm })}
         </div>
       ) : filteredArticles.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '3rem', opacity: 0.7 }}>
-          {activeTab === 'featured'
-            ? 'No featured articles yet. Check back soon or browse all articles.'
-            : 'No knowledge base articles available yet.'}
+          {activeTab === 'featured' ? t('kb.emptyFeatured') : t('kb.emptyAll')}
         </div>
       ) : (
         <div style={{ 
@@ -176,14 +176,14 @@ export const KBBrowse: React.FC = () => {
                 </h3>
               </div>
               <p style={{ margin: 0, opacity: 0.7, fontSize: '0.85rem', flex: 1, lineHeight: 1.4 }}>
-                {article.content ? article.content.slice(0, 120).replace(/[#*`]/g, '') + '...' : 'No content'}
+                {article.content ? article.content.slice(0, 120).replace(/[#*`]/g, '') + '...' : t('kb.noContent')}
               </p>
               <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                 {article.service && (
                   <span className="badge badge-info">{article.service.icon} {article.service.name}</span>
                 )}
                 {article.is_featured && (
-                  <span className="badge badge-success">Featured</span>
+                  <span className="badge badge-success">{t('kb.featuredBadge')}</span>
                 )}
               </div>
             </div>

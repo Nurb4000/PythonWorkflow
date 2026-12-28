@@ -299,6 +299,20 @@ const en = {
   'workflows.deactivateConfirmPrefix': 'Are you sure you want to deactivate',
   'workflows.deactivateConfirmSuffix': '? The workflow will be hidden from lists but preserved for audit purposes.',
   'workflows.deactivating': 'Deactivating...',
+
+  // Knowledge Base browse
+  'kb.title': 'Knowledge Base',
+  'kb.loading': 'Loading Knowledge Base...',
+  'kb.searchLabel': 'Search for Helpful Knowledge Articles',
+  'kb.searchPlaceholder': 'Search by title or content...',
+  'kb.clear': 'Clear',
+  'kb.featuredCount': 'Featured ({count})',
+  'kb.allArticlesCount': 'All Articles ({count})',
+  'kb.noMatch': 'No articles match "{query}"',
+  'kb.emptyFeatured': 'No featured articles yet. Check back soon or browse all articles.',
+  'kb.emptyAll': 'No knowledge base articles available yet.',
+  'kb.noContent': 'No content',
+  'kb.featuredBadge': 'Featured',
 } as const
 
 export default en
