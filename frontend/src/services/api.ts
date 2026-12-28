@@ -127,7 +127,16 @@ export const authApi = {
   setUserGroups: (userId: number, groupIds: number[]) =>
     api.put(`/auth/users/${userId}/groups`, groupIds),
   changePassword: (data: { old_password: string; new_password: string }) =>
-    api.put('/auth/me/password', data)
+    api.put('/auth/me/password', data),
+  listApiTokens: (userId: number) => api.get(`/auth/${userId}/tokens`),
+  createApiToken: (userId: number, name: string, permissions: string[]) => {
+    const params = new URLSearchParams()
+    params.append('name', name)
+    permissions.forEach(p => params.append('permissions', p))
+    return api.post(`/auth/${userId}/tokens?${params.toString()}`)
+  },
+  revokeApiToken: (userId: number, tokenId: number) =>
+    api.delete(`/auth/${userId}/tokens/${tokenId}`),
 }
 
 // Workflow Run APIs

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
 import { CustomFieldsEditor } from '../components/CustomFieldsEditor'
+import { ApiTokensModal } from '../components/ApiTokensModal'
 import { useTranslation } from '../i18n'
 
 interface User {
@@ -40,6 +41,7 @@ export const UsersPage: React.FC = () => {
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([])
   const [error, setError] = useState('')
   const [showUserModal, setShowUserModal] = useState(false)
+  const [tokenUser, setTokenUser] = useState<User | null>(null)
 
   // Filter state
   const [searchInput, setSearchInput] = useState('')
@@ -314,6 +316,13 @@ export const UsersPage: React.FC = () => {
                 </td>
                 <td>{user.last_login ? new Date(user.last_login).toLocaleString() : t('users.never')}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
+                  <button
+                    className="btn btn-sm btn-secondary"
+                    style={{ marginRight: '0.3rem' }}
+                    onClick={() => setTokenUser(user)}
+                  >
+                    {t('apiTokens.button')}
+                  </button>
                   <button 
                     className="btn btn-sm btn-primary" 
                     style={{ marginRight: '0.3rem' }}
@@ -441,6 +450,15 @@ export const UsersPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* API Tokens Modal */}
+      {tokenUser && (
+        <ApiTokensModal
+          userId={tokenUser.id}
+          username={tokenUser.username}
+          onClose={() => { setTokenUser(null); setError('') }}
+        />
       )}
     </div>
   )

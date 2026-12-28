@@ -795,7 +795,38 @@ class AuthService:
         
         # Return the raw token (only shown once)
         return {"token": token, "api_token": api_token}
-    
+
+    async def list_api_tokens(self, db: AsyncSession, user_id: int) -> List[APIToken]:
+        """List all API tokens for a user.
+
+        Only the metadata is returned (name, permissions, timestamps). The
+        plaintext token and its hashes are never exposed after creation.
+        """
+        stmt = (
+            select(APIToken)
+            .where(APIToken.user_id == user_id)
+            .order_by(APIToken.created_at.desc(), APIToken.id.desc())
+        )
+        result = await db.execute(stmt)
+        return list(result.scalars().all())
+
+    async def revoke_api_token(self, db: AsyncSession, user_id: int, token_id: int) -> APIToken:
+        """Deactivate one API token that belongs to the user.
+
+        Raises ``ValueError`` when the token does not exist or belongs to
+        another user, so a user_id can never revoke a foreign token.
+        """
+        result = await db.execute(
+            select(APIToken).where(APIToken.id == token_id, APIToken.user_id == user_id)
+        )
+        api_token = result.scalar_one_or_none()
+        if api_token is None:
+            raise ValueError("API token not found")
+        api_token.is_active = False
+        await db.commit()
+        await db.refresh(api_token)
+        return api_token
+
     async def verify_api_token(self, db: AsyncSession, token: str) -> Optional[User]:
         """Verify an API token and return the user.
 

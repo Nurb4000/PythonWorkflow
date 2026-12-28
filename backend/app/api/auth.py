@@ -998,17 +998,39 @@ async def remove_user_from_group(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _serialize_api_token(api_token: APIToken) -> dict:
+    """Public API token metadata. Never includes the plaintext or hashes."""
+    permissions = [p.strip() for p in (api_token.permissions or "").split(",") if p.strip()]
+    expires_at = _as_aware(api_token.expires_at) if api_token.expires_at else None
+    is_expired = bool(expires_at and expires_at < _utcnow())
+    return {
+        "id": api_token.id,
+        "user_id": api_token.user_id,
+        "name": api_token.name,
+        "permissions": permissions,
+        "is_active": bool(api_token.is_active),
+        "is_expired": is_expired,
+        "expires_at": api_token.expires_at,
+        "last_used_at": api_token.last_used_at,
+        "created_at": api_token.created_at,
+    }
+
+
 @router.post("/auth/{user_id}/tokens")
 async def create_api_token(
     user_id: int,
-    name: str,
-    permissions: List[str],
+    name: str = Query(...),
+    permissions: List[str] = Query(...),
     admin_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """Create API token for user (admin only)"""
+    if not name.strip():
+        raise HTTPException(status_code=400, detail="Token name is required")
+    if not permissions:
+        raise HTTPException(status_code=400, detail="At least one permission is required")
     try:
-        result = await auth_service.create_api_token(db, user_id, name, permissions)
+        result = await auth_service.create_api_token(db, user_id, name.strip(), permissions)
         return {
             "message": "API token created. Save this token - it won't be shown again.",
             "token": result["token"],
@@ -1017,3 +1039,35 @@ async def create_api_token(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auth/{user_id}/tokens")
+async def list_api_tokens(
+    user_id: int,
+    admin_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """List API tokens for a user without secrets (admin only)"""
+    user = await auth_service.get_user_by_id(db, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    tokens = await auth_service.list_api_tokens(db, user_id)
+    return {"tokens": [_serialize_api_token(t) for t in tokens]}
+
+
+@router.delete("/auth/{user_id}/tokens/{token_id}")
+async def revoke_api_token(
+    user_id: int,
+    token_id: int,
+    admin_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    """Deactivate one API token of a user (admin only)"""
+    try:
+        api_token = await auth_service.revoke_api_token(db, user_id, token_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {
+        "message": f"API token {token_id} revoked",
+        "token": _serialize_api_token(api_token),
+    }
