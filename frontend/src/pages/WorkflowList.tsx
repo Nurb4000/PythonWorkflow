@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { workflowApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface Workflow {
   id: number
@@ -31,6 +32,7 @@ interface AssociatedForm {
 }
 
 export const WorkflowList: React.FC = () => {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const canDevelop = user?.role === 'admin' || user?.role === 'developer'
   const [showCreate, setShowCreate] = useState(false)
@@ -107,7 +109,7 @@ export const WorkflowList: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create workflow')
+      setError(err.response?.data?.detail || t('workflows.createFailed'))
     }
   })
 
@@ -123,7 +125,7 @@ export const WorkflowList: React.FC = () => {
       setStatusFilter('active')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to deactivate workflow')
+      setError(err.response?.data?.detail || t('workflows.deactivateFailed'))
     }
   })
 
@@ -132,7 +134,7 @@ export const WorkflowList: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading">Loading workflows...</div>
+    return <div className="loading">{t('workflows.loading')}</div>
   }
 
   const toggleGroup = (groupId: number) => {
@@ -144,16 +146,16 @@ export const WorkflowList: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Workflows</h2>
+        <h2>{t('nav.workflows')}</h2>
         {canDevelop && (
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <Link to="/workflows/import" className="btn btn-secondary">Import</Link>
-            <Link to="/marketplace" className="btn btn-secondary">Marketplace</Link>
+            <Link to="/workflows/import" className="btn btn-secondary">{t('workflows.import')}</Link>
+            <Link to="/marketplace" className="btn btn-secondary">{t('nav.marketplace')}</Link>
             <button 
               className="btn btn-primary"
               onClick={() => setShowCreate(!showCreate)}
             >
-              {showCreate ? 'Cancel' : '+ New Workflow'}
+              {showCreate ? t('common.cancel') : t('workflows.newWorkflow')}
             </button>
           </div>
         )}
@@ -161,13 +163,13 @@ export const WorkflowList: React.FC = () => {
 
       {canDevelop && showCreate && (
         <div className="card">
-          <h3 className="card-title">Create New Workflow</h3>
+          <h3 className="card-title">{t('workflows.createTitle')}</h3>
           <form onSubmit={(e) => {
             e.preventDefault()
             createMutation.mutate(newWorkflow)
           }}>
             <div className="form-group">
-              <label className="form-label">Name</label>
+              <label className="form-label">{t('workflows.name')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -177,7 +179,7 @@ export const WorkflowList: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Description</label>
+              <label className="form-label">{t('workflows.description')}</label>
               <textarea
                 className="form-textarea"
                 value={newWorkflow.description}
@@ -185,7 +187,7 @@ export const WorkflowList: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Visible to Groups (empty = developers/admins only)</label>
+              <label className="form-label">{t('workflows.visibleToGroups')}</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                 {(groups || []).map(g => (
                   <label key={g.id} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}>
@@ -198,12 +200,12 @@ export const WorkflowList: React.FC = () => {
                   </label>
                 ))}
                 {(!groups || groups.length === 0) && (
-                  <small style={{ color: '#7f8c8d' }}>No groups available</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('workflows.noGroups')}</small>
                 )}
               </div>
             </div>
             <button type="submit" className="btn btn-success" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Creating...' : 'Create Workflow'}
+              {createMutation.isPending ? t('workflows.creating') : t('workflows.create')}
             </button>
           </form>
         </div>
@@ -213,56 +215,56 @@ export const WorkflowList: React.FC = () => {
       <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-            <label className="form-label">Search</label>
+            <label className="form-label">{t('workflows.search')}</label>
             <input
               ref={searchInputRef}
               type="text"
               className="form-input"
-              placeholder="Filter by name or description..."
+              placeholder={t('workflows.searchPlaceholder')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Status</label>
+            <label className="form-label">{t('workflows.status')}</label>
             <select
               className="form-select"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               style={{ minWidth: '150px' }}
             >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="published">Published</option>
-              <option value="draft">Draft</option>
-              <option value="">All</option>
+              <option value="active">{t('workflows.statusActive')}</option>
+              <option value="inactive">{t('workflows.statusInactive')}</option>
+              <option value="published">{t('workflows.statusPublished')}</option>
+              <option value="draft">{t('workflows.statusDraft')}</option>
+              <option value="">{t('workflows.statusAll')}</option>
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Sort By</label>
+            <label className="form-label">{t('workflows.sortBy')}</label>
             <select
               className="form-select"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               style={{ minWidth: '150px' }}
             >
-              <option value="name">Name</option>
-              <option value="created_at">Created Date</option>
-              <option value="runs_count">Run Count</option>
-              <option value="steps_count">Step Count</option>
-              <option value="portal_order">Offerings Order</option>
+              <option value="name">{t('workflows.name')}</option>
+              <option value="created_at">{t('workflows.createdDate')}</option>
+              <option value="runs_count">{t('workflows.runCount')}</option>
+              <option value="steps_count">{t('workflows.stepCount')}</option>
+              <option value="portal_order">{t('workflows.offeringsOrder')}</option>
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Direction</label>
+            <label className="form-label">{t('workflows.direction')}</label>
             <select
               className="form-select"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
               style={{ minWidth: '120px' }}
             >
-              <option value="asc">Ascending</option>
-              <option value="desc">Descending</option>
+              <option value="asc">{t('workflows.ascending')}</option>
+              <option value="desc">{t('workflows.descending')}</option>
             </select>
           </div>
           {(searchInput || statusFilter !== 'active') && (
@@ -271,7 +273,7 @@ export const WorkflowList: React.FC = () => {
               onClick={() => { setSearchInput(''); setSearchTerm(''); setStatusFilter('active') }}
               style={{ marginBottom: 0 }}
             >
-              Clear
+              {t('workflows.clear')}
             </button>
           )}
         </div>
@@ -283,17 +285,17 @@ export const WorkflowList: React.FC = () => {
         <table className="table">
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Name</th>
-              <th>Description</th>
-              <th>Steps</th>
-              <th>Runs</th>
-              <th>Offerings Order</th>
-              <th>Visible To</th>
-              <th>Status</th>
-              <th>Published</th>
-              <th>Created</th>
-              {canDevelop && <th>Actions</th>}
+              <th>{t('workflows.colId')}</th>
+              <th>{t('workflows.name')}</th>
+              <th>{t('workflows.description')}</th>
+              <th>{t('workflows.colSteps')}</th>
+              <th>{t('workflows.colRuns')}</th>
+              <th>{t('workflows.offeringsOrder')}</th>
+              <th>{t('workflows.colVisibleTo')}</th>
+              <th>{t('workflows.status')}</th>
+              <th>{t('workflows.colPublished')}</th>
+              <th>{t('workflows.colCreated')}</th>
+              {canDevelop && <th>{t('workflows.colActions')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -313,31 +315,31 @@ export const WorkflowList: React.FC = () => {
                   {workflow.allowed_groups.length > 0 ? workflow.allowed_groups.map(g => (
                     <span key={g.id} className="badge badge-info" style={{ marginRight: '0.25rem' }}>{g.name}</span>
                   )) : (
-                    <span className="badge badge-warning">Devs/Admins</span>
+                    <span className="badge badge-warning">{t('workflows.devsAdmins')}</span>
                   )}
                 </td>
                 <td>
                   <span className={`badge ${workflow.is_active ? 'badge-success' : 'badge-danger'}`}>
-                    {workflow.is_active ? 'Active' : 'Inactive'}
+                    {workflow.is_active ? t('workflows.statusActive') : t('workflows.statusInactive')}
                   </span>
                 </td>
                 <td>
                   <span className={`badge ${workflow.is_published ? 'badge-success' : 'badge-warning'}`}>
-                    {workflow.is_published ? 'Published' : 'Draft'}
+                    {workflow.is_published ? t('workflows.statusPublished') : t('workflows.statusDraft')}
                   </span>
                 </td>
                 <td>{new Date(workflow.created_at).toLocaleDateString()}</td>
                 {canDevelop && (
                   <td>
                     <Link to={`/workflows/${workflow.id}/design`} className="btn btn-sm btn-primary" style={{marginRight: '0.5rem'}}>
-                      Design
+                      {t('workflows.design')}
                     </Link>
                     <button
                       className="btn btn-sm btn-warning"
                       onClick={() => handleDeleteClick(workflow.id, workflow.name)}
                       disabled={deleteMutation.isPending}
                     >
-                      Deactivate
+                      {t('workflows.deactivate')}
                     </button>
                   </td>
                 )}
@@ -354,8 +356,8 @@ export const WorkflowList: React.FC = () => {
           zIndex: 1000
         }} onClick={() => setDeleteConfirm(null)}>
           <div className="card" style={{ maxWidth: '500px', width: '90%' }} onClick={e => e.stopPropagation()}>
-            <h3 className="card-title">Deactivate Workflow</h3>
-            <p>Are you sure you want to deactivate <strong>{deleteConfirm.workflowName}</strong>? The workflow will be hidden from lists but preserved for audit purposes.</p>
+            <h3 className="card-title">{t('workflows.deactivateTitle')}</h3>
+            <p>{t('workflows.deactivateConfirmPrefix')} <strong>{deleteConfirm.workflowName}</strong>{t('workflows.deactivateConfirmSuffix')}</p>
 
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.5rem', justifyContent: 'flex-end' }}>
               <button
@@ -363,14 +365,14 @@ export const WorkflowList: React.FC = () => {
                 onClick={() => setDeleteConfirm(null)}
                 disabled={deleteMutation.isPending}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 className="btn btn-warning"
                 onClick={() => deleteMutation.mutate(deleteConfirm.workflowId)}
                 disabled={deleteMutation.isPending}
               >
-                {deleteMutation.isPending ? 'Deactivating...' : 'Deactivate Workflow'}
+                {deleteMutation.isPending ? t('workflows.deactivating') : t('workflows.deactivate')}
               </button>
             </div>
           </div>
