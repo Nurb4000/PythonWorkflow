@@ -319,6 +319,7 @@ Contributors are recognized in:
 - [Adding Features](./adding-features.md)
 - [Testing Guide](./testing.md)
 - [Internationalization (i18n)](./i18n.md)
+- [Known Issues](./known-issues.md)
 
 ---
 
