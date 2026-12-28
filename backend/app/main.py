@@ -21,18 +21,26 @@ from app.api import privacy
 from app.services.scheduler import scheduler_service
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
 
-# E2: Configure logging — JSON format for production, text for development
+# E2 / N11: Configure logging — stdout with a configurable level (LOG_LEVEL) and
+# JSON format for production (LOG_FORMAT=json), text for development.
 def _configure_logging() -> None:
-    """Set up root logger with appropriate formatter."""
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
+    """Set up root logger (stdout) with the level and formatter from settings."""
+    import sys
 
-    # Remove existing handlers to avoid duplicates on reload
+    level = getattr(logging, settings.log_level, logging.INFO)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(level)
+
+    # Remove existing stream handlers to avoid duplicates on reload, but keep the
+    # admin log viewer's in-memory capture handler attached (it is registered when
+    # app.api.admin is imported).
     for handler in root_logger.handlers[:]:
+        if handler.__class__.__name__ == "LogCaptureHandler":
+            continue
         root_logger.removeHandler(handler)
 
-    handler = logging.StreamHandler()
-    handler.setLevel(logging.INFO)
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setLevel(level)
 
     if settings.log_format == "json":
         from pythonjsonlogger import jsonlogger

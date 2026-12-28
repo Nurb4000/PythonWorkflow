@@ -26,6 +26,19 @@ Monitor system health, workflow execution, and application performance. View log
 | **ERROR** | Error conditions | Failed API calls, exceptions |
 | **CRITICAL** | System failures | Database connection lost |
 
+### Configure Logging
+
+Set these environment variables (see `.env.example`):
+
+| Variable | Default | Values |
+|----------|---------|--------|
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+| `LOG_FORMAT` | `text` | `text`, `json` |
+
+The backend writes log records to **stdout** at `LOG_LEVEL` (JSON lines when
+`LOG_FORMAT=json`). Docker and your platform collect stdout, so logs survive a
+container restart. Invalid `LOG_LEVEL`/`LOG_FORMAT` values are rejected at startup.
+
 ---
 
 ## Viewing Logs
@@ -200,31 +213,23 @@ docker stats
 
 ---
 
-## Log Retention
+## Log Storage and Rotation
 
-### Default Retention
+- **Production logs:** written to stdout and collected by the Docker log driver (or
+  your platform's log collector). Configure rotation on the Docker daemon, e.g. in
+  `/etc/docker/daemon.json`:
 
-- **Application logs:** 30 days (configurable)
-- **Database logs:** Until manual cleanup
-- **Backup logs:** Per backup retention policy
+  ```json
+  {
+    "log-driver": "json-file",
+    "log-opts": { "max-size": "50m", "max-file": "5" }
+  }
+  ```
 
-### Configure Retention
-
-Edit `backend/app/core/config.py`:
-
-```python
-log_retention_days: int = 30
-```
-
-### Cleanup Old Logs
-
-```bash
-# Remove logs older than 30 days
-find /var/log/pythonworkflow -name "*.log" -mtime +30 -delete
-
-# Or via API (if implemented)
-DELETE /admin/logs/cleanup?older_than_days=30
-```
+- **In-memory viewer (`/admin/logs`, `source=app`):** keeps the last 10,000 log lines
+  **per process** for quick troubleshooting. It is lost on restart and is not shared
+  between workers; use it for development and short-lived debugging, not as a log
+  archive.
 
 ---
 
@@ -271,9 +276,5 @@ ERROR app.api.auth - LDAP bind failed: invalid credentials for cn=admin,dc=examp
 ## Related Documentation
 
 - [Backup Procedures](./backups.md)
-- [Email Setup](./email-setup.md)
 - [Scheduler Configuration](./scheduler.md)
-
----
-
-*Next: [Environment Promotion](./environment-promotion.md)*
+- [Production Deployment](../deployment/production.md)

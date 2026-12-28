@@ -198,8 +198,9 @@ services:
 
 ### Logging
 
-- Configure the console log format with `LOG_FORMAT` (`text` or `json`) and let the
-  Docker log driver or your platform collect stdout logs.
+- Configure the console log level with `LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`,
+  `ERROR`, `CRITICAL`) and the format with `LOG_FORMAT` (`text` or `json`), then let
+  the Docker log driver or your platform collect stdout logs.
 - The in-memory log viewer (`GET /admin/logs`) is for development; it is per process
   and is lost on restart.
 - View logs:

@@ -56,7 +56,14 @@ async def get_system_logs(
     source: str = "app",
     current_user: User = Depends(get_current_admin),
 ):
-    """Get system logs with pagination. source='app' for in-memory Python logs, source='docker' for container logs."""
+    """Get system logs with pagination.
+
+    source='app' reads the in-memory capture buffer (capped at 10,000 lines per
+    process, lost on restart; meant for development/troubleshooting). For
+    production, collect the stdout logs with `docker compose logs backend`.
+    source='docker' tries the Docker CLI and falls back to the buffer when the
+    CLI/socket is not available inside the container.
+    """
     if page < 1:
         page = 1
     if page_size < 1 or page_size > 2000:

@@ -188,6 +188,25 @@ class Settings(BaseSettings):
 
     # Logging — "text" for human-readable, "json" for structured logs
     log_format: str = "text"
+    # N11: console log level for the root logger (stdout), read at startup.
+    # Accepts DEBUG, INFO, WARNING, ERROR, CRITICAL (case-insensitive).
+    log_level: str = "INFO"
+
+    @field_validator("log_format")
+    @classmethod
+    def check_log_format(cls, v):
+        value = (v or "text").strip().lower()
+        if value not in ("text", "json"):
+            raise ValueError("LOG_FORMAT must be 'text' or 'json'")
+        return value
+
+    @field_validator("log_level")
+    @classmethod
+    def check_log_level(cls, v):
+        value = (v or "INFO").strip().upper()
+        if value not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            raise ValueError("LOG_LEVEL must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL")
+        return value
 
     # Scheduler
     scheduler_timezone: str = "UTC"
