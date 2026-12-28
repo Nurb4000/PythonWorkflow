@@ -596,7 +596,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const [nodeAiLoading, setNodeAiLoading] = useState(false)
   const [nodeAiResponse, setNodeAiResponse] = useState<any>(null)
   const [nodeAiError, setNodeAiError] = useState('')
-  const [editingDef, setEditingDef] = useState<any>({})
+  const [editingDef, setEditingDef] = useState<Record<string, any>>({})
   const [editingTitle, setEditingTitle] = useState('')
   const [editingDescription, setEditingDescription] = useState('')
   // Local draft state — nothing is persisted until "Save Workflow" is clicked.
