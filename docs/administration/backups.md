@@ -1,283 +1,291 @@
 # Backup Procedures
 
-**Version:** 1.0+  
-**Last Updated:** 2026-08-25
+**Version:** 1.0+
+**Last Updated:** 2026-12-28
 
 ---
 
 ## Overview
 
-Back up the database and configuration to prevent data loss. The system uses PostgreSQL with named volumes for persistence.
+Back up the database, uploaded files and configuration so the platform can be
+recovered after data loss, a failed upgrade or a host failure. PostgreSQL and
+runtime files live in named Docker volumes.
+
+Two helper scripts implement this procedure:
+
+- `scripts/backup.sh` creates a verified, timestamped backup and prunes old backups (retention).
+- `scripts/restore.sh` verifies a backup and restores the database and uploaded files.
+
+The scripts need `bash`, Docker Compose, `tar`, `gzip` and `sha256sum` on the host.
+They work inside the Docker stack, so no database-client package is needed on the host.
 
 ### What to Back Up
 
-| Component | Location | Frequency |
-|-----------|----------|-----------|
-| **Database** | PostgreSQL volume | Daily |
-| **Configuration** | `.env` file | After changes |
-| **Custom data** | `backend/backend_data/` | Weekly |
-| **Knowledge base** | `knowledge-base/` | After edits |
+| Component | Location | Included by script |
+|-----------|----------|--------------------|
+| **Database** | PostgreSQL (`postgres_data` volume) | Yes: `database.sql.gz` |
+| **Uploads and branding** | `/app/uploads` (`uploads_data` volume): form uploads, task attachments, branding logo | Yes: `uploads.tar.gz` |
+| **Scheduler and generated data** | `/app/backend_data` (`backend_data` volume): scheduler job store, scheduled report exports, email attachments | Yes: `backend_data.tar.gz` |
+| **Configuration** | `.env` and `docker-compose*.yml` | Yes, copied to `config/` |
+| **Knowledge base** | `knowledge-base/` (bundled in the backend image) | No. Back up separately if you edit it on the host |
+
+Frequency: run the backup daily. Run it before every upgrade or migration.
 
 ---
 
-## Database Backup
+## Backup with the Script
 
-### Automated Backup (Recommended)
+### Quick Start
 
-Set up a cron job to run daily backups.
-
-**Cron expression:** `0 2 * * *` (daily at 2 AM)
-
-**Script:**
 ```bash
-#!/bin/bash
-# backup.sh — Run via cron
-
-BACKUP_DIR="/backups/postgres"
-DATE=$(date +%Y%m%d_%H%M%S)
-CONTAINER="pythonworkflow-postgres-1"
-
-mkdir -p $BACKUP_DIR
-
-# Stop container to ensure consistent backup
-docker stop $CONTAINER
-
-# Create backup
-docker run --rm \
-  -v pythonworkflow_postgres_data:/var/lib/postgresql/data \
-  -v $BACKUP_DIR:/backups \
-  postgres:15-alpine \
-  sh -c "pg_dumpall -U workflow_user > /backups/workflow_db_$DATE.sql"
-
-# Restart container
-docker start $CONTAINER
-
-# Remove backups older than 30 days
-find $BACKUP_DIR -name "*.sql" -mtime +30 -delete
-
-echo "Backup completed: workflow_db_$DATE.sql"
+cd /opt/pythonworkflow
+scripts/backup.sh
 ```
 
-**Schedule:**
+Default output (one directory per run, UTC timestamp):
+
+```text
+backups/backup_20261228_020000/
+  database.sql.gz       pg_dump of the application database
+  uploads.tar.gz        /app/uploads contents
+  backend_data.tar.gz   /app/backend_data contents
+  config/.env           environment file (mode 0600)
+  config/docker-compose.yml
+  config/docker-compose.prod.yml
+  MANIFEST.sha256       SHA-256 checksums of the files above
+```
+
+The backup directory is created with mode `700`. The script verifies the dump
+header and the archive contents before it reports success. If any step fails,
+the script deletes its incomplete backup directory and exits non-zero. A broken
+backup is never kept as "the latest".
+
+### Environment Variables
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `COMPOSE_FILES` | `-f docker-compose.yml -f docker-compose.prod.yml` | Compose files passed to `docker compose` |
+| `BACKUP_DIR` | `<repo>/backups` | Directory that holds `backup_*` directories |
+| `BACKUP_RETENTION_DAYS` | `30` | Delete `backup_*` directories older than this many days after a successful backup (`0` disables deletion) |
+| `POSTGRES_SERVICE` | `postgres` | Compose service name for PostgreSQL |
+| `BACKEND_SERVICE` | `backend` | Compose service name for the backend |
+| `FRONTEND_SERVICE` | `frontend` | Compose service name for the frontend; set an empty value to skip it when the API has no bundled frontend |
+
+For a local development stack without the production override:
+
 ```bash
-# Edit crontab
+COMPOSE_FILES="-f docker-compose.yml" BACKUP_DIR=./backups scripts/backup.sh
+```
+
+For production storage outside the repository:
+
+```bash
+BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=30 scripts/backup.sh
+```
+
+### Verify a Backup Without Restoring
+
+```bash
+scripts/restore.sh /backups/backup_20261228_020000 --check
+```
+
+This checks every checksum in `MANIFEST.sha256`, tests the gzip file, checks
+that the dump has the PostgreSQL dump header and lists both tar archives. It
+makes no changes and does not call Docker.
+
+---
+
+## Scheduled Backups and Retention
+
+### Cron
+
+Add a daily job that runs the backup script. Retention runs automatically at the
+end of each successful backup.
+
+```bash
 crontab -e
 
-# Add line (run daily at 2 AM)
-0 2 * * * /path/to/backup.sh >> /var/log/backup.log 2>&1
+# Daily at 02:00
+0 2 * * * cd /opt/pythonworkflow && BACKUP_DIR=/backups scripts/backup.sh >> /var/log/pw-backup.log 2>&1
 ```
 
-### Manual Backup
+The backup script and its parent directory must be readable/executable by the
+cron user. That user must also be allowed to run `docker`.
+
+### Retention
+
+After a successful backup, `scripts/backup.sh` deletes `backup_*` directories in
+`BACKUP_DIR` whose modification time is older than `BACKUP_RETENTION_DAYS`
+(default 30). Set `BACKUP_RETENTION_DAYS=0` to keep every backup.
+
+Run only the retention step (for example after changing the policy, or in a
+separate cleanup job):
 
 ```bash
-# Stop container
-docker stop pythonworkflow-postgres-1
-
-# Create backup
-docker run --rm \
-  -v pythonworkflow_postgres_data:/var/lib/postgresql/data \
-  -v $(pwd):/backups \
-  postgres:15-alpine \
-  sh -c "pg_dumpall -U workflow_user > /backups/workflow_db_$(date +%Y%m%d).sql"
-
-# Start container
-docker start pythonworkflow-postgres-1
+BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=14 scripts/backup.sh --prune-only
 ```
 
-### Restore Database
+Recommended policy:
+
+- Daily backups: keep 7–30 days on the host (`BACKUP_RETENTION_DAYS=30`).
+- Copy or sync the latest backup off the host each day (for example with `rsync`, `aws s3 cp` or your backup agent). The script does not upload data.
+- Keep at least one copy outside the server, so a host loss does not lose every backup.
+
+Check the backup log and exit status in monitoring:
 
 ```bash
-# Stop containers
-docker compose down
-
-# Remove existing volume (BACKUP FIRST!)
-docker volume rm pythonworkflow_postgres_data
-
-# Create fresh volume
-docker volume create pythonworkflow_postgres_data
-
-# Start containers (creates fresh database)
-docker compose up -d postgres
-
-# Stop again to restore
-docker stop pythonworkflow-postgres-1
-
-# Restore from backup
-docker run --rm \
-  -v pythonworkflow_postgres_data:/var/lib/postgresql/data \
-  -v /path/to/backup:/backups \
-  postgres:15-alpine \
-  sh -c "cat /backups/workflow_db_YYYYMMDD.sql | psql -U workflow_user -d workflow_db"
-
-# Start all containers
-docker compose up -d
+tail -n 50 /var/log/pw-backup.log
 ```
 
 ---
 
-## Configuration Backup
+## Restore with the Script
 
-### Environment File
-
-Back up `.env` after any changes:
+### Restore Steps
 
 ```bash
-cp .env .env.backup.$(date +%Y%m%d)
+cd /opt/pythonworkflow
+
+# 1. Verify the backup first (safe, read-only)
+scripts/restore.sh /backups/backup_20261228_020000 --check
+
+# 2. Restore (destructive: replaces the current database and uploaded files)
+scripts/restore.sh /backups/backup_20261228_020000 --yes
 ```
 
-**Contents to back up:**
-- `DATABASE_URL`
-- `SECRET_KEY`
-- `LLAMA_CPP_URL` (if using local AI)
-- `OPENAI_API_KEY` (if using OpenAI)
-- `SMTP_*` settings
-- `LDAP_*` settings
+Without `--yes`, `scripts/restore.sh` only verifies the backup and exits with
+status 2. It never deletes data without the flag.
 
-### Docker Compose Override
+The restore script does the following, in order:
 
-If using `docker-compose.prod.yml`, back up that file too.
+1. Verifies checksums, the dump header and both tar archives.
+2. Starts PostgreSQL and waits until it is ready.
+3. Stops the backend and frontend so no request writes during the restore.
+4. Terminates open sessions, drops the application database and creates it again.
+5. Loads `database.sql.gz` with `psql -v ON_ERROR_STOP=1`.
+6. Empties `/app/uploads` and `/app/backend_data`, then extracts `uploads.tar.gz`
+   and `backend_data.tar.gz` into `/app`.
+7. Starts backend and frontend. The production backend runs `alembic upgrade head`
+   on start, so an older backup is migrated to the current schema.
+8. Waits for the backend health check and prints `users`, `workflows` and
+   `alembic_version` counts.
+
+If the restore stops with an error, fix the cause before you start the stack
+manually. The database may be incomplete at that point.
+
+### Configuration and Knowledge Base Restore
+
+The script does not overwrite configuration. After a full host loss, copy the
+configuration from the backup by hand:
+
+```bash
+cp /backups/backup_20261228_020000/config/.env /opt/pythonworkflow/.env
+chmod 600 /opt/pythonworkflow/.env
+cp /backups/backup_20261228_020000/config/docker-compose*.yml /opt/pythonworkflow/
+```
+
+Restore `knowledge-base/` from its own backup if you changed it on the host.
+The backend image already contains the repository copy.
 
 ---
 
-## Custom Data Backup
+## Restore Verification Checklist
 
-### Backend Data Directory
+Run this checklist after every test restore and after any real recovery. Complete
+it on a staging copy when possible. Write the result and the date in the log
+table below.
+
+### Before the restore
+
+- [ ] The backup directory is named and dated as expected, and is not empty.
+- [ ] `scripts/restore.sh BACKUP_DIR --check` passes without errors.
+- [ ] The backup copy is stored off the host (for server-loss recovery).
+- [ ] The backup is no older than the allowed recovery point (see RPO below).
+
+### After the restore
+
+- [ ] The restore script finished without errors and the backend is `healthy`.
+- [ ] The printed `alembic_version` matches the expected application version.
+- [ ] The printed `users` and `workflows` counts are plausible for the backup date.
+- [ ] An administrator can log in with an existing account and password.
+- [ ] The tenant list, workflows, forms and reports are visible and open correctly.
+- [ ] A test workflow run starts and completes.
+- [ ] The branding logo shows in the UI (restored from `/app/uploads/branding`).
+- [ ] A form submission upload opens and a task attachment downloads.
+- [ ] Knowledge base search returns results (or note that the KB comes from the image).
+- [ ] Scheduled workflows appear in the scheduler and the job store file exists.
+- [ ] A scheduled report export file from the backup is present in `backend_data`.
+- [ ] Logs show no unexpected startup errors (`docker compose ... logs backend`).
+- [ ] The backup and restore commands are recorded in the log table below.
+
+### Restore Test Log
+
+| Date | Backup used | Restored by | Result (pass/fail) | Notes |
+|------|-------------|-------------|--------------------|-------|
+|      |             |             |                    |       |
+
+---
+
+## Manual Fallback (Without the Scripts)
+
+Use these commands only when the helper scripts cannot run. Replace the service
+names and paths as needed.
+
+### Database Dump and Restore
 
 ```bash
-# Backup custom data
-tar -czf backend_data_backup_$(date +%Y%m%d).tar.gz \
-  backend/backend_data/
+# Dump
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T postgres \
+  pg_dump -U workflow_user -d workflow_db --no-owner --no-privileges | gzip -c > workflow_db.sql.gz
 
-# Restore
-tar -xzf backend_data_backup_YYYYMMDD.tar.gz -C /
+# Restore (stops the app first)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml stop backend frontend
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T postgres \
+  psql -U workflow_user -d postgres -c 'DROP DATABASE IF EXISTS workflow_db;' \
+  -c 'CREATE DATABASE workflow_db OWNER workflow_user;'
+gunzip -c workflow_db.sql.gz | docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T postgres \
+  psql -U workflow_user -d workflow_db -v ON_ERROR_STOP=1
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-**Contents:**
-- Email attachments
-- Uploaded files
-- Custom configurations
-
-### Knowledge Base
+### File Archives
 
 ```bash
-# Backup knowledge base
-tar -czf knowledge_base_backup_$(date +%Y%m%d).tar.gz \
-  knowledge-base/
+# Back up /app/uploads and /app/backend_data to the current directory
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps -T --user 0:0 \
+  -v "$PWD:/backup" --entrypoint tar backend -czf /backup/uploads.tar.gz -C /app uploads
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps -T --user 0:0 \
+  -v "$PWD:/backup" --entrypoint tar backend -czf /backup/backend_data.tar.gz -C /app backend_data
 
-# Restore
-tar -xzf knowledge_base_backup_YYYYMMDD.tar.gz -C /
+# Restore both archives
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps -T --user 0:0 \
+  -v "$PWD:/backup:ro" --entrypoint sh backend -c \
+  'find /app/uploads -mindepth 1 -delete; find /app/backend_data -mindepth 1 -delete;
+   tar -xzf /backup/uploads.tar.gz -C /app; tar -xzf /backup/backend_data.tar.gz -C /app'
 ```
 
 ---
 
-## Backup Verification
+## Storage, Retention and Disaster Recovery
 
-### Test Restores
+### Storage
 
-Quarterly, test restoring from backup in a staging environment:
+Store backups on a different disk or volume than the database when possible.
+Keep at least one copy off the host (S3, Azure Blob, another server). Encryption
+is recommended because `config/.env` contains secrets.
 
-1. Create staging database
-2. Restore backup
-3. Verify data integrity
-4. Run tests
-5. Confirm application works
+### RTO and RPO
 
-### Backup Integrity
+- **RTO (Recovery Time Objective):** restore within 4 hours.
+- **RPO (Recovery Point Objective):** lose no more than 24 hours of data. This assumes the daily 02:00 backup runs and succeeds.
 
-Verify backups are valid:
+### Monitoring
 
-```bash
-# Check SQL file is not corrupted
-head -5 workflow_db_*.sql
-# Should show PostgreSQL dump header
+Alert on:
 
-# Check file size
-ls -lh workflow_db_*.sql
-# Should be reasonable size (not 0 bytes)
-
-# Test restore to temp database
-createdb test_restore
-psql -d test_restore -f workflow_db_backup.sql
-```
-
----
-
-## Backup Storage
-
-### Local Storage
-
-Store backups on the same server (fast recovery).
-
-**Risk:** Server failure loses both primary and backup.
-
-### Remote Storage
-
-Upload backups to cloud storage (S3, Azure Blob, etc.).
-
-**Example with AWS S3:**
-```bash
-aws s3 cp workflow_db_$(date +%Y%m%d).sql s3://your-bucket/backups/
-```
-
-**Risk:** Slower recovery, requires internet.
-
-### Hybrid Approach
-
-Keep recent backups locally, archive older ones remotely.
-
-**Retention policy:**
-- Daily backups: Keep 7 days locally
-- Weekly backups: Keep 4 weeks remotely
-- Monthly backups: Keep 12 months remotely
-
----
-
-## Disaster Recovery
-
-### RTO (Recovery Time Objective)
-
-Target: Restore within 4 hours.
-
-**Steps:**
-1. Identify failure scope (database? server? all?)
-2. Stop affected services
-3. Restore from latest backup
-4. Verify data integrity
-5. Restart services
-6. Test application
-
-### RPO (Recovery Point Objective)
-
-Target: Lose no more than 24 hours of data.
-
-**Achieved by:** Daily backups at consistent time.
-
----
-
-## Monitoring Backups
-
-### Backup Success/Failure
-
-Monitor backup script output:
-
-```bash
-tail -f /var/log/backup.log
-```
-
-Set up alerts for:
-- Backup script failures
-- Unusually small backup files
-- Missing daily backups
-
-### Disk Space
-
-Monitor backup storage:
-
-```bash
-df -h /backups
-```
-
-Alert when usage exceeds 80%.
+- Backup script exit status is non-zero or the log has no new "Backup complete" line.
+- Backup directory size is much smaller than usual, or a daily backup is missing.
+- Disk usage of `BACKUP_DIR` is above 80% (`df -h /backups`).
 
 ---
 

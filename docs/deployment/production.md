@@ -221,22 +221,31 @@ Scrape `/metrics` with Prometheus. Useful dashboards:
 
 ## Backup Strategy
 
-### Database
-
-Daily `pg_dump` (see [Backups](../administration/backups.md)):
+Use the backup script (`scripts/backup.sh`). It dumps the database, archives the
+uploads and backend_data volumes, copies `.env` and the compose files, writes
+SHA-256 checksums, and prunes old backups. See
+[Backups](../administration/backups.md) for details.
 
 ```bash
-0 2 * * * docker compose -f /opt/pythonworkflow/docker-compose.yml -f /opt/pythonworkflow/docker-compose.prod.yml exec -T postgres pg_dump -U workflow_user workflow_db > /backups/workflow_db_$(date +\%Y\%m\%d).sql
+# Daily at 02:00: one verified backup directory per run, retention 30 days
+0 2 * * * cd /opt/pythonworkflow && BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=30 scripts/backup.sh >> /var/log/pw-backup.log 2>&1
 ```
 
-### Configuration
+Verify a backup without changing data:
 
-Backup `.env` and `docker-compose.prod.yml` after changes.
+```bash
+cd /opt/pythonworkflow && scripts/restore.sh /backups/backup_YYYYMMDD_HHMMSS --check
+```
 
-### Files
+Restore a backup (destructive, replaces the database and uploaded files):
 
-Backup the `uploads_data` and `backend_data` volumes (uploads, task attachments,
-scheduler job store, branding assets) and the `knowledge-base/` directory if you edit it.
+```bash
+cd /opt/pythonworkflow && scripts/restore.sh /backups/backup_YYYYMMDD_HHMMSS --yes
+```
+
+Also back up `knowledge-base/` separately if you edit it on the host. Copy backups
+off the host daily. Run the Restore Verification Checklist in
+[Backups](../administration/backups.md) after each test restore.
 
 ---
 
@@ -255,15 +264,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend ale
 If an update fails:
 
 ```bash
-# Stop services
-docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+# Verify the backup first
+scripts/restore.sh /backups/backup_YYYYMMDD_HHMMSS --check
 
-# Restore database from a plain SQL backup
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d postgres
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T postgres psql -U workflow_user -d workflow_db < backup.sql
-
-# Restart with previous image tags
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Restore database, uploads and backend_data, then restart the stack
+scripts/restore.sh /backups/backup_YYYYMMDD_HHMMSS --yes
 ```
 
 ---

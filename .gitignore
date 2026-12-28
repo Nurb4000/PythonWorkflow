@@ -61,6 +61,9 @@ knowledge-base/models/
 backend/uploads/
 backend/backend_data/
 
+# Runtime backups created by scripts/backup.sh
+backups/
+
 # Internal-only status/feature-gap docs (not pushed)
 findings/
 

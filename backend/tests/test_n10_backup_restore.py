@@ -1,0 +1,213 @@
+"""N10: backup/restore scripts, retention and restore-verification docs.
+
+These tests do not need a database. They check the scripts' syntax, the
+retention logic (run directly with --prune-only), the read-only backup
+verification mode of restore.sh, and the required documentation.
+"""
+import gzip
+import hashlib
+import io
+import os
+import subprocess
+import tarfile
+from pathlib import Path
+
+import pytest
+
+
+def _find_repo_file(relative: str) -> Path:
+    """Locate a repo-root file in local and flat-container layouts (see N9 test)."""
+    here = Path(__file__).resolve()
+    for base in [here] + list(here.parents):
+        candidate = base / relative
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(relative)
+
+
+def test_scripts_are_executable_and_parse():
+    for name in ("scripts/backup.sh", "scripts/restore.sh"):
+        path = _find_repo_file(name)
+        assert os.access(path, os.X_OK), f"{name} must be executable"
+        result = subprocess.run(
+            ["bash", "-n", str(path)], capture_output=True, text=True
+        )
+        assert result.returncode == 0, f"{name} syntax error: {result.stderr}"
+
+
+def test_backup_script_has_required_steps():
+    script = _find_repo_file("scripts/backup.sh").read_text()
+    for expected in (
+        "pg_dump",
+        "uploads.tar.gz",
+        "backend_data.tar.gz",
+        "MANIFEST.sha256",
+        "BACKUP_RETENTION_DAYS",
+        "--prune-only",
+        "docker compose",
+        "chmod 600",
+    ):
+        assert expected in script
+
+
+def test_restore_script_requires_confirmation_and_verifies():
+    script = _find_repo_file("scripts/restore.sh").read_text()
+    for expected in (
+        "MANIFEST.sha256",
+        "sha256sum -c",
+        "--check",
+        "--yes",
+        "DROP DATABASE IF EXISTS",
+        "ON_ERROR_STOP=1",
+        "uploads.tar.gz",
+        "backend_data.tar.gz",
+    ):
+        assert expected in script
+
+
+def test_prune_only_deletes_only_old_backups(tmp_path):
+    backup_script = _find_repo_file("scripts/backup.sh")
+    old = tmp_path / "backup_old"
+    new = tmp_path / "backup_new"
+    unrelated = tmp_path / "keep_me"
+    for d in (old, new, unrelated):
+        d.mkdir()
+        (d / "file.txt").write_text("x")
+
+    old_time = 40 * 24 * 60 * 60
+    os.utime(old, (old.stat().st_atime - old_time, old.stat().st_mtime - old_time))
+    os.utime(unrelated, (unrelated.stat().st_atime - old_time, unrelated.stat().st_mtime - old_time))
+
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path), BACKUP_RETENTION_DAYS="30")
+    result = subprocess.run(
+        ["bash", str(backup_script), "--prune-only"],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not old.exists(), "old backup should be pruned"
+    assert new.exists(), "recent backup must be kept"
+    assert unrelated.exists(), "non-backup directories must be kept"
+
+
+def test_prune_only_keeps_all_within_retention(tmp_path):
+    backup_script = _find_repo_file("scripts/backup.sh")
+    recent = tmp_path / "backup_recent"
+    recent.mkdir()
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path), BACKUP_RETENTION_DAYS="30")
+    result = subprocess.run(
+        ["bash", str(backup_script), "--prune-only"],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert recent.exists()
+
+
+def test_prune_only_rejects_invalid_retention(tmp_path):
+    backup_script = _find_repo_file("scripts/backup.sh")
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path), BACKUP_RETENTION_DAYS="abc")
+    result = subprocess.run(
+        ["bash", str(backup_script), "--prune-only"],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode != 0
+    assert "BACKUP_RETENTION_DAYS" in result.stderr
+
+
+def _make_fake_backup(directory: Path) -> None:
+    directory.mkdir(parents=True)
+    (directory / "config").mkdir()
+    (directory / "config" / ".env").write_text("SECRET_KEY=x\n")
+
+    dump = gzip.compress(b"--\n-- PostgreSQL database dump\n--\nSELECT 1;\n")
+    (directory / "database.sql.gz").write_bytes(dump)
+
+    for name in ("uploads.tar.gz", "backend_data.tar.gz"):
+        with tarfile.open(directory / name, "w:gz") as tf:
+            data = b"hello"
+            info = tarfile.TarInfo("uploads/file.txt")
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+
+    manifest_lines = []
+    for rel in (
+        "database.sql.gz",
+        "uploads.tar.gz",
+        "backend_data.tar.gz",
+        "config/.env",
+    ):
+        digest = hashlib.sha256((directory / rel).read_bytes()).hexdigest()
+        manifest_lines.append(f"{digest}  {rel}\n")
+    (directory / "MANIFEST.sha256").write_text("".join(manifest_lines))
+
+
+def test_restore_check_passes_for_valid_backup(tmp_path):
+    restore_script = _find_repo_file("scripts/restore.sh")
+    backup = tmp_path / "backup_20261228_020000"
+    _make_fake_backup(backup)
+    result = subprocess.run(
+        ["bash", str(restore_script), str(backup), "--check"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "Backup OK" in result.stdout
+
+
+def test_restore_check_fails_for_corrupted_backup(tmp_path):
+    restore_script = _find_repo_file("scripts/restore.sh")
+    backup = tmp_path / "backup_bad"
+    _make_fake_backup(backup)
+    (backup / "uploads.tar.gz").write_bytes(b"not a tarball")
+    result = subprocess.run(
+        ["bash", str(restore_script), str(backup), "--check"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+
+
+def test_restore_without_yes_refuses_and_does_not_restore(tmp_path):
+    restore_script = _find_repo_file("scripts/restore.sh")
+    backup = tmp_path / "backup_ok"
+    _make_fake_backup(backup)
+    # Put a docker shim on PATH that fails loudly if the script tries to call Docker.
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "docker"
+    shim.write_text("#!/bin/sh\necho docker-called >&2\nexit 99\n")
+    shim.chmod(0o755)
+    env = dict(os.environ, PATH=f"{shim_dir}:{os.environ['PATH']}")
+    result = subprocess.run(
+        ["bash", str(restore_script), str(backup)],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 2
+    assert "--yes" in result.stderr
+    assert "docker-called" not in result.stderr
+
+
+def test_backups_doc_has_scripts_retention_and_checklist():
+    doc = _find_repo_file("docs/administration/backups.md").read_text()
+    for expected in (
+        "scripts/backup.sh",
+        "scripts/restore.sh",
+        "BACKUP_RETENTION_DAYS",
+        "--prune-only",
+        "--check",
+        "--yes",
+        "MANIFEST.sha256",
+        "uploads.tar.gz",
+        "backend_data.tar.gz",
+        "Restore Verification Checklist",
+        "- [ ]",
+        "Restore Test Log",
+        "branding",
+        "backend_data",
+        "knowledge-base",
+    ):
+        assert expected in doc, f"backups.md must mention {expected!r}"
+
+
+def test_production_doc_uses_backup_scripts():
+    doc = _find_repo_file("docs/deployment/production.md").read_text()
+    assert "scripts/backup.sh" in doc
+    assert "scripts/restore.sh" in doc
+    assert "(../administration/backups.md)" in doc
