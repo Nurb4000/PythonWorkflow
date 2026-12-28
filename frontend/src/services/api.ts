@@ -192,7 +192,25 @@ export const taskApi = {
   resumeTask: (taskId: number) => 
     api.post(`/tasks/${taskId}/resume`),
   updateTask: (taskId: number, data: any) => api.put(`/tasks/${taskId}`, data),
-  deleteTask: (taskId: number) => api.delete(`/tasks/${taskId}`)
+  deleteTask: (taskId: number) => api.delete(`/tasks/${taskId}`),
+  // T3.7: delegation, comments, attachments
+  assignableUsers: () => api.get('/tasks/assignable-users'),
+  delegateTask: (taskId: number, toUserId: number, note?: string) =>
+    api.post(`/tasks/${taskId}/delegate`, { to_user_id: toUserId, note }),
+  reassignTask: (taskId: number, data: { user_id?: number | null; group_id?: number | null; note?: string }) =>
+    api.post(`/tasks/${taskId}/reassign`, data),
+  listComments: (taskId: number) => api.get(`/tasks/${taskId}/comments`),
+  addComment: (taskId: number, body: string) => api.post(`/tasks/${taskId}/comments`, { body }),
+  listAttachments: (taskId: number) => api.get(`/tasks/${taskId}/attachments`),
+  uploadAttachment: (taskId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post(`/tasks/${taskId}/attachments`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  downloadAttachment: (taskId: number, attachmentId: number) =>
+    api.get(`/tasks/${taskId}/attachments/${attachmentId}/download`, { responseType: 'blob' })
 }
 
 // AI APIs

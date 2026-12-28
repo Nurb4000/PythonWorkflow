@@ -244,6 +244,44 @@ class Task(Base):
     assigned_user = relationship("User", foreign_keys=[assigned_to_user_id])
     assigned_group = relationship("Group", foreign_keys=[assigned_group_id])
 
+    # T3.7: delegation + auto-escalation state.
+    delegated_to_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    escalation_level = Column(Integer, default=0, server_default=text("0"))
+    escalated_at = Column(DateTime(timezone=True), nullable=True)
+
+    delegated_to_user = relationship("User", foreign_keys=[delegated_to_user_id])
+
+
+class TaskComment(Base):
+    """T3.7: a comment/note on a task, visible to everyone who can access it."""
+
+    __tablename__ = "task_comments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    author = relationship("User", foreign_keys=[author_id])
+
+
+class TaskAttachment(Base):
+    """T3.7: a file attached to a task, stored on disk under data_dir."""
+
+    __tablename__ = "task_attachments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    uploaded_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    filename = Column(String(255), nullable=False)
+    content_type = Column(String(120), nullable=True)
+    size_bytes = Column(Integer, nullable=False, default=0)
+    stored_path = Column(String(500), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    uploaded_by = relationship("User", foreign_keys=[uploaded_by_id])
+
 
 class Notification(Base):
     """An in-app notification for a single user (Feature-Plan §2.3).

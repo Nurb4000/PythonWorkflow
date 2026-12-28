@@ -21,6 +21,9 @@ interface Task {
   pause_state?: string
   assigned_user?: { id: number; username: string; full_name: string } | null
   assigned_group?: { id: number; name: string } | null
+  delegated_to_user_id?: number | null
+  escalation_level?: number
+  escalated_at?: string | null
   created_at: string
   updated_at: string
   completed_at: string | null
@@ -36,6 +39,10 @@ export const TaskDetail: React.FC = () => {
   const [resultData, setResultData] = useState<any>({})
   const [rejectReason, setRejectReason] = useState('')
   const [showRawData, setShowRawData] = useState(false)
+  const [delegateUserId, setDelegateUserId] = useState('')
+  const [delegateNote, setDelegateNote] = useState('')
+  const [commentBody, setCommentBody] = useState('')
+  const [attachmentMsg, setAttachmentMsg] = useState('')
 
   const { data: task, isLoading } = useQuery({
     queryKey: ['task', taskId],
@@ -44,6 +51,52 @@ export const TaskDetail: React.FC = () => {
       return response.data as Task
     },
     enabled: !!id
+  })
+
+  const { data: assignableUsers } = useQuery({
+    queryKey: ['task-assignable-users'],
+    queryFn: async () => (await taskApi.assignableUsers()).data.users as Array<{ id: number; username: string; full_name: string; role: string }>,
+  })
+
+  const { data: comments } = useQuery({
+    queryKey: ['task-comments', taskId],
+    queryFn: async () => (await taskApi.listComments(taskId)).data.comments as Array<{ id: number; body: string; created_at: string; author?: { id: number; username: string; full_name: string } | null }>,
+    enabled: !!id
+  })
+
+  const { data: attachments } = useQuery({
+    queryKey: ['task-attachments', taskId],
+    queryFn: async () => (await taskApi.listAttachments(taskId)).data.attachments as Array<{ id: number; filename: string; size_bytes: number; content_type?: string; created_at: string }>,
+    enabled: !!id
+  })
+
+  const delegateMutation = useMutation({
+    mutationFn: () => taskApi.delegateTask(taskId, Number(delegateUserId), delegateNote || undefined),
+    onSuccess: () => {
+      setDelegateUserId('')
+      setDelegateNote('')
+      queryClient.invalidateQueries({ queryKey: ['task', taskId] })
+      queryClient.invalidateQueries({ queryKey: ['task-comments', taskId] })
+      queryClient.invalidateQueries({ queryKey: ['task', taskId, 'delegation'] })
+      setDelegateNote('')
+    },
+  })
+
+  const commentMutation = useMutation({
+    mutationFn: () => taskApi.addComment(taskId, commentBody),
+    onSuccess: () => {
+      setCommentBody('')
+      queryClient.invalidateQueries({ queryKey: ['task-comments', taskId] })
+    },
+  })
+
+  const uploadMutation = useMutation({
+    mutationFn: (file: File) => taskApi.uploadAttachment(taskId, file),
+    onSuccess: () => {
+      setAttachmentMsg('')
+      queryClient.invalidateQueries({ queryKey: ['task-attachments', taskId] })
+    },
+    onError: (err: any) => setAttachmentMsg(err?.response?.data?.detail || 'Upload failed'),
   })
 
   const [pauseState, setPauseState] = useState(task?.pause_state || 'in_process')
@@ -124,6 +177,25 @@ export const TaskDetail: React.FC = () => {
   const canClose = task.status === 'completed' && 
     ['admin', 'developer', 'staff'].includes(user?.role || '')
 
+  const canDelegate = (task.assigned_to_user_id === user?.id || user?.role === 'admin') &&
+    !['completed', 'closed'].includes(task.status)
+
+  const handleDownload = async (attId: number, filename: string) => {
+    try {
+      const resp = await taskApi.downloadAttachment(taskId, attId)
+      const url = window.URL.createObjectURL(resp.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      setAttachmentMsg('Download failed')
+    }
+  }
+
   return (
     <div>
       <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
@@ -196,6 +268,18 @@ export const TaskDetail: React.FC = () => {
           <div>
             <strong>Created:</strong> {new Date(task.created_at).toLocaleString()}
           </div>
+          {task.delegated_to_user_id && (
+            <div>
+              <strong>Delegated To:</strong> user #{task.delegated_to_user_id}
+            </div>
+          )}
+          {(task.escalation_level || 0) > 0 && (
+            <div>
+              <strong>Escalated:</strong>{' '}
+              <span className="badge badge-danger">level {task.escalation_level}</span>
+              {task.escalated_at ? ` (${new Date(task.escalated_at).toLocaleString()})` : ''}
+            </div>
+          )}
           {task.completed_at && (
             <div>
               <strong>Completed:</strong> {new Date(task.completed_at).toLocaleString()}
@@ -263,6 +347,118 @@ export const TaskDetail: React.FC = () => {
           />
         </div>
       )}
+
+      <div className="card">
+          <h3 className="card-title">Collaboration</h3>
+
+          {canDelegate && (
+            <div style={{ marginBottom: '1rem' }}>
+              <strong>Delegate / Reassign Task</strong>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                <select
+                  className="form-input"
+                  value={delegateUserId}
+                  onChange={(e) => setDelegateUserId(e.target.value)}
+                  style={{ maxWidth: '240px' }}
+                >
+                  <option value="">Select user...</option>
+                  {(assignableUsers || [])
+                    .filter(u => u.id !== user?.id)
+                    .map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.full_name || u.username} ({u.role})
+                      </option>
+                    ))}
+                </select>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Note (optional)"
+                  value={delegateNote}
+                  onChange={(e) => setDelegateNote(e.target.value)}
+                  style={{ maxWidth: '260px' }}
+                />
+                <button
+                  className="btn btn-sm btn-primary"
+                  disabled={!delegateUserId || delegateMutation.isPending}
+                  onClick={() => delegateMutation.mutate()}
+                >
+                  {delegateMutation.isPending ? 'Delegating...' : 'Delegate'}
+                </button>
+              </div>
+              {delegateMutation.isError && (
+                <div className="error" style={{ marginTop: '0.5rem' }}>
+                  {(delegateMutation.error as any)?.response?.data?.detail || 'Failed to delegate task'}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ marginBottom: '1rem' }}>
+            <strong>Comments</strong>
+            {(comments || []).length === 0 ? (
+              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>No comments yet.</p>
+            ) : (
+              <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.5rem' }}>
+                {(comments || []).map((c) => (
+                  <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid #eee', fontSize: '0.9rem' }}>
+                    <strong>{c.author?.full_name || c.author?.username || 'Unknown'}</strong>
+                    <span style={{ color: '#7f8c8d', marginLeft: '0.5rem', fontSize: '0.8rem' }}>
+                      {c.created_at ? new Date(c.created_at).toLocaleString() : ''}
+                    </span>
+                    <div>{c.body}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Add a comment..."
+                value={commentBody}
+                onChange={(e) => setCommentBody(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <button
+                className="btn btn-sm btn-secondary"
+                disabled={!commentBody.trim() || commentMutation.isPending}
+                onClick={() => commentMutation.mutate()}
+              >
+                {commentMutation.isPending ? 'Posting...' : 'Add Comment'}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <strong>Attachments</strong>
+            {(attachments || []).length === 0 ? (
+              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>No attachments.</p>
+            ) : (
+              <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.5rem' }}>
+                {(attachments || []).map((a) => (
+                  <li key={a.id} style={{ padding: '0.3rem 0', fontSize: '0.9rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    <span>{a.filename} ({Math.ceil((a.size_bytes || 0) / 1024)} KB)</span>
+                    <button className="btn btn-sm btn-secondary" onClick={() => handleDownload(a.id, a.filename)}>
+                      Download
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input
+              type="file"
+              style={{ marginTop: '0.5rem' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) uploadMutation.mutate(f)
+                e.target.value = ''
+              }}
+            />
+            {uploadMutation.isPending && <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>Uploading...</span>}
+            {attachmentMsg && <div className="error" style={{ marginTop: '0.5rem' }}>{attachmentMsg}</div>}
+          </div>
+      </div>
 
       <div className="card">
         <h3 className="card-title">Actions</h3>

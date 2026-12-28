@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
-from app.models.schemas import Workflow, WorkflowRun, Schedule
+from app.models.schemas import Workflow, WorkflowRun, Schedule, Task
 from app.models.services import Service
 from app.services.workflow_engine import WorkflowEngine
 from app.schemas.workflow import WorkflowRunCreate
@@ -465,8 +465,105 @@ class SchedulerService:
                     await db.commit()
                     logger.info(f"SLA monitor: marked {len(breached_ids)} run(s) as response breached")
 
+                # T3.7: auto-escalate tasks whose OLA pickup/closure target is breached.
+                try:
+                    await self._check_task_escalations(db, now)
+                except Exception:
+                    logger.exception("Task escalation check failed")
+
             except Exception as e:
                 logger.error(f"SLA breach check failed: {e}")
+
+    async def _check_task_escalations(self, db: AsyncSession, now: datetime) -> int:
+        """T3.7: escalate active tasks past their OLA target (no notification spam).
+
+        Each task escalates once when it first breaches pickup or closure OLA:
+        escalation_level becomes 1, escalated_at is stamped, the breach reason is
+        recorded in custom_data, and the assignee + admins get an in-app
+        notification. If custom_data names ``escalation_user_id`` or
+        ``escalation_group_id``, the task is reassigned to them (auto-escalation).
+        Returns the number of tasks escalated.
+        """
+        from app.services.notification_service import create_notification
+        from app.models.auth import User, Group
+
+        stmt = select(Task).where(
+            Task.is_active == True,  # noqa: E712
+            Task.status.in_(["open", "review", "owned"]),
+            (Task.ola_pickup_target_hours.isnot(None)) | (Task.ola_closure_target_hours.isnot(None)),
+        )
+        result = await db.execute(stmt)
+        tasks = result.scalars().all()
+        escalated = 0
+
+        for task in tasks:
+            if (task.escalation_level or 0) >= 1:
+                continue
+            reasons = []
+            created = _make_aware(task.created_at) if task.created_at else None
+            elapsed_hours = (now - created).total_seconds() / 3600 if created else None
+
+            if (task.ola_pickup_target_hours is not None and task.ola_pickup_met is None
+                    and elapsed_hours is not None and elapsed_hours > task.ola_pickup_target_hours):
+                task.ola_pickup_met = False
+                reasons.append(f"pickup OLA breached ({elapsed_hours:.1f}h > {task.ola_pickup_target_hours}h)")
+            if (task.ola_closure_target_hours is not None and task.ola_closure_met is None
+                    and elapsed_hours is not None and elapsed_hours > task.ola_closure_target_hours):
+                task.ola_closure_met = False
+                reasons.append(f"closure OLA breached ({elapsed_hours:.1f}h > {task.ola_closure_target_hours}h)")
+            if not reasons:
+                continue
+
+            custom = dict(task.custom_data or {})
+            # Optional auto-escalation targets configured on the task.
+            esc_user_id = custom.get("escalation_user_id")
+            if isinstance(esc_user_id, int):
+                esc_user = await db.get(User, esc_user_id)
+                if esc_user and esc_user.is_active:
+                    task.assigned_to_user_id = esc_user_id
+                    task.delegated_to_user_id = esc_user_id
+            esc_group_id = custom.get("escalation_group_id")
+            if isinstance(esc_group_id, int):
+                esc_group = await db.get(Group, esc_group_id)
+                if esc_group:
+                    task.assigned_group_id = esc_group_id
+
+            task.escalation_level = (task.escalation_level or 0) + 1
+            task.escalated_at = now
+            task.updated_at = now
+            esc_log = list(custom.get("escalations") or [])
+            esc_log.append({
+                "level": task.escalation_level,
+                "at": now.isoformat(),
+                "reasons": reasons,
+            })
+            custom["escalations"] = esc_log[-20:]
+            task.custom_data = custom
+            escalated += 1
+
+            title = f"Task escalated: {task.title}"
+            message = "Auto-escalated: " + "; ".join(reasons)
+            recipients = set()
+            if task.assigned_to_user_id:
+                recipients.add(task.assigned_to_user_id)
+            admin_rows = (await db.execute(
+                select(User.id).where(User.role == "admin", User.is_active == True)  # noqa: E712
+            )).scalars().all()
+            recipients.update(admin_rows)
+            for uid in recipients:
+                try:
+                    await create_notification(
+                        db, user_id=uid, title=title, message=message, type="task_escalated",
+                        related_entity_type="task", related_entity_id=task.id,
+                        tenant_id=task.tenant_id,
+                    )
+                except Exception:
+                    logger.exception(f"Failed to notify user {uid} about escalated task {task.id}")
+
+        if escalated:
+            await db.commit()
+            logger.info(f"Task escalation monitor: escalated {escalated} task(s)")
+        return escalated
 
     async def _check_date_target_breaches(self):
         """Periodic job: check for date target breaches and send notifications."""
