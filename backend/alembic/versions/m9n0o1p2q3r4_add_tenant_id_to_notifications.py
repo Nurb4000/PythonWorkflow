@@ -50,8 +50,39 @@ def upgrade() -> None:
             sa.text("SELECT id FROM tenants WHERE slug = 'default'")
         ).scalar_one()
 
-    op.add_column('notifications', sa.Column('tenant_id', sa.Integer(), nullable=True))
-    op.create_index(f"ix_notifications_tenant_id", 'notifications', ["tenant_id"])
+    # T4.6: the base schema migration never created the notifications table
+    # (it only existed via create_all in development). Create it here when
+    # missing so `alembic upgrade head` works on an empty database. Existing
+    # databases already have the table, so this branch is skipped for them.
+    insp = sa.inspect(conn)
+    if not insp.has_table('notifications'):
+        op.create_table(
+            'notifications',
+            sa.Column('id', sa.Integer(), nullable=False),
+            sa.Column('user_id', sa.Integer(), sa.ForeignKey('users.id'), nullable=False),
+            sa.Column('title', sa.String(length=255), nullable=False),
+            sa.Column('message', sa.Text(), nullable=True),
+            sa.Column('type', sa.String(length=50), nullable=False, server_default='info'),
+            sa.Column('is_read', sa.Boolean(), nullable=False, server_default=sa.text('false')),
+            sa.Column('related_entity_type', sa.String(length=50), nullable=True),
+            sa.Column('related_entity_id', sa.Integer(), nullable=True),
+            sa.Column('created_at', sa.DateTime(timezone=True),
+                      server_default=sa.text('now()'), nullable=True),
+            sa.PrimaryKeyConstraint('id'),
+        )
+        op.create_index('ix_notifications_id', 'notifications', ['id'])
+        op.create_index('ix_notifications_user_id', 'notifications', ['user_id'])
+        op.create_index('ix_notifications_type', 'notifications', ['type'])
+        op.create_index('ix_notifications_is_read', 'notifications', ['is_read'])
+        op.create_index('ix_notifications_created_at', 'notifications', ['created_at'])
+        op.create_index('idx_notifications_user_unread', 'notifications', ['user_id', 'is_read'])
+        op.create_index('idx_notifications_created_at', 'notifications', ['created_at'])
+
+    insp = sa.inspect(conn)
+    if 'tenant_id' not in [c['name'] for c in insp.get_columns('notifications')]:
+        op.add_column('notifications', sa.Column('tenant_id', sa.Integer(), nullable=True))
+    if 'ix_notifications_tenant_id' not in [i['name'] for i in insp.get_indexes('notifications')]:
+        op.create_index(f"ix_notifications_tenant_id", 'notifications', ["tenant_id"])
 
     # 1) Backfill existing rows from their owning user's tenant (correct per-tenant
     #    attribution). Only touch rows that have a matching user.
@@ -75,7 +106,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint("fk_notifications_tenant", "notifications", type_='foreignkey')
-    op.drop_index("ix_notifications_tenant_id", table_name="notifications")
+    conn = context.get_bind()
+    insp = sa.inspect(conn)
+    if not insp.has_table('notifications'):
+        return
+    fks = [fk['name'] for fk in insp.get_foreign_keys('notifications')]
+    if "fk_notifications_tenant" in fks:
+        op.drop_constraint("fk_notifications_tenant", "notifications", type_='foreignkey')
+    if 'tenant_id' not in [c['name'] for c in insp.get_columns('notifications')]:
+        return
+    if "ix_notifications_tenant_id" in [i['name'] for i in insp.get_indexes('notifications')]:
+        op.drop_index("ix_notifications_tenant_id", table_name="notifications")
     op.alter_column('notifications', "tenant_id", nullable=True)
     op.drop_column('notifications', "tenant_id")
