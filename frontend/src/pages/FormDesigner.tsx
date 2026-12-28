@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { useAuth } from '../components/Auth'
-import { dataQueryApi } from '../services/api'
+import { dataQueryApi, formsApi, promotionApi } from '../services/api'
 
 const API_URL = '/api'
 
@@ -69,6 +69,14 @@ interface LibraryField {
   help_text: string
 }
 
+interface FormTemplate {
+  id: number
+  name: string
+  description?: string
+  category?: string
+  schema: any
+}
+
 interface Form {
   id: number
   name: string
@@ -123,6 +131,12 @@ export const FormDesigner: React.FC = () => {
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
   const [libraryFields, setLibraryFields] = useState<LibraryField[]>([])
   const [librarySearch, setLibrarySearch] = useState('')
+  const [templates, setTemplates] = useState<FormTemplate[]>([])
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false)
+  const [templateName, setTemplateName] = useState('')
+  const [templateCategory, setTemplateCategory] = useState('general')
+  const [formPromoteEnv, setFormPromoteEnv] = useState('production')
+  const [formPromoteMessage, setFormPromoteMessage] = useState('')
   const queryClient = useQueryClient()
 
   const { data: formsData } = useQuery({
@@ -147,6 +161,65 @@ export const FormDesigner: React.FC = () => {
       setForms(formsData)
     }
   }, [formsData])
+
+  const { data: templatesData } = useQuery({
+    queryKey: ['form-templates'],
+    queryFn: async () => (await formsApi.listTemplates()).data as FormTemplate[],
+  })
+
+  useEffect(() => {
+    if (templatesData) setTemplates(templatesData)
+  }, [templatesData])
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedForm) throw new Error('Save the form before saving it as a template')
+      return formsApi.saveTemplate(selectedForm.id, templateName.trim(), templateCategory.trim() || 'general')
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['form-templates'] })
+      setShowSaveTemplate(false)
+      setTemplateName('')
+      setSuccessMessage(`Saved template "${res.data?.name || templateName}"`)
+      setError('')
+    },
+    onError: (err: any) => setError(err.response?.data?.detail || err.message || 'Failed to save template'),
+  })
+
+  const promoteFormMutation = useMutation({
+    mutationFn: (targetEnv: string) => promotionApi.promoteForm(selectedForm!.id, targetEnv),
+    onSuccess: (res) => {
+      const d = res.data
+      if (d.success) {
+        setFormPromoteMessage(d.message || `Form promoted to ${d.environment || formPromoteEnv}`)
+        queryClient.invalidateQueries({ queryKey: ['forms'] })
+      } else {
+        const issues = d.issues || [d.error || 'Promotion was blocked']
+        setFormPromoteMessage('Promotion blocked: ' + issues.join('; '))
+      }
+    },
+    onError: (err: any) => setFormPromoteMessage('Promotion failed: ' + (err.response?.data?.detail || err.message)),
+  })
+
+  const applyTemplate = (template: FormTemplate) => {
+    resetEditor()
+    const tplSchema = template.schema || { type: 'object', properties: {}, required: [] }
+    const props = tplSchema.properties || {}
+    const loadedFields: FormField[] = Object.entries(props).map(([key, field]) => ({
+      ...(field as any),
+      name: key,
+      data_size: (field as any).data_size || 'medium',
+      display_size: (field as any).display_size || 'full',
+      column: (field as any).column ?? 0,
+      source: (field as any).source || 'form',
+    }))
+    setNewForm({ name: `${template.name} Copy`, description: template.description || '' })
+    setFields(loadedFields)
+    setSchema(tplSchema)
+    setFormColumns((tplSchema.columns ?? 1) as 1 | 2 | 3 | 4)
+    setSearchParams({ editing: '1' })
+    setSuccessMessage(`Loaded template "${template.name}". Save to create a new form.`)
+  }
 
   useEffect(() => {
     if (!showEditor) {
@@ -1145,7 +1218,44 @@ export const FormDesigner: React.FC = () => {
                 {selectedForm.is_published ? 'Unpublish' : 'Publish'}
               </button>
             )}
+            {selectedForm && canDevelop && (
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  setTemplateName(`${selectedForm.name} Template`)
+                  setShowSaveTemplate(true)
+                }}
+              >
+                Save as Template
+              </button>
+            )}
+            {selectedForm && user?.role === 'admin' && (
+              <>
+                <select
+                  className="form-input"
+                  style={{ width: 'auto' }}
+                  value={formPromoteEnv}
+                  onChange={(e) => setFormPromoteEnv(e.target.value)}
+                  aria-label="Form promotion target environment"
+                  title="Target environment for promotion"
+                >
+                  <option value="test">test</option>
+                  <option value="staging">staging</option>
+                  <option value="production">production</option>
+                </select>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => { setFormPromoteMessage(''); promoteFormMutation.mutate(formPromoteEnv) }}
+                  disabled={promoteFormMutation.isPending}
+                >
+                  {promoteFormMutation.isPending ? 'Promoting...' : 'Promote'}
+                </button>
+              </>
+            )}
           </div>
+          {formPromoteMessage && (
+            <div className="alert alert-info" style={{ marginTop: '0.75rem' }}>{formPromoteMessage}</div>
+          )}
           {selectedForm && (
             <small style={{ color: '#666', display: 'block', marginTop: '0.5rem' }}>
               Save stores your draft changes. Publish makes the form available to users and selectable in workflows.
@@ -1194,6 +1304,29 @@ export const FormDesigner: React.FC = () => {
               )}
             </div>
           </div>
+
+          {canDevelop && templates.length > 0 && (
+            <div className="card" style={{ marginBottom: '1rem' }}>
+              <h3 style={{ marginTop: 0 }}>Form Templates</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                Start a new form from a saved template. Templates store a copy of the form schema.
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.75rem' }}>
+                {templates.map((t) => (
+                  <div key={t.id} style={{ border: '1px solid var(--border)', borderRadius: '6px', padding: '0.75rem' }}>
+                    <strong>{t.name}</strong>{' '}
+                    {t.category && <span className="badge badge-info">{t.category}</span>}
+                    {t.description && (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0.35rem 0' }}>{t.description}</div>
+                    )}
+                    <button className="btn btn-sm btn-primary" onClick={() => applyTemplate(t)}>
+                      Use Template
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="card">
             <table className="table">
@@ -1275,6 +1408,53 @@ export const FormDesigner: React.FC = () => {
             )}
           </div>
         </>
+      )}
+
+      {/* N7: Save as Template modal */}
+      {showSaveTemplate && selectedForm && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }} onClick={() => setShowSaveTemplate(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="card-title">Save Form as Template</h3>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (templateName.trim()) saveTemplateMutation.mutate()
+              }}
+            >
+              <div className="form-group">
+                <label htmlFor="tpl-name">Template name *</label>
+                <input
+                  id="tpl-name"
+                  className="form-input"
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="tpl-category">Category</label>
+                <input
+                  id="tpl-category"
+                  className="form-input"
+                  value={templateCategory}
+                  onChange={(e) => setTemplateCategory(e.target.value)}
+                  placeholder="general"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+                <button type="submit" className="btn btn-primary" disabled={saveTemplateMutation.isPending || !templateName.trim()}>
+                  {saveTemplateMutation.isPending ? 'Saving...' : 'Save Template'}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowSaveTemplate(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* C3: Library Picker Modal */}

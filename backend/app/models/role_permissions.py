@@ -51,9 +51,14 @@ class RolePermissionService:
         """Check if user has permission to access a table."""
         from sqlalchemy import select
         
-        # Get user's roles
+        # Get user's roles. Empty roles must not become an empty IN() criterion
+        # (SQLAlchemy raises "SQL expression for WHERE/HAVING role expected, got []").
+        role_ids = [r.id for r in (user.roles or [])]
+        if not role_ids:
+            # No roles = no explicit permission = deny by default
+            return False
         stmt = select(RolePermission).where(
-            RolePermission.role_id.in_([r.id for r in user.roles]) if user.roles else [],
+            RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
             RolePermission.is_active == True
         )
@@ -79,9 +84,12 @@ class RolePermissionService:
     async def get_visible_fields(db, user, table_name: str) -> list:
         """Get fields visible to user for a table."""
         from sqlalchemy import select
-        
+
+        role_ids = [r.id for r in (user.roles or [])]
+        if not role_ids:
+            return []
         stmt = select(RolePermission).where(
-            RolePermission.role_id.in_([r.id for r in user.roles]) if user.roles else [],
+            RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
             RolePermission.is_active == True
         )
@@ -105,9 +113,12 @@ class RolePermissionService:
     async def get_editable_fields(db, user, table_name: str) -> list:
         """Get fields editable by user for a table."""
         from sqlalchemy import select
-        
+
+        role_ids = [r.id for r in (user.roles or [])]
+        if not role_ids:
+            return []
         stmt = select(RolePermission).where(
-            RolePermission.role_id.in_([r.id for r in user.roles]) if user.roles else [],
+            RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
             RolePermission.is_active == True
         )

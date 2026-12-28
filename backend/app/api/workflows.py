@@ -205,6 +205,7 @@ async def list_workflows(
         stmt = stmt.where(Workflow.is_active == True)
 
     # Non-admin/developer users only see workflows permitted to their groups
+    permitted_ids: list[int] = []
     if current_user.role not in ("admin", "developer"):
         user_group_ids = {g.id for g in current_user.groups}
         wf_stmt = select(Workflow).options(selectinload(Workflow.allowed_groups))

@@ -29,6 +29,10 @@ import { FieldManager } from './pages/FieldManager'
 import { FieldDictionary } from './pages/FieldDictionary'
 import { RoleManager } from './pages/RoleManager'
 import { UserRoleManager } from './pages/UserRoleManager'
+import { RolePermissionsPage } from './pages/RolePermissionsPage'
+import { TenantAdminPage } from './pages/TenantAdminPage'
+import { BulkOperationsPage } from './pages/BulkOperationsPage'
+import { SearchPage } from './pages/SearchPage'
 import { ReportBuilder } from './pages/ReportBuilder'
 import { DataMaintenanceConsole } from './pages/DataMaintenanceConsole'
 import { DataExplorer } from './pages/DataExplorer'
@@ -153,6 +157,9 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/dictionary" onClick={() => navigate('/admin/dictionary')}>Data Dictionary</Link>
           <Link to="/admin/roles" onClick={() => navigate('/admin/roles')}>Roles</Link>
           <Link to="/admin/user-roles" onClick={() => navigate('/admin/user-roles')}>User Roles</Link>
+          <Link to="/admin/role-permissions" onClick={() => navigate('/admin/role-permissions')}>Role Permissions</Link>
+          <Link to="/admin/tenants" onClick={() => navigate('/admin/tenants')}>Tenants</Link>
+          <Link to="/admin/bulk-operations" onClick={() => navigate('/admin/bulk-operations')}>Bulk Operations</Link>
           <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>Reports</Link>
           <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>Data Maintenance</Link>
         </Dropdown>
@@ -264,6 +271,8 @@ const RoleDefault: React.FC = () => {
 const Navbar: React.FC = () => {
   const { branding } = useBranding()
   const { user, logout, tenants } = useAuth()
+  const navigate = useNavigate()
+  const [navSearch, setNavSearch] = useState('')
   const [showPwdModal, setShowPwdModal] = useState(false)
   const [showSessionsModal, setShowSessionsModal] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -306,6 +315,29 @@ const Navbar: React.FC = () => {
           <h1>{branding.system_name || 'Instant Workflow'}</h1>
         </Link>
       </div>
+      {user && (
+        <form
+          className="nav-search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const q = navSearch.trim()
+            if (q) {
+              navigate(`/search?q=${encodeURIComponent(q)}`)
+              setNavSearch('')
+              setMobileNavOpen(false)
+            }
+          }}
+        >
+          <input
+            type="search"
+            className="nav-search-input"
+            placeholder="Search…"
+            aria-label="Search workflows, forms and CMDB"
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+          />
+        </form>
+      )}
       <button
         type="button"
         className="nav-toggle"
@@ -515,6 +547,10 @@ const AppContent: React.FC = () => {
           <Route path="/admin/dictionary" element={<RoleRoute roles={['admin', 'developer']}><FieldDictionary /></RoleRoute>} />
           <Route path="/admin/roles" element={<RoleRoute roles={['admin']}><RoleManager /></RoleRoute>} />
           <Route path="/admin/user-roles" element={<RoleRoute roles={['admin']}><UserRoleManager /></RoleRoute>} />
+          <Route path="/admin/role-permissions" element={<RoleRoute roles={['admin']}><RolePermissionsPage /></RoleRoute>} />
+          <Route path="/admin/tenants" element={<RoleRoute roles={['admin']}><TenantAdminPage /></RoleRoute>} />
+          <Route path="/admin/bulk-operations" element={<RoleRoute roles={['admin']}><BulkOperationsPage /></RoleRoute>} />
+          <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
           <Route path="/admin/reports" element={<RoleRoute roles={['admin', 'developer']}><ReportBuilder /></RoleRoute>} />
           <Route path="/admin/data-maintenance" element={<RoleRoute roles={['admin']}><DataMaintenanceConsole /></RoleRoute>} />
           <Route path="/marketplace" element={<RoleRoute roles={['admin', 'developer']}><Marketplace /></RoleRoute>} />

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi } from '../services/api'
+import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
 
@@ -66,6 +66,8 @@ export const WorkflowDetail: React.FC = () => {
   })
   const [publishError, setPublishError] = useState('')
   const [publishSuccess, setPublishSuccess] = useState(false)
+  const [promoteEnv, setPromoteEnv] = useState('production')
+  const [promoteMessage, setPromoteMessage] = useState('')
 
   const { data: workflow, isLoading } = useQuery({
     queryKey: ['workflow', workflowId],
@@ -249,6 +251,24 @@ export const WorkflowDetail: React.FC = () => {
     onError: (err: any) => {
       alert(err.response?.data?.detail || 'Failed to duplicate workflow')
     }
+  })
+
+  const promoteMutation = useMutation({
+    mutationFn: (targetEnv: string) => promotionApi.promoteWorkflow(workflowId, targetEnv),
+    onSuccess: (res) => {
+      const d = res.data
+      if (d.success) {
+        setPromoteMessage(d.message || `Workflow promoted to ${d.environment || promoteEnv}`)
+        queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })
+        queryClient.invalidateQueries({ queryKey: ['workflows'] })
+      } else {
+        const issues = d.issues || [d.error || 'Promotion was blocked']
+        setPromoteMessage('Promotion blocked: ' + issues.join('; '))
+      }
+    },
+    onError: (err: any) => {
+      setPromoteMessage('Promotion failed: ' + (err.response?.data?.detail || err.message))
+    },
   })
 
   const publishToMarketplaceMutation = useMutation({
@@ -442,6 +462,30 @@ export const WorkflowDetail: React.FC = () => {
                 >
                   ⊕ Publish to Marketplace
                 </button>
+                {user?.role === 'admin' && (
+                  <>
+                    <select
+                      className="form-input"
+                      style={{ width: 'auto', display: 'inline-block' }}
+                      value={promoteEnv}
+                      onChange={(e) => setPromoteEnv(e.target.value)}
+                      aria-label="Promotion target environment"
+                      title="Target environment for promotion"
+                    >
+                      <option value="test">test</option>
+                      <option value="staging">staging</option>
+                      <option value="production">production</option>
+                    </select>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={() => { setPromoteMessage(''); promoteMutation.mutate(promoteEnv) }}
+                      disabled={promoteMutation.isPending}
+                      title="Run pre-flight checks and promote this workflow"
+                    >
+                      {promoteMutation.isPending ? 'Promoting...' : 'Promote'}
+                    </button>
+                  </>
+                )}
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   <button className="btn btn-secondary" onClick={() => setShowExportMenu(!showExportMenu)} title="Export workflow">↓ Export</button>
                   {showExportMenu && (
@@ -532,6 +576,16 @@ export const WorkflowDetail: React.FC = () => {
                 </table>
               </>
             )}
+          </div>
+        )}
+
+        {promoteMessage && (
+          <div className="card" style={{ marginTop: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 className="card-title" style={{ margin: 0 }}>Promotion Result</h3>
+              <button className="btn btn-sm btn-secondary" onClick={() => setPromoteMessage('')}>Close</button>
+            </div>
+            <div style={{ marginTop: '0.5rem' }}>{promoteMessage}</div>
           </div>
         )}
 

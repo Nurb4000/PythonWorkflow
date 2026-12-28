@@ -235,6 +235,30 @@ async def list_forms(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/forms/templates")
+async def list_templates(
+    category: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """List form templates"""
+    try:
+        templates = await form_service.list_templates(db, category)
+        
+        return [
+            {
+                "id": t.id,
+                "name": t.name,
+                "description": t.description,
+                "category": t.category,
+                "schema": t.schema_json
+            }
+            for t in templates
+        ]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/forms/{form_id}")
 async def get_form(
     form_id: int,
@@ -467,30 +491,6 @@ async def update_submission_status(
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/forms/templates")
-async def list_templates(
-    category: Optional[str] = None,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """List form templates"""
-    try:
-        templates = await form_service.list_templates(db, category)
-        
-        return [
-            {
-                "id": t.id,
-                "name": t.name,
-                "description": t.description,
-                "category": t.category,
-                "schema": t.schema_json
-            }
-            for t in templates
-        ]
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -244,6 +244,10 @@ export const dataFieldApi = {
 export const formsApi = {
   list: (params?: any) => api.get('/forms', { params }),
   get: (id: number) => api.get(`/forms/${id}`),
+  listTemplates: (category?: string) =>
+    api.get('/forms/templates', { params: category ? { category } : undefined }),
+  saveTemplate: (id: number, templateName: string, category = 'general') =>
+    api.post(`/forms/${id}/save-template`, null, { params: { template_name: templateName, category } }),
 }
 
 // Data Query APIs
@@ -395,6 +399,59 @@ export const kbApi = {
   createArticle: (data: any) => api.post('/kb-articles', null, { params: data }),
   updateArticle: (id: number, data: any) => api.put(`/kb-articles/${id}`, data),
   deleteArticle: (id: number) => api.delete(`/kb-articles/${id}`),
+}
+
+// Role permissions API (N7): table/field access per custom role
+export const roleApi = {
+  list: (params?: any) => api.get('/admin/roles/', { params }),
+}
+
+export const rolePermissionApi = {
+  list: (params?: { role_id?: number; table_name?: string; page?: number; page_size?: number }) =>
+    api.get('/admin/role-permissions/', { params }),
+  create: (data: any) => api.post('/admin/role-permissions/', data),
+  update: (id: number, data: any) => api.put(`/admin/role-permissions/${id}`, data),
+  remove: (id: number) => api.delete(`/admin/role-permissions/${id}`),
+}
+
+// Tenant provisioning and membership admin API (N7)
+export const tenantApi = {
+  list: (includeInactive = false) =>
+    api.get('/tenants/', { params: { include_inactive: includeInactive } }),
+  create: (data: { name: string; slug?: string }) => api.post('/tenants/', data),
+  update: (id: number, data: { name?: string; is_active?: boolean }) => api.put(`/tenants/${id}`, data),
+  listMembers: (id: number) => api.get(`/tenants/${id}/members`),
+  addMember: (id: number, userId: number) => api.post(`/tenants/${id}/members`, { user_id: userId }),
+  removeMember: (id: number, userId: number) => api.delete(`/tenants/${id}/members/${userId}`),
+}
+
+// Environment promotion API (N7)
+export const promotionApi = {
+  promoteWorkflow: (id: number, targetEnv = 'production') =>
+    api.post(`/admin/promote/workflow/${id}`, null, { params: { target_env: targetEnv } }),
+  promoteForm: (id: number, targetEnv = 'production') =>
+    api.post(`/admin/promote/form/${id}`, null, { params: { target_env: targetEnv } }),
+}
+
+// Bulk operations API (N7)
+export const bulkApi = {
+  deprecateWorkflows: (ids: number[], suggestedReplacementId?: number) =>
+    api.post('/bulk/workflows/deprecate', ids, {
+      params: suggestedReplacementId ? { suggested_replacement_id: suggestedReplacementId } : undefined,
+    }),
+  reactivateWorkflows: (ids: number[]) => api.post('/bulk/workflows/reactivate', ids),
+  reassignWorkflowOwner: (ids: number[], newOwnerId: number) =>
+    api.post('/bulk/workflows/reassign-owner', { workflow_ids: ids, new_owner_id: newOwnerId }),
+  deprecateForms: (ids: number[]) => api.post('/bulk/forms/deprecate', ids),
+  reactivateForms: (ids: number[]) => api.post('/bulk/forms/reactivate', ids),
+  deactivateCiTypes: (ids: number[]) => api.post('/bulk/ci-types/deprecate', ids),
+  reactivateCiTypes: (ids: number[]) => api.post('/bulk/ci-types/reactivate', ids),
+}
+
+// Unified search API (N7)
+export const searchApi = {
+  search: (q: string, params?: { page?: number; page_size?: number }) =>
+    api.get('/search/', { params: { q, ...params } }),
 }
 
 export default api

@@ -52,7 +52,13 @@ class QuerySecurityService:
     ) -> bool:
         """Check if user has access to a table for the given action."""
         from app.models.role_permissions import role_permission_service
-        
+
+        # Built-in admin/developer roles bypass table-level permission rows. Without
+        # this, a fresh install with no custom roles hid all workflows/forms from
+        # the administrator (default-deny with an empty role list).
+        if getattr(user, "role", None) in ("admin", "developer"):
+            return True
+
         return await role_permission_service.can_user_access_table(
             db, user, table_name, action
         )
@@ -66,9 +72,13 @@ class QuerySecurityService:
         from app.models.role_permissions import RolePermission
         from sqlalchemy import select
 
-        # Get all permissions for user's roles
+        # Get all permissions for user's roles. Empty roles must not become an
+        # empty IN() criterion (SQLAlchemy rejects a bare list as a WHERE clause).
+        role_ids = [r.id for r in (user.roles or [])]
+        if not role_ids:
+            return []
         stmt = select(RolePermission.table_name).where(
-            RolePermission.role_id.in_([r.id for r in user.roles]) if user.roles else [],
+            RolePermission.role_id.in_(role_ids),
             RolePermission.can_view == True,
             RolePermission.is_active == True
         )

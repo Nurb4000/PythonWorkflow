@@ -1,0 +1,167 @@
+/**
+ * Unified Search — results across workflows, forms, field definitions, CI types
+ * and CI items (N7). Backend: GET /search/?q=...
+ */
+import React, { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { searchApi } from '../services/api'
+import { useAuth } from '../components/Auth'
+
+interface SearchResults {
+  query: string
+  results: {
+    workflows: Array<{ id: number; name: string; description?: string }>
+    forms: Array<{ id: number; name: string; description?: string }>
+    field_definitions: Array<{ id: number; key: string; label: string; field_type: string }>
+    ci_types: Array<{ id: number; name: string; description?: string }>
+    ci_items: Array<{ id: number; name: string }>
+  }
+  totals: Record<string, number>
+}
+
+export const SearchPage: React.FC = () => {
+  const { user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const appliedQuery = searchParams.get('q') || ''
+  const [term, setTerm] = useState(appliedQuery)
+  const isPowerUser = user?.role === 'admin' || user?.role === 'developer'
+
+  useEffect(() => {
+    setTerm(appliedQuery)
+  }, [appliedQuery])
+
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['unified-search', appliedQuery],
+    queryFn: async () => (await searchApi.search(appliedQuery)).data as SearchResults,
+    enabled: appliedQuery.trim().length > 0,
+  })
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = term.trim()
+    if (q) setSearchParams({ q })
+  }
+
+  const r = data?.results
+  const totalCount = r
+    ? Object.values(r).reduce((sum, list) => sum + (list?.length || 0), 0)
+    : 0
+
+  const empty =
+    !isLoading && !isError && r && totalCount === 0
+
+  return (
+    <div>
+      <div className="card-header">
+        <h2>Search</h2>
+        <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+          Search workflows, forms, field definitions, CI types and CI items.
+        </p>
+      </div>
+
+      <form onSubmit={submit} className="card" style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+        <input
+          className="form-input"
+          style={{ flex: 1, minWidth: '220px' }}
+          placeholder="Search by name or description..."
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          aria-label="Search query"
+        />
+        <button type="submit" className="btn btn-primary">Search</button>
+      </form>
+
+      {!appliedQuery && (
+        <div className="card" style={{ color: 'var(--text-muted)' }}>
+          Enter a search term above.
+        </div>
+      )}
+
+      {isLoading && <div className="loading">Searching...</div>}
+      {isError && (
+        <div className="alert alert-error">
+          Search failed: {(error as any)?.response?.data?.detail || (error as any)?.message}
+        </div>
+      )}
+      {empty && (
+        <div className="card" style={{ color: 'var(--text-muted)' }}>
+          No results for “{appliedQuery}”.
+        </div>
+      )}
+
+      {r && totalCount > 0 && (
+        <div style={{ display: 'grid', gap: '1rem' }}>
+          {r.workflows.length > 0 && (
+            <div className="card">
+              <h3>Workflows ({data?.totals?.workflows ?? r.workflows.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.workflows.map((w) => (
+                  <li key={w.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to={`/workflows/${w.id}`}>{w.name}</Link>
+                    {w.description && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{w.description}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.forms.length > 0 && (
+            <div className="card">
+              <h3>Forms ({data?.totals?.forms ?? r.forms.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.forms.map((f) => (
+                  <li key={f.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to={`/forms?editing=1&id=${f.id}`}>{f.name}</Link>
+                    {f.description && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{f.description}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.field_definitions.length > 0 && (
+            <div className="card">
+              <h3>Field Definitions ({data?.totals?.field_definitions ?? r.field_definitions.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.field_definitions.map((f) => (
+                  <li key={f.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    {isPowerUser ? <Link to="/admin/dictionary">{f.label}</Link> : <strong>{f.label}</strong>}
+                    <span style={{ color: 'var(--text-muted)', marginLeft: '0.5rem' }}>({f.key}, {f.field_type})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.ci_types.length > 0 && (
+            <div className="card">
+              <h3>CI Types ({data?.totals?.ci_types ?? r.ci_types.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.ci_types.map((c) => (
+                  <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to="/cmdb/types">{c.name}</Link>
+                    {c.description && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{c.description}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.ci_items.length > 0 && (
+            <div className="card">
+              <h3>CI Items ({data?.totals?.ci_items ?? r.ci_items.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.ci_items.map((c) => (
+                  <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to="/cmdb/items">{c.name}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
