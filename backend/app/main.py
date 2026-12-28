@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import init_db, close_db, async_session_factory, engine
 from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, scheduled_reports, ldap, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
+from app.api import privacy
 from app.services.scheduler import scheduler_service
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
 
@@ -350,6 +351,7 @@ app.include_router(roles.router, tags=["roles"])
 app.include_router(where_used.router, tags=["where-used"])
 app.include_router(audit.router, tags=["audit"])
 app.include_router(role_permissions.router, tags=["role-permissions"])
+app.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
 
 
 async def create_default_admin():

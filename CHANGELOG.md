@@ -10,6 +10,10 @@ history and are not listed here.
 
 ### Added
 
+- **T3.8 — GDPR personal-data export and erasure (`api/privacy.py`, `main.py`).** New `/privacy` router. `GET /privacy/users/{id}/export` returns a JSON download of all personal data held for the user (profile without secrets, memberships, tokens/sessions metadata, notifications, audit logs, tasks, task comments/attachments, form submissions/uploads, KB comments/ratings, marketplace items/templates); admins can export any user, users can export their own. `POST /privacy/users/{id}/erase` (admin only, refuses self-erase and last active admin) anonymizes the user row into a tombstone, removes group/tenant memberships, revokes refresh tokens and API tokens, unassigns tasks, detaches form submissions/uploads, and writes an `erase_user_data` audit entry. 4 tests in `tests/test_privacy_gdpr_t38.py`.
+
+### Added
+
 - **T3.7 — Task delegation, reassignment, comments, attachments, and auto-escalation.** New `Task.delegated_to_user_id`, `Task.escalation_level`, `Task.escalated_at` columns plus `task_comments` and `task_attachments` tables (migration `w3x4y5z6a7b8`, merges the two previous Alembic heads). New task endpoints: `GET /tasks/assignable-users`, `POST /tasks/{id}/delegate` (current assignee or admin; records delegation history, optional note as a comment, in-app notification), `POST /tasks/{id}/reassign` (user and/or group; assignee/group member/admin), `GET`/`POST /tasks/{id}/comments`, `GET`/`POST /tasks/{id}/attachments` (10 MiB cap, stored under `data_dir/task_attachments`), `GET /tasks/{id}/attachments/{att_id}/download`. The SLA monitor (`scheduler._check_task_escalations`) now auto-escalates active tasks that breach pickup or closure OLA once: stamps `escalation_level`/`escalated_at`, records breach reasons, optionally reassigns to `custom_data.escalation_user_id`/`escalation_group_id`, and notifies the assignee and admins. TaskDetail UI adds a Collaboration card (delegate, comments, attachments) and shows delegation/escalation details. 8 tests in `tests/test_task_delegation_t37.py`.
 
 ### Added
