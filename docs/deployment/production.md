@@ -89,6 +89,112 @@ The production compose override (`docker-compose.prod.yml`):
 
 ## Security Hardening
 
+### Secret Management and Rotation
+
+The platform uses two secret mechanisms:
+
+- **Environment secrets** (`SECRET_KEY`, `POSTGRES_PASSWORD`, `SECRET_KEY_PREVIOUS`,
+  `SECRET_BACKEND*`) live in `.env` or in your secret manager.
+- **Stored credential settings** (SMTP/IMAP/LDAP passwords, `webhook_secret`,
+  OpenAI/Anthropic API keys, and the generated `bootstrap_admin_password`) live in
+  `system_settings` and are encrypted at rest with a key derived from `SECRET_KEY`.
+
+#### Bootstrap admin password
+
+On first start the backend creates `admin` with a random password. The password
+is logged masked and stored encrypted in `system_settings.bootstrap_admin_password`
+so it can be retrieved with `scripts/setup_admin.py --show` if the start log is
+lost. After that admin changes their password (self-service password change or an
+admin password reset), the stored bootstrap password and the bootstrap marker are
+removed automatically, so `--show` reports none afterwards. Use
+`scripts/setup_admin.py --reset` only if you need a new bootstrap password.
+
+#### Rotate `SECRET_KEY` (JWT signing key and secrets encryption key)
+
+Changing `SECRET_KEY` invalidates existing sessions and API tokens (users sign in
+again). Stored credential settings are encrypted with the old key, so keep the old
+key listed while you re-encrypt them:
+
+1. Generate a new key:
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+2. Edit `.env`:
+   ```bash
+   SECRET_KEY=<new-random-key>
+   SECRET_KEY_PREVIOUS=<old-random-key>
+   ```
+   If you have rotated more than once, list the old keys comma-separated in
+   `SECRET_KEY_PREVIOUS`.
+3. Restart the stack:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+   ```
+4. Re-encrypt the stored secrets with the new key:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend \
+     python scripts/rotate_secrets.py --reencrypt
+   ```
+   Or, as an admin, call `POST /api/settings/secrets/rotate-encryption`. The
+   result lists key names only: `rotated`, `already_current`, `failed`. A row that
+   no configured key can decrypt stays unchanged and is listed under `failed`.
+5. Remove the old key from `SECRET_KEY_PREVIOUS` (leave it empty) and restart
+   again. Confirm with `scripts/rotate_secrets.py --status` that no key shows
+   `previous_key`.
+
+#### Rotate stored credentials
+
+- **Webhook shared secret:** `POST /api/settings/secrets/rotate` with body
+  `{"key": "webhook_secret"}` (admin only). The new secret is returned once and
+  applied immediately; update inbound and outbound webhook clients. Stored
+  encrypted and applied on startup from then on.
+- **SMTP / IMAP / LDAP passwords and AI provider API keys:** update them through
+  their settings endpoints or the admin UI with the new value from the provider.
+  Old values are overwritten.
+- **Check state at any time:** `GET /api/settings/secrets` (admin only) shows the
+  backend, current key fingerprint, number of previous keys configured, and per
+  key the `source` (`database`, `external`, `unset`) and encryption state
+  (`current_key`, `previous_key`, `plaintext`, `undecryptable`, `empty`). It never
+  returns secret values. The same view is available with
+  `scripts/rotate_secrets.py --status`.
+
+#### Optional external secret backend
+
+Instead of storing credentials in the database, you can supply them from an
+external secret store. Set one backend in `.env`:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `SECRET_BACKEND` | `db` | `db` (encrypted database rows), `env`, or `file` |
+| `SECRET_BACKEND_PREFIX` | empty | Prefix for `env` backend variable names, for example `PW_` |
+| `SECRET_BACKEND_DIR` | `/run/secrets` | Directory for `file` backend secrets |
+
+External backend keys are: `smtp_password`, `imap_password`,
+`ldap_bind_password`, `webhook_secret`, `openai_api_key`, `anthropic_api_key`.
+The generated `bootstrap_admin_password` is never read from an external backend.
+
+- `SECRET_BACKEND=env` reads an environment variable named
+  `<SECRET_BACKEND_PREFIX><KEY_UPPER>`. With no prefix: `SMTP_PASSWORD`,
+  `IMAP_PASSWORD`, `LDAP_BIND_PASSWORD`, `WEBHOOK_SECRET`, `OPENAI_API_KEY`,
+  `ANTHROPIC_API_KEY`. With `SECRET_BACKEND_PREFIX=PW_`: `PW_SMTP_PASSWORD`, etc.
+- `SECRET_BACKEND=file` reads `<SECRET_BACKEND_DIR>/<key>`, for example
+  `/run/secrets/smtp_password` (trailing newline is trimmed). This matches Docker
+  secrets and Kubernetes secret volume mounts, including files written by a Vault
+  Agent or the Secrets Store CSI driver.
+
+When an external value exists it overrides the database value; when it is absent
+the stored database value is used. Rotating a secret in an external store does not
+need this application to re-encrypt anything: update the source and restart (or
+reload) the backend so startup settings are reloaded. `POST
+/api/settings/secrets/rotate` refuses to generate a new `webhook_secret` while the
+external backend supplies it (HTTP 409).
+
+For production, prefer injecting `SECRET_KEY`, `DATABASE_URL`,
+`POSTGRES_PASSWORD` and the secret values above from a secret manager (Docker
+Swarm secrets, Kubernetes Secrets, HashiCorp Vault, AWS Secrets Manager, Azure Key
+Vault, or your platform's environment injection) instead of keeping them in a
+plain `.env` file.
+
 ### HTTPS
 
 Use a reverse proxy (nginx, Caddy) with Let's Encrypt in front of the frontend on port 9000:

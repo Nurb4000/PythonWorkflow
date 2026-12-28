@@ -154,7 +154,31 @@ class Settings(BaseSettings):
     
     # Security
     secret_key: str = "change-me-in-production"
+    # N13: secret rotation. After changing SECRET_KEY, list the previous key(s)
+    # here (comma-separated) so encrypted system_settings secrets still decrypt
+    # until they are re-encrypted with the new key. Run
+    # `scripts/rotate_secrets.py --reencrypt` (or
+    # POST /settings/secrets/rotate-encryption), then remove the old key.
+    secret_key_previous: str = ""
+    # N13: optional external secret backend for stored credential keys
+    # (smtp_password, imap_password, ldap_bind_password, webhook_secret,
+    # openai_api_key, anthropic_api_key). "db" uses encrypted system_settings
+    # rows (default). "env" reads <SECRET_BACKEND_PREFIX><KEY_UPPER> (for
+    # example SECRET_BACKEND_PREFIX="PW_" reads PW_SMTP_PASSWORD). "file" reads
+    # <SECRET_BACKEND_DIR>/<key> (for example /run/secrets/smtp_password).
+    # An external value overrides the database value when present.
+    secret_backend: str = "db"
+    secret_backend_dir: str = "/run/secrets"
+    secret_backend_prefix: str = ""
     algorithm: str = "HS256"
+
+    @field_validator("secret_backend")
+    @classmethod
+    def check_secret_backend(cls, v):
+        value = (v or "db").strip().lower()
+        if value not in ("db", "env", "file"):
+            raise ValueError("SECRET_BACKEND must be 'db', 'env' or 'file'")
+        return value
     access_token_expire_minutes: int = 1440
     # Refresh-token rotation (feature gap #1b). Opaque, DB-backed, bcrypt-hashed
     # tokens that outlive the access token. Each successful rotation issues a new

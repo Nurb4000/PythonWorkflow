@@ -92,8 +92,13 @@ async def load_channel_overrides() -> None:
         settings.slack_webhook_url = _db("slack_webhook_url")
     if _db("webhook_url") is not None:
         settings.webhook_url = _db("webhook_url")
-    if _db("webhook_secret") is not None:
-        settings.webhook_secret = _db("webhook_secret")
+    from app.utils.secret_encryption import get_external_secret, resolve_secret
+
+    if (_db("webhook_secret") or get_external_secret("webhook_secret") is not None):
+        # Stored encrypted at rest (findings #34); decrypt for runtime use, or use
+        # the external secret backend value when configured (N13). Previously this
+        # assigned the raw stored value (ciphertext after a restart).
+        settings.webhook_secret = resolve_secret("webhook_secret", _db("webhook_secret"))
 
 
 async def load_routing(db: AsyncSession) -> dict[str, list[str]]:

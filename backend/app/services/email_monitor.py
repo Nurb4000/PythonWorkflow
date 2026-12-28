@@ -22,7 +22,13 @@ from app.core.database import async_session_factory
 from app.models.email_trigger import EmailProcessingLog
 from app.models.schemas import Workflow, WorkflowRun
 from app.models.system_settings import SystemSetting
-from app.utils.secret_encryption import SECRET_SETTING_KEYS, decrypt_secret
+from app.utils.secret_encryption import (
+    EXTERNAL_SECRET_KEYS,
+    SECRET_SETTING_KEYS,
+    decrypt_secret,
+    get_external_secret,
+    resolve_secret,
+)
 from app.services.scheduler import scheduler_service
 from app.services.email_service import notify_admin
 
@@ -70,8 +76,13 @@ class EmailMonitorService:
                     # Passwords are stored encrypted at rest (findings #34);
                     # decrypt before caching so runtime use gets plaintext.
                     if row.key in SECRET_SETTING_KEYS:
-                        val = decrypt_secret(val)
+                        val = resolve_secret(row.key, row.value or "")
                     self._settings_cache[row.key] = val
+                # N13: external secret backend values override / fill missing keys.
+                for key in EXTERNAL_SECRET_KEYS:
+                    external = get_external_secret(key)
+                    if external is not None:
+                        self._settings_cache[key] = external
         return self._settings_cache
 
     def _get_setting(self, key: str, default: str = "") -> str:

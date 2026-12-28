@@ -45,6 +45,9 @@ services:
       # nested mounts under a bind-mounted parent are unreliable (the parent
       # overlay hides the sub-mount); the test's upward search finds it at "/".
       - ./README.md:/README.md:ro
+      # N13: .env.example is checked by tests/test_n13_secret_rotation_and_backend.py;
+      # mount it read-only at the top level so the test can read it in-container.
+      - ./.env.example:/.env.example:ro
       # Repo `scripts/` (setup_admin.py, seed_marketplace_demos.py) lives at the repo
       # root, which is not under backend/, so it is shadowed by the ./backend:/app
       # mount above. Mount it read-only at the top level (/scripts); the test suite

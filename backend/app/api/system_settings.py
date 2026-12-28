@@ -17,7 +17,14 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.models.system_settings import SystemSetting
 from app.api.auth import get_current_user, get_current_admin
-from app.utils.secret_encryption import SECRET_SETTING_KEYS, encrypt_secret, decrypt_secret
+from app.utils.secret_encryption import (
+    EXTERNAL_SECRET_KEYS,
+    SECRET_SETTING_KEYS,
+    decrypt_secret,
+    encrypt_secret,
+    get_external_secret,
+    resolve_secret,
+)
 from app.services.password_policy import (
     default_password_policy,
     normalize_policy,
@@ -39,7 +46,18 @@ BRANDING_DIR = os.path.join(
 
 
 async def get_setting(db: AsyncSession, key: str, default: str = "") -> str:
-    """Get a setting value from the DB"""
+    """Get a setting value from the DB.
+
+    N13: when an external secret backend is configured, secret keys
+    (``EXTERNAL_SECRET_KEYS``) return the external value when present and fall
+    back to the database value otherwise. Callers still pass the result through
+    ``decrypt_secret`` where needed; external values are already plaintext and
+    pass through unchanged.
+    """
+    if key in EXTERNAL_SECRET_KEYS:
+        external = get_external_secret(key)
+        if external is not None:
+            return external
     stmt = select(SystemSetting).where(SystemSetting.key == key)
     result = await db.execute(stmt)
     row = result.scalar_one_or_none()
@@ -158,11 +176,12 @@ async def load_ai_overrides() -> None:
         settings.anthropic_base_url = _db("anthropic_base_url")
     if _db("ai_fallback_providers") is not None:
         settings.ai_fallback_providers = _db("ai_fallback_providers")
-    # API keys are stored encrypted at rest (N2); decrypt for runtime use.
-    if _db("openai_api_key"):
-        settings.openai_api_key = decrypt_secret(_db("openai_api_key"))
-    if _db("anthropic_api_key"):
-        settings.anthropic_api_key = decrypt_secret(_db("anthropic_api_key"))
+    # API keys are stored encrypted at rest (N2); decrypt for runtime use, or use
+    # the value from an external secret backend when one is configured (N13).
+    if _db("openai_api_key") or get_external_secret("openai_api_key") is not None:
+        settings.openai_api_key = resolve_secret("openai_api_key", _db("openai_api_key"))
+    if _db("anthropic_api_key") or get_external_secret("anthropic_api_key") is not None:
+        settings.anthropic_api_key = resolve_secret("anthropic_api_key", _db("anthropic_api_key"))
 
 
 @router.get("/branding")
@@ -450,6 +469,77 @@ async def update_maintenance_mode(
 
     value = await set_persisted_maintenance_mode(db, raw)
     return {"message": "Maintenance mode updated", "maintenance_mode": value}
+
+
+# ------------------------------------------------------------------
+# N13: secret rotation and secret status (admin only, never returns values)
+# ------------------------------------------------------------------
+
+@router.get("/settings/secrets")
+async def get_secrets_status_endpoint(
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Show the secret backend and per-key encryption state (no secret values)."""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    from app.services.secret_rotation_service import get_secrets_status
+    return await get_secrets_status(db)
+
+
+@router.post("/settings/secrets/rotate-encryption")
+async def rotate_secret_encryption(
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-encrypt stored secrets under the current SECRET_KEY.
+
+    Use after rotating SECRET_KEY (with the old key in SECRET_KEY_PREVIOUS):
+    the stored rows are decrypted with the previous key and re-encrypted with
+    the new one. Any row that no configured key can decrypt stays unchanged and
+    is listed under ``failed``.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    from app.services.secret_rotation_service import reencrypt_stored_secrets
+    result = await reencrypt_stored_secrets(db)
+    return {"message": "Stored secrets re-encrypted with the current SECRET_KEY", **result}
+
+
+@router.post("/settings/secrets/rotate")
+async def rotate_generated_secret(
+    body: dict,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rotate a server-generated secret. Currently supports ``webhook_secret``.
+
+    The new shared webhook signing secret is returned once so the operator can
+    update inbound/outbound webhook clients. The value is stored encrypted at
+    rest and applied to the running process immediately.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    key = (body or {}).get("key", "webhook_secret")
+    if key != "webhook_secret":
+        raise HTTPException(
+            status_code=400,
+            detail="Only 'webhook_secret' can be generated by the server. "
+                   "Set other credentials through their settings endpoints.",
+        )
+    if get_external_secret("webhook_secret") is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="webhook_secret is provided by the external secret backend. "
+                   "Rotate it in that backend instead.",
+        )
+    from app.services.secret_rotation_service import rotate_webhook_secret
+    new_value = await rotate_webhook_secret(db)
+    return {
+        "key": key,
+        "value": new_value,
+        "message": "webhook_secret rotated. Update webhook clients with the new value; it is shown only once.",
+    }
 
 
 SMTP_PERSIST_KEYS = ("smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_from", "smtp_tls")
