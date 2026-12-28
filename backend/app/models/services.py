@@ -11,6 +11,7 @@ class Category(Base):
     __tablename__ = "categories"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     name = Column(String(255), unique=True, nullable=False)
     key = Column(String(255), unique=True, nullable=False, index=True)
     icon = Column(String(10), default="", server_default="")
@@ -28,6 +29,7 @@ class Service(Base):
     __tablename__ = "services"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     name = Column(String(255), unique=True, nullable=False, index=True)
     key = Column(String(255), unique=True, nullable=False, index=True)
     description = Column(Text, default="")
@@ -54,6 +56,7 @@ class KnowledgeBaseArticle(Base):
     __tablename__ = "knowledge_base_articles"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     title = Column(String(255), nullable=False, index=True)
     slug = Column(String(255), unique=True, nullable=False, index=True)
     content = Column(Text, default="")
@@ -92,6 +95,7 @@ class KnowledgeBaseArticleRevision(Base):
     __tablename__ = "knowledge_base_article_revisions"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     article_id = Column(
         Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -118,6 +122,7 @@ class KnowledgeBaseArticleComment(Base):
     __tablename__ = "knowledge_base_article_comments"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     article_id = Column(
         Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -137,6 +142,7 @@ class KnowledgeBaseArticleRating(Base):
     __tablename__ = "knowledge_base_article_ratings"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     article_id = Column(
         Integer, ForeignKey("knowledge_base_articles.id", ondelete="CASCADE"), nullable=False, index=True
     )

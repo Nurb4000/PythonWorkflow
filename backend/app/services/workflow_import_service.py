@@ -324,6 +324,7 @@ class WorkflowImportService:
         # 7. Create schedules
         for sched_data in data.get("schedules", []):
             new_sched = Schedule(
+                tenant_id=getattr(new_wf, "tenant_id", None),
                 workflow_id=new_wf.id,
                 cron_expression=sched_data["cronExpression"],
                 is_enabled=sched_data.get("isEnabled", True),
@@ -706,6 +707,7 @@ class WorkflowImportService:
         sched_result = await db.execute(sched_stmt)
         for sched in sched_result.scalars().all():
             new_sched = Schedule(
+                tenant_id=getattr(new_wf, "tenant_id", None),
                 workflow_id=new_wf.id,
                 cron_expression=sched.cron_expression,
                 is_enabled=sched.is_enabled,

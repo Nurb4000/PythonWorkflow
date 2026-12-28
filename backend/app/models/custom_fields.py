@@ -9,6 +9,7 @@ class CustomFieldDefinition(Base):
     __tablename__ = "custom_field_definitions"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     field_key = Column(String(100), nullable=False)
     label = Column(String(255), nullable=False)
     field_type = Column(String(50), nullable=False)

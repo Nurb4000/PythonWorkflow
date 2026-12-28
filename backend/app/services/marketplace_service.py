@@ -94,6 +94,7 @@ class MarketplaceService:
         content_format: str,
         node_type: Optional[str] = None,
         status: str = "published",
+        tenant_id: Optional[int] = None,
     ) -> MarketplaceItem:
         if item_type not in ("workflow", "node", "kb_article"):
             raise ValueError("item_type must be 'workflow', 'node', or 'kb_article'")
@@ -116,6 +117,7 @@ class MarketplaceService:
             )
 
         item = MarketplaceItem(
+            tenant_id=tenant_id,
             item_type=item_type,
             name=name,
             description=description or "",
@@ -134,10 +136,11 @@ class MarketplaceService:
         logger.info(f"Created marketplace item {item.id} ({name})")
         return item
 
-    async def get_item(self, db: AsyncSession, item_id: int) -> Optional[MarketplaceItem]:
-        stmt = select(MarketplaceItem).where(MarketplaceItem.id == item_id).options(
-            selectinload(MarketplaceItem.author)
-        )
+    async def get_item(self, db: AsyncSession, item_id: int, tenant_id: Optional[int] = None) -> Optional[MarketplaceItem]:
+        stmt = select(MarketplaceItem).where(MarketplaceItem.id == item_id)
+        if tenant_id is not None:
+            stmt = stmt.where(MarketplaceItem.tenant_id == tenant_id)
+        stmt = stmt.options(selectinload(MarketplaceItem.author))
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -153,6 +156,7 @@ class MarketplaceService:
         sort_order: str = "desc",
         offset: int = 0,
         limit: int = 50,
+        tenant_id: Optional[int] = None,
     ) -> Tuple[List[Dict[str, Any]], int]:
         base_query = select(
             MarketplaceItem.id,
@@ -174,6 +178,8 @@ class MarketplaceService:
         ).outerjoin(User, User.id == MarketplaceItem.author_id)
 
         stmt = base_query
+        if tenant_id is not None:
+            stmt = stmt.where(MarketplaceItem.tenant_id == tenant_id)
 
         if item_type:
             stmt = stmt.where(MarketplaceItem.item_type == item_type)
@@ -236,9 +242,10 @@ class MarketplaceService:
         item_id: int,
         author_id: int,
         is_admin: bool,
+        tenant_id: Optional[int] = None,
         **kwargs,
     ) -> Optional[MarketplaceItem]:
-        item = await self.get_item(db, item_id)
+        item = await self.get_item(db, item_id, tenant_id=tenant_id)
         if not item:
             return None
 
@@ -270,8 +277,9 @@ class MarketplaceService:
         author_id: int,
         is_admin: bool,
         archive_only: bool = False,
+        tenant_id: Optional[int] = None,
     ) -> Optional[MarketplaceItem]:
-        item = await self.get_item(db, item_id)
+        item = await self.get_item(db, item_id, tenant_id=tenant_id)
         if not item:
             return None
 
@@ -302,11 +310,13 @@ class MarketplaceService:
         retry_delay_seconds: int = 0,
         failure_hook_url: str = "",
         source_marketplace_item_id: Optional[int] = None,
+        tenant_id: Optional[int] = None,
     ) -> SavedNodeTemplate:
         if step_type not in self.ai.VALID_STEP_TYPES:
             raise ValueError(f"Invalid step_type: {step_type}")
 
         node = SavedNodeTemplate(
+            tenant_id=tenant_id,
             user_id=user_id,
             step_type=step_type,
             title=title,
@@ -329,15 +339,15 @@ class MarketplaceService:
         self,
         db: AsyncSession,
         user_id: int,
+        tenant_id: Optional[int] = None,
     ) -> List[SavedNodeTemplate]:
-        stmt = (
-            select(SavedNodeTemplate)
-            .where(
-                SavedNodeTemplate.user_id == user_id,
-                SavedNodeTemplate.is_enabled == True,
-            )
-            .order_by(SavedNodeTemplate.created_at.desc())
+        stmt = select(SavedNodeTemplate).where(
+            SavedNodeTemplate.user_id == user_id,
+            SavedNodeTemplate.is_enabled == True,
         )
+        if tenant_id is not None:
+            stmt = stmt.where(SavedNodeTemplate.tenant_id == tenant_id)
+        stmt = stmt.order_by(SavedNodeTemplate.created_at.desc())
         result = await db.execute(stmt)
         return result.scalars().all()
 
@@ -346,11 +356,14 @@ class MarketplaceService:
         db: AsyncSession,
         node_id: int,
         user_id: int,
+        tenant_id: Optional[int] = None,
     ) -> Optional[SavedNodeTemplate]:
         stmt = select(SavedNodeTemplate).where(
             SavedNodeTemplate.id == node_id,
             SavedNodeTemplate.user_id == user_id,
         )
+        if tenant_id is not None:
+            stmt = stmt.where(SavedNodeTemplate.tenant_id == tenant_id)
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -359,8 +372,9 @@ class MarketplaceService:
         db: AsyncSession,
         node_id: int,
         user_id: int,
+        tenant_id: Optional[int] = None,
     ) -> bool:
-        node = await self.get_saved_node(db, node_id, user_id)
+        node = await self.get_saved_node(db, node_id, user_id, tenant_id=tenant_id)
         if not node:
             raise ValueError("Node template not found or access denied")
         node.is_enabled = False
@@ -409,11 +423,14 @@ class MarketplaceService:
 
     # ── Categories / tags ─────────────────────────────────────────────
 
-    async def get_categories_and_tags(self, db: AsyncSession) -> Dict[str, Any]:
+    async def get_categories_and_tags(self, db: AsyncSession, tenant_id: Optional[int] = None) -> Dict[str, Any]:
         cat_stmt = select(MarketplaceItem.category, func.count(MarketplaceItem.id).label("count")).where(
             MarketplaceItem.status == "published",
             MarketplaceItem.is_active == True,
-        ).group_by(MarketplaceItem.category)
+        )
+        if tenant_id is not None:
+            cat_stmt = cat_stmt.where(MarketplaceItem.tenant_id == tenant_id)
+        cat_stmt = cat_stmt.group_by(MarketplaceItem.category)
         cat_result = await db.execute(cat_stmt)
         categories = [{"name": r[0], "count": r[1]} for r in cat_result.all()]
 
@@ -422,6 +439,8 @@ class MarketplaceService:
             MarketplaceItem.status == "published",
             MarketplaceItem.is_active == True,
         )
+        if tenant_id is not None:
+            all_stmt = all_stmt.where(MarketplaceItem.tenant_id == tenant_id)
         all_result = await db.execute(all_stmt)
         for row in all_result.scalars().all():
             try:

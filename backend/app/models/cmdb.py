@@ -13,6 +13,7 @@ class CIType(Base):
     __tablename__ = "ci_types"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     name = Column(String(100), nullable=False, unique=True, index=True)
     key = Column(String(50), nullable=False, unique=True, index=True)
     description = Column(Text, default="")
@@ -34,6 +35,7 @@ class ConfigurationItem(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     type_id = Column(Integer, ForeignKey("ci_types.id"), nullable=False, index=True)
     name = Column(String(255), nullable=False, index=True)
     status = Column(String(30), default="active")
@@ -69,6 +71,7 @@ class CIRelationship(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     source_ci_id = Column(Integer, ForeignKey("configuration_items.id", ondelete="CASCADE"), nullable=False)
     target_ci_id = Column(Integer, ForeignKey("configuration_items.id", ondelete="CASCADE"), nullable=False)
     relationship_type = Column(String(50), nullable=False)
@@ -94,6 +97,7 @@ class CIHistory(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     ci_id = Column(Integer, ForeignKey("configuration_items.id", ondelete="CASCADE"), nullable=False, index=True)
     changed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     changed_at = Column(DateTime(timezone=True), server_default=func.now())

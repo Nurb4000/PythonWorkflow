@@ -194,10 +194,10 @@ def test_ai_assist_doc_matches_actual_routes_and_kb_loader():
 
 def test_readme_tenant_scope_claim_matches_reality():
     readme = _find_readme().read_text()
-    # The N1 phase-3 content tables still lack tenant_id; README must not claim all
-    # content queries are scoped.
-    assert "all content queries (workflows, runs, tasks, forms, CMDB" not in readme
-    assert "do not carry `tenant_id` yet" in readme
+    # N1 phase 3 added tenant_id to every remaining content table; README must say
+    # the content domains are scoped and must drop the old caveat.
+    assert "do not carry `tenant_id` yet" not in readme
+    assert "CMDB, KB, services, schedules, fields, reports, SQL views, marketplace" in readme
     assert "GET /search" in readme
 
 

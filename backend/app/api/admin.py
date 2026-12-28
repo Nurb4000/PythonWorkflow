@@ -19,6 +19,7 @@ from app.models.schemas import Workflow, WorkflowRun, StepInstance, Schedule
 from app.schemas.workflow import RunStatsResponse, AuditLogEntry
 from app.api.auth import get_current_admin
 from app.services.scheduler import scheduler_service
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
 
@@ -333,7 +334,7 @@ async def get_audit_log(
 @router.get("/schedules")
 async def list_schedules(current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     """List all schedules"""
-    stmt = select(Schedule).order_by(Schedule.created_at.desc())
+    stmt = scope_current_tenant(db, select(Schedule), current_user).order_by(Schedule.created_at.desc())
     result = await db.execute(stmt)
     schedules = result.scalars().all()
     
@@ -366,7 +367,7 @@ async def create_schedule(
         )
     
     # Verify workflow exists
-    stmt = select(Workflow).where(Workflow.id == schedule_data["workflow_id"])
+    stmt = scope_current_tenant(db, select(Workflow).where(Workflow.id == schedule_data["workflow_id"]), current_user)
     result = await db.execute(stmt)
     workflow = result.scalar_one_or_none()
     
@@ -374,6 +375,7 @@ async def create_schedule(
         raise HTTPException(status_code=404, detail=f"Workflow {schedule_data['workflow_id']} not found")
     
     schedule = Schedule(
+        tenant_id=current_tenant_id(current_user) or workflow.tenant_id,
         workflow_id=schedule_data["workflow_id"],
         cron_expression=schedule_data["cron_expression"],
         is_enabled=schedule_data.get("is_enabled", True)
@@ -404,7 +406,7 @@ async def update_schedule(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a schedule"""
-    stmt = select(Schedule).where(Schedule.id == schedule_id)
+    stmt = scope_current_tenant(db, select(Schedule).where(Schedule.id == schedule_id), current_user)
     result = await db.execute(stmt)
     schedule = result.scalar_one_or_none()
     
@@ -449,7 +451,7 @@ async def delete_schedule(
     db: AsyncSession = Depends(get_db)
 ):
     """Disable a schedule (soft-delete)"""
-    stmt = select(Schedule).where(Schedule.id == schedule_id)
+    stmt = scope_current_tenant(db, select(Schedule).where(Schedule.id == schedule_id), current_user)
     result = await db.execute(stmt)
     schedule = result.scalar_one_or_none()
 
@@ -472,7 +474,7 @@ async def test_schedule(
     db: AsyncSession = Depends(get_db)
 ):
     """Test a schedule by immediately triggering the workflow"""
-    stmt = select(Schedule).where(Schedule.id == schedule_id)
+    stmt = scope_current_tenant(db, select(Schedule).where(Schedule.id == schedule_id), current_user)
     result = await db.execute(stmt)
     schedule = result.scalar_one_or_none()
     

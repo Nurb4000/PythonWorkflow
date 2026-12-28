@@ -250,6 +250,8 @@ class EmailMonitorService:
                         self._move_to_trash(uid, folder, trash_folder)
                         return
 
+                    log_entry.tenant_id = getattr(wf, "tenant_id", None)
+
                 # Save attachments
                 attachment_paths = []
                 if email_data.get("attachments"):

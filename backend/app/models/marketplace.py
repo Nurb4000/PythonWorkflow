@@ -13,6 +13,7 @@ class MarketplaceItem(Base):
     __tablename__ = "marketplace_items"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     item_type = Column(String(20), nullable=False)
     name = Column(String(255), nullable=False, index=True)
     description = Column(Text, default="")
@@ -53,6 +54,7 @@ class SavedNodeTemplate(Base):
     __tablename__ = "saved_node_templates"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     step_type = Column(String(50), nullable=False)
     title = Column(String(255), nullable=False)

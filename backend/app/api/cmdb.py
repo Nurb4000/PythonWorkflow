@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.models.cmdb import CIType, ConfigurationItem, CIRelationship, CIHistory
 from app.api.auth import get_current_developer, get_current_admin, get_current_cmdb_manager
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 from app.schemas.cmdb import (
     CITypeCreate, CITypeUpdate, CITypeResponse,
     CICreate, CIUpdate, CIResponse, CITypeDetailResponse,
@@ -108,9 +109,10 @@ def _validate_field_schema(field_schema: list) -> List[str]:
     return errors
 
 
-async def _record_history(db: AsyncSession, ci_id: int, changed_by: Optional[int], change_type: str, field_key: Optional[str], old_value: Any, new_value: Any):
+async def _record_history(db: AsyncSession, ci_id: int, changed_by: Optional[int], change_type: str, field_key: Optional[str], old_value: Any, new_value: Any, tenant_id: Optional[int] = None):
     """Record a single history entry for a CI change."""
     entry = CIHistory(
+        tenant_id=tenant_id,
         ci_id=ci_id,
         changed_by=changed_by,
         field_key=field_key,
@@ -121,17 +123,17 @@ async def _record_history(db: AsyncSession, ci_id: int, changed_by: Optional[int
     db.add(entry)
 
 
-async def _record_full_history(db: AsyncSession, ci_id: int, changed_by: Optional[int], change_type: str, old_ci_data: Dict[str, Any], new_ci_data: Dict[str, Any]):
+async def _record_full_history(db: AsyncSession, ci_id: int, changed_by: Optional[int], change_type: str, old_ci_data: Dict[str, Any], new_ci_data: Dict[str, Any], tenant_id: Optional[int] = None):
     """Record field-level history for CI data changes."""
     all_keys = set(list(old_ci_data.keys()) + list(new_ci_data.keys()))
     for key in all_keys:
         old_val = old_ci_data.get(key)
         new_val = new_ci_data.get(key)
         if old_val != new_val:
-            await _record_history(db, ci_id, changed_by, change_type, key, old_val, new_val)
+            await _record_history(db, ci_id, changed_by, change_type, key, old_val, new_val, tenant_id=tenant_id)
 
     if not all_keys and change_type in ("create", "delete"):
-        await _record_history(db, ci_id, changed_by, change_type, None, old_ci_data or None, new_ci_data or None)
+        await _record_history(db, ci_id, changed_by, change_type, None, old_ci_data or None, new_ci_data or None, tenant_id=tenant_id)
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +151,7 @@ async def list_ci_types(
 ):
     """List all CI types with item counts. By default excludes deactivated types."""
     stmt = select(CIType)
+    stmt = scope_current_tenant(db, stmt, current_user)
     if not include_inactive:
         stmt = stmt.where(CIType.is_active == True)
     if search:
@@ -169,7 +172,11 @@ async def list_ci_types(
     counts_stmt = select(
         ConfigurationItem.type_id,
         func.count(ConfigurationItem.id).label("cnt")
-    ).group_by(ConfigurationItem.type_id)
+    )
+    tid = current_tenant_id(current_user)
+    if tid is not None:
+        counts_stmt = counts_stmt.where(ConfigurationItem.tenant_id == tid)
+    counts_stmt = counts_stmt.group_by(ConfigurationItem.type_id)
     counts_result = await db.execute(counts_stmt)
     counts = dict(counts_result.all())
 
@@ -191,9 +198,9 @@ async def create_ci_type(
     """Create a new CI type (admin only)."""
     key = _slugify(data.name) if not data.key else data.key
 
-    existing = await db.execute(select(CIType).where(
+    existing = await db.execute(scope_current_tenant(db, select(CIType).where(
         or_(CIType.key == key, CIType.name == data.name)
-    ))
+    ), current_user))
     conflict = existing.scalar_one_or_none()
     if conflict:
         if conflict.key == key:
@@ -205,6 +212,7 @@ async def create_ci_type(
         raise HTTPException(status_code=400, detail="Field schema errors: " + "; ".join(schema_errors))
 
     ct = CIType(
+        tenant_id=current_tenant_id(current_user),
         name=data.name,
         key=key,
         description=data.description or "",
@@ -225,14 +233,14 @@ async def get_ci_type(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single CI type."""
-    stmt = select(CIType).where(CIType.id == type_id)
+    stmt = scope_current_tenant(db, select(CIType).where(CIType.id == type_id), current_user)
     result = await db.execute(stmt)
     ct = result.scalar_one_or_none()
     if not ct:
         raise HTTPException(status_code=404, detail="CI type not found")
 
     count_result = await db.execute(
-        select(func.count(ConfigurationItem.id)).where(ConfigurationItem.type_id == type_id)
+        scope_current_tenant(db, select(func.count(ConfigurationItem.id)).where(ConfigurationItem.type_id == type_id), current_user)
     )
     item_count = count_result.scalar() or 0
 
@@ -247,20 +255,20 @@ async def update_ci_type(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a CI type (admin only)."""
-    stmt = select(CIType).where(CIType.id == type_id)
+    stmt = scope_current_tenant(db, select(CIType).where(CIType.id == type_id), current_user)
     result = await db.execute(stmt)
     ct = result.scalar_one_or_none()
     if not ct:
         raise HTTPException(status_code=404, detail="CI type not found")
 
     if data.name is not None and data.name != ct.name:
-        name_result = await db.execute(select(CIType).where(CIType.name == data.name, CIType.id != type_id))
+        name_result = await db.execute(scope_current_tenant(db, select(CIType).where(CIType.name == data.name, CIType.id != type_id), current_user))
         if name_result.scalar_one_or_none():
             raise HTTPException(status_code=409, detail=f"CI type name '{data.name}' already exists")
         ct.name = data.name
 
     if data.key is not None and data.key != ct.key:
-        key_result = await db.execute(select(CIType).where(CIType.key == data.key, CIType.id != type_id))
+        key_result = await db.execute(scope_current_tenant(db, select(CIType).where(CIType.key == data.key, CIType.id != type_id), current_user))
         if key_result.scalar_one_or_none():
             raise HTTPException(status_code=409, detail=f"CI type key '{data.key}' already exists")
         ct.key = data.key
@@ -292,7 +300,7 @@ async def delete_ci_type(
     db: AsyncSession = Depends(get_db),
 ):
     """Deactivate a CI type. Optionally cascades deactivation to its items."""
-    stmt = select(CIType).where(CIType.id == type_id)
+    stmt = scope_current_tenant(db, select(CIType).where(CIType.id == type_id), current_user)
     result = await db.execute(stmt)
     ct = result.scalar_one_or_none()
     if not ct:
@@ -339,6 +347,7 @@ async def list_cis(
 ):
     """List configuration items with optional filters. By default excludes deactivated items."""
     stmt = select(ConfigurationItem).options(selectinload(ConfigurationItem.ci_type))
+    stmt = scope_current_tenant(db, stmt, current_user)
 
     conditions = []
     if not include_inactive:
@@ -406,7 +415,7 @@ async def create_ci(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new configuration item."""
-    type_stmt = select(CIType).where(CIType.id == data.type_id, CIType.is_active == True)
+    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.id == data.type_id, CIType.is_active == True), current_user)
     type_result = await db.execute(type_stmt)
     ci_type = type_result.scalar_one_or_none()
     if not ci_type:
@@ -422,6 +431,7 @@ async def create_ci(
         )
 
     ci = ConfigurationItem(
+        tenant_id=current_tenant_id(current_user),
         type_id=data.type_id,
         name=data.name,
         status=data.status or "active",
@@ -434,7 +444,7 @@ async def create_ci(
     await db.flush()
 
     # Record creation history
-    await _record_history(db, ci.id, current_user.id, "create", None, None, dict(ci.ci_data or {}))
+    await _record_history(db, ci.id, current_user.id, "create", None, None, dict(ci.ci_data or {}), tenant_id=ci.tenant_id)
 
     await db.commit()
     await db.refresh(ci)
@@ -460,6 +470,7 @@ async def export_cis(
     from fastapi.responses import Response
 
     stmt = select(ConfigurationItem).options(selectinload(ConfigurationItem.ci_type))
+    stmt = scope_current_tenant(db, stmt, current_user)
     if type_id is not None:
         stmt = stmt.where(ConfigurationItem.type_id == type_id)
     stmt = stmt.order_by(ConfigurationItem.name)
@@ -507,9 +518,9 @@ async def get_ci(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single configuration item with type info and security filtering."""
-    stmt = select(ConfigurationItem).where(
+    stmt = scope_current_tenant(db, select(ConfigurationItem).where(
         ConfigurationItem.id == item_id
-    ).options(selectinload(ConfigurationItem.ci_type))
+    ), current_user).options(selectinload(ConfigurationItem.ci_type))
     result = await db.execute(stmt)
     ci = result.scalar_one_or_none()
     if not ci:
@@ -544,9 +555,9 @@ async def update_ci(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a configuration item."""
-    stmt = select(ConfigurationItem).where(
+    stmt = scope_current_tenant(db, select(ConfigurationItem).where(
         ConfigurationItem.id == item_id
-    ).options(selectinload(ConfigurationItem.ci_type))
+    ), current_user).options(selectinload(ConfigurationItem.ci_type))
     result = await db.execute(stmt)
     ci = result.scalar_one_or_none()
     if not ci:
@@ -576,13 +587,13 @@ async def update_ci(
 
     # Record field-level history for name/status changes
     if data.name is not None and data.name != old_name:
-        await _record_history(db, ci.id, current_user.id, "update", "name", old_name, data.name)
+        await _record_history(db, ci.id, current_user.id, "update", "name", old_name, data.name, tenant_id=ci.tenant_id)
     if data.status is not None and data.status != old_status:
-        await _record_history(db, ci.id, current_user.id, "update", "status", old_status, data.status)
+        await _record_history(db, ci.id, current_user.id, "update", "status", old_status, data.status, tenant_id=ci.tenant_id)
 
     # Record field-level history for ci_data changes
     if data.ci_data is not None:
-        await _record_full_history(db, ci.id, current_user.id, "update", old_ci_data, dict(data.ci_data))
+        await _record_full_history(db, ci.id, current_user.id, "update", old_ci_data, dict(data.ci_data), tenant_id=ci.tenant_id)
 
     await db.commit()
     await db.refresh(ci)
@@ -601,7 +612,7 @@ async def delete_ci(
     db: AsyncSession = Depends(get_db),
 ):
     """Deactivate a configuration item (soft-delete)."""
-    stmt = select(ConfigurationItem).where(ConfigurationItem.id == item_id)
+    stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == item_id), current_user)
     result = await db.execute(stmt)
     ci = result.scalar_one_or_none()
     if not ci:
@@ -610,7 +621,7 @@ async def delete_ci(
     old_data = dict(ci.ci_data or {})
 
     # Record deactivation history
-    await _record_history(db, ci.id, current_user.id, "delete", None, old_data, None)
+    await _record_history(db, ci.id, current_user.id, "delete", None, old_data, None, tenant_id=ci.tenant_id)
 
     ci.is_active = False
     ci.status = "retired"
@@ -629,12 +640,12 @@ async def get_ci_relationships(
     db: AsyncSession = Depends(get_db),
 ):
     """Get all relationships for a configuration item."""
-    ci_stmt = select(ConfigurationItem).where(ConfigurationItem.id == item_id)
+    ci_stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == item_id), current_user)
     ci_result = await db.execute(ci_stmt)
     if not ci_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Configuration item not found")
 
-    stmt = select(CIRelationship).where(
+    stmt = scope_current_tenant(db, select(CIRelationship).where(
         and_(
             or_(
                 CIRelationship.source_ci_id == item_id,
@@ -642,7 +653,7 @@ async def get_ci_relationships(
             ),
             CIRelationship.is_active == True,
         )
-    ).options(
+    ), current_user).options(
         selectinload(CIRelationship.source_ci),
         selectinload(CIRelationship.target_ci),
     )
@@ -659,12 +670,12 @@ async def get_ci_history(
     db: AsyncSession = Depends(get_db),
 ):
     """Get audit history for a configuration item."""
-    ci_stmt = select(ConfigurationItem).where(ConfigurationItem.id == item_id)
+    ci_stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == item_id), current_user)
     ci_result = await db.execute(ci_stmt)
     if not ci_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Configuration item not found")
 
-    stmt = select(CIHistory).where(CIHistory.ci_id == item_id)
+    stmt = scope_current_tenant(db, select(CIHistory).where(CIHistory.ci_id == item_id), current_user)
     stmt = stmt.order_by(CIHistory.changed_at.desc()).limit(limit)
     result = await db.execute(stmt)
     entries = result.scalars().all()
@@ -695,25 +706,26 @@ async def create_relationship(
     if data.source_ci_id == data.target_ci_id:
         raise HTTPException(status_code=400, detail="Cannot create a self-referencing relationship")
 
-    src_stmt = select(ConfigurationItem).where(ConfigurationItem.id == data.source_ci_id)
+    src_stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == data.source_ci_id), current_user)
     src_result = await db.execute(src_stmt)
     if not src_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Source CI not found")
 
-    tgt_stmt = select(ConfigurationItem).where(ConfigurationItem.id == data.target_ci_id)
+    tgt_stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == data.target_ci_id), current_user)
     tgt_result = await db.execute(tgt_stmt)
     if not tgt_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Target CI not found")
 
-    dup_stmt = select(CIRelationship).where(
+    dup_stmt = scope_current_tenant(db, select(CIRelationship).where(
         CIRelationship.source_ci_id == data.source_ci_id,
         CIRelationship.target_ci_id == data.target_ci_id,
         CIRelationship.relationship_type == data.relationship_type,
-    )
+    ), current_user)
     if (await db.execute(dup_stmt)).scalar_one_or_none():
         raise HTTPException(status_code=409, detail="This relationship already exists")
 
     rel = CIRelationship(
+        tenant_id=current_tenant_id(current_user),
         source_ci_id=data.source_ci_id,
         target_ci_id=data.target_ci_id,
         relationship_type=data.relationship_type,
@@ -741,7 +753,7 @@ async def delete_relationship(
     db: AsyncSession = Depends(get_db),
 ):
     """Deactivate a relationship (soft-delete)."""
-    stmt = select(CIRelationship).where(CIRelationship.id == rel_id)
+    stmt = scope_current_tenant(db, select(CIRelationship).where(CIRelationship.id == rel_id), current_user)
     result = await db.execute(stmt)
     rel = result.scalar_one_or_none()
     if not rel:
@@ -764,7 +776,7 @@ async def bulk_import_cis(
     db: AsyncSession = Depends(get_db),
 ):
     """Bulk import configuration items. Supports upsert by key field."""
-    type_stmt = select(CIType).where(CIType.key == data.type_key, CIType.is_active == True)
+    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.key == data.type_key, CIType.is_active == True), current_user)
     type_result = await db.execute(type_stmt)
     ci_type = type_result.scalar_one_or_none()
     if not ci_type:
@@ -807,6 +819,7 @@ async def bulk_import_cis(
             updated += 1
         else:
             new_ci = ConfigurationItem(
+                tenant_id=current_tenant_id(current_user),
                 type_id=ci_type.id,
                 name=record.name,
                 status=record.status or "active",
@@ -843,6 +856,7 @@ async def search_cis(
 ):
     """Full-text search across CI names and ci_data values."""
     stmt = select(ConfigurationItem).options(selectinload(ConfigurationItem.ci_type))
+    stmt = scope_current_tenant(db, stmt, current_user)
     conditions = [ConfigurationItem.name.ilike(f"%{q}%")]
 
     if type_id is not None:
@@ -886,7 +900,7 @@ async def get_ci_graph(
     db: AsyncSession = Depends(get_db),
 ):
     """Return adjacency graph for impact analysis."""
-    ci_stmt = select(ConfigurationItem).where(ConfigurationItem.id == item_id)
+    ci_stmt = scope_current_tenant(db, select(ConfigurationItem).where(ConfigurationItem.id == item_id), current_user)
     ci_result = await db.execute(ci_stmt)
     root_ci = ci_result.scalar_one_or_none()
     if not root_ci:
@@ -901,7 +915,9 @@ async def get_ci_graph(
         next_frontier = []
         rel_stmt = select(CIRelationship).where(
             CIRelationship.source_ci_id.in_(frontier) if frontier else False
-        ).options(
+        )
+        rel_stmt = scope_current_tenant(db, rel_stmt, current_user)
+        rel_stmt = rel_stmt.options(
             selectinload(CIRelationship.source_ci),
             selectinload(CIRelationship.target_ci),
         )
@@ -993,7 +1009,7 @@ async def configure_type_webhook(
 
     Body: {"workflow_id": 123} or {"workflow_id": null} to disable
     """
-    stmt = select(CIType).where(CIType.id == type_id)
+    stmt = scope_current_tenant(db, select(CIType).where(CIType.id == type_id), current_user)
     result = await db.execute(stmt)
     ct = result.scalar_one_or_none()
     if not ct:
@@ -1032,7 +1048,7 @@ async def get_type_webhook(
     db: AsyncSession = Depends(get_db),
 ):
     """Get the webhook workflow configured for this CI type."""
-    stmt = select(CIType).where(CIType.id == type_id)
+    stmt = scope_current_tenant(db, select(CIType).where(CIType.id == type_id), current_user)
     result = await db.execute(stmt)
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="CI type not found")
@@ -1061,34 +1077,38 @@ async def get_cmdb_stats(
     """Get CMDB statistics for dashboard widgets."""
     from datetime import timedelta
 
-    total_types = (await db.execute(select(func.count(CIType.id)).where(CIType.is_active == True))).scalar() or 0
-    total_items = (await db.execute(select(func.count(ConfigurationItem.id)))).scalar() or 0
+    tid = current_tenant_id(current_user)
+    types_q = select(func.count(CIType.id)).where(CIType.is_active == True)
+    items_q = select(func.count(ConfigurationItem.id))
+    status_q = select(ConfigurationItem.status, func.count(ConfigurationItem.id).label("cnt"))
+    type_q = select(
+        CIType.id, CIType.name, CIType.icon,
+        func.count(ConfigurationItem.id).label("cnt")
+    ).outerjoin(ConfigurationItem, ConfigurationItem.type_id == CIType.id).where(CIType.is_active == True)
+    history_q = select(func.count(CIHistory.id)).where(CIHistory.changed_at >= func.now() - timedelta(days=days))
+    if tid is not None:
+        types_q = types_q.where(CIType.tenant_id == tid)
+        items_q = items_q.where(ConfigurationItem.tenant_id == tid)
+        status_q = status_q.where(ConfigurationItem.tenant_id == tid)
+        type_q = type_q.where(CIType.tenant_id == tid)
+        history_q = history_q.where(CIHistory.tenant_id == tid)
+    total_types = (await db.execute(types_q)).scalar() or 0
+    total_items = (await db.execute(items_q)).scalar() or 0
 
     # Items by status
-    status_result = await db.execute(
-        select(ConfigurationItem.status, func.count(ConfigurationItem.id).label("cnt"))
-        .group_by(ConfigurationItem.status)
-    )
+    status_result = await db.execute(status_q.group_by(ConfigurationItem.status))
     items_by_status = {row[0]: row[1] for row in status_result.all()}
 
     # Items by type
     type_result = await db.execute(
-        select(
-            CIType.id, CIType.name, CIType.icon,
-            func.count(ConfigurationItem.id).label("cnt")
-        )
-        .outerjoin(ConfigurationItem, ConfigurationItem.type_id == CIType.id)
-        .where(CIType.is_active == True)
+        type_q
         .group_by(CIType.id, CIType.name, CIType.icon)
         .order_by(func.count(ConfigurationItem.id).desc())
     )
     items_by_type = [{"type_id": r[0], "type_name": r[1], "icon": r[2] or "", "count": r[3]} for r in type_result.all()]
 
     # Recent changes count
-    cutoff = func.now() - timedelta(days=days)
-    recent_changes = (await db.execute(
-        select(func.count(CIHistory.id)).where(CIHistory.changed_at >= cutoff)
-    )).scalar() or 0
+    recent_changes = (await db.execute(history_q)).scalar() or 0
 
     return {
         "total_types": total_types,
@@ -1214,7 +1234,7 @@ async def apply_template(
     if not template:
         raise HTTPException(status_code=404, detail=f"Template '{template_key}' not found")
 
-    existing = await db.execute(select(CIType).where(CIType.key == template["key"]))
+    existing = await db.execute(scope_current_tenant(db, select(CIType).where(CIType.key == template["key"]), current_user))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"CI type '{template['name']}' already exists")
 
@@ -1223,6 +1243,7 @@ async def apply_template(
         raise HTTPException(status_code=500, detail=f"Template validation error: {'; '.join(schema_errors)}")
 
     ct = CIType(
+        tenant_id=current_tenant_id(current_user),
         name=template["name"],
         key=template["key"],
         description=template["description"] or "",

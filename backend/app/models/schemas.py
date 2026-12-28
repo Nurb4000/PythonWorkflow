@@ -343,6 +343,7 @@ class Schedule(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     workflow_id = Column(Integer, ForeignKey("workflows.id"), nullable=False)
     cron_expression = Column(String(100), nullable=False)
     is_enabled = Column(Boolean, default=True)

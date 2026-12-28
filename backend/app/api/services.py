@@ -14,6 +14,7 @@ from app.models.schemas import Workflow, WorkflowStep, WorkflowRun
 from app.models.services import Service, Category, KnowledgeBaseArticle
 from app.models.schemas import Task
 from app.api.auth import get_current_user, get_current_admin
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 from app.schemas.services import (
     CategoryCreate,
     CategoryUpdate,
@@ -86,12 +87,15 @@ async def list_categories(
     db: AsyncSession = Depends(get_db)
 ):
     """List all categories with service counts."""
-    stmt = select(Category).where(Category.is_active == True).order_by(Category.sort_order.asc(), Category.name.asc())
+    stmt = scope_current_tenant(db, select(Category).where(Category.is_active == True), current_user).order_by(Category.sort_order.asc(), Category.name.asc())
     result = await db.execute(stmt)
     categories = result.scalars().all()
 
     # Count services per category
     count_stmt = select(Category.id, func.count(Service.id)).outerjoin(Service).group_by(Category.id)
+    tid = current_tenant_id(current_user)
+    if tid is not None:
+        count_stmt = count_stmt.where(Category.tenant_id == tid, Service.tenant_id == tid)
     count_result = await db.execute(count_stmt)
     counts = {row[0]: row[1] for row in count_result.all()}
 
@@ -107,12 +111,13 @@ async def create_category(
     """Create a new category (admin only)."""
     key = data.key or _slugify(data.name)
 
-    existing = await db.execute(select(Category).where((Category.name == data.name) | (Category.key == key)))
+    existing = await db.execute(scope_current_tenant(db, select(Category).where((Category.name == data.name) | (Category.key == key)), admin))
     existing = existing.scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail="Category with this name or key already exists")
 
     cat = Category(
+        tenant_id=current_tenant_id(admin),
         name=data.name,
         key=key,
         icon=data.icon or "",
@@ -133,20 +138,20 @@ async def update_category(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a category (admin only)."""
-    stmt = select(Category).where(Category.id == category_id)
+    stmt = scope_current_tenant(db, select(Category).where(Category.id == category_id), admin)
     result = await db.execute(stmt)
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
 
     if data.name is not None and data.name != cat.name:
-        existing = await db.execute(select(Category).where(Category.name == data.name, Category.id != category_id))
+        existing = await db.execute(scope_current_tenant(db, select(Category).where(Category.name == data.name, Category.id != category_id), admin))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Category with this name already exists")
         cat.name = data.name
 
     if data.key is not None and data.key != cat.key:
-        existing = await db.execute(select(Category).where(Category.key == data.key, Category.id != category_id))
+        existing = await db.execute(scope_current_tenant(db, select(Category).where(Category.key == data.key, Category.id != category_id), admin))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Category with this key already exists")
         cat.key = data.key
@@ -172,7 +177,7 @@ async def delete_category(
     db: AsyncSession = Depends(get_db)
 ):
     """Soft-delete a category (admin only)."""
-    stmt = select(Category).where(Category.id == category_id)
+    stmt = scope_current_tenant(db, select(Category).where(Category.id == category_id), admin)
     result = await db.execute(stmt)
     cat = result.scalar_one_or_none()
     if not cat:
@@ -197,6 +202,7 @@ async def list_services(
 ):
     """List services. Non-admins see active only unless they're admin."""
     stmt = select(Service)
+    stmt = scope_current_tenant(db, stmt, current_user)
     if not include_inactive and current_user.role != "admin":
         stmt = stmt.where(Service.is_active == True)
     elif not include_inactive:
@@ -250,17 +256,13 @@ async def get_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Get service detail with linked workflows."""
-    stmt = (
-        select(Service)
-        .where(Service.id == service_id)
-        .options(
+    stmt = scope_current_tenant(db, select(Service).where(Service.id == service_id), current_user).options(
             selectinload(Service.owner),
             selectinload(Service.support_group),
             selectinload(Service.category),
             selectinload(Service.workflows).selectinload(Workflow.allowed_groups),
             selectinload(Service.kb_articles),
         )
-    )
     result = await db.execute(stmt)
     svc = result.scalar_one_or_none()
     if not svc:
@@ -327,34 +329,35 @@ async def create_service(
     """Create a new service (admin only)."""
     key = data.key or _slugify(data.name)
 
-    existing = await db.execute(
-        select(Service).where((Service.name == data.name) | (Service.key == key))
-    )
+    existing = await db.execute(scope_current_tenant(
+        db, select(Service).where((Service.name == data.name) | (Service.key == key)), admin
+    ))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Service with this name or key already exists")
 
     # Validate category
     if data.category_id is not None:
-        cat_stmt = select(Category).where(Category.id == data.category_id)
+        cat_stmt = scope_current_tenant(db, select(Category).where(Category.id == data.category_id), admin)
         cat_result = await db.execute(cat_stmt)
         if not cat_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Category not found")
 
     # Validate owner
     if data.owner_id is not None:
-        user_stmt = select(User).where(User.id == data.owner_id)
+        user_stmt = scope_current_tenant(db, select(User).where(User.id == data.owner_id), admin)
         user_result = await db.execute(user_stmt)
         if not user_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Owner user not found")
 
     # Validate support group
     if data.support_group_id is not None:
-        grp_stmt = select(Group).where(Group.id == data.support_group_id)
+        grp_stmt = scope_current_tenant(db, select(Group).where(Group.id == data.support_group_id), admin)
         grp_result = await db.execute(grp_stmt)
         if not grp_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Support group not found")
 
     svc = Service(
+        tenant_id=current_tenant_id(admin),
         name=data.name,
         key=key,
         description=data.description or "",
@@ -385,7 +388,7 @@ async def update_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a service (admin only)."""
-    stmt = select(Service).where(Service.id == service_id).options(
+    stmt = scope_current_tenant(db, select(Service).where(Service.id == service_id), admin).options(
         selectinload(Service.owner), selectinload(Service.support_group), selectinload(Service.category)
     )
     result = await db.execute(stmt)
@@ -394,13 +397,13 @@ async def update_service(
         raise HTTPException(status_code=404, detail="Service not found")
 
     if data.name is not None and data.name != svc.name:
-        existing = await db.execute(select(Service).where(Service.name == data.name, Service.id != service_id))
+        existing = await db.execute(scope_current_tenant(db, select(Service).where(Service.name == data.name, Service.id != service_id), admin))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Service with this name already exists")
         svc.name = data.name
 
     if data.key is not None and data.key != svc.key:
-        existing = await db.execute(select(Service).where(Service.key == data.key, Service.id != service_id))
+        existing = await db.execute(scope_current_tenant(db, select(Service).where(Service.key == data.key, Service.id != service_id), admin))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Service with this key already exists")
         svc.key = data.key
@@ -410,7 +413,7 @@ async def update_service(
     if data.icon is not None:
         svc.icon = data.icon
     if data.category_id is not None:
-        cat_stmt = select(Category).where(Category.id == data.category_id)
+        cat_stmt = scope_current_tenant(db, select(Category).where(Category.id == data.category_id), admin)
         cat_result = await db.execute(cat_stmt)
         if not cat_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Category not found")
@@ -418,7 +421,7 @@ async def update_service(
     elif data.category_id is None and "category_id" in data.model_fields_set:
         svc.category_id = None
     if data.owner_id is not None:
-        user_stmt = select(User).where(User.id == data.owner_id)
+        user_stmt = scope_current_tenant(db, select(User).where(User.id == data.owner_id), admin)
         user_result = await db.execute(user_stmt)
         if not user_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Owner user not found")
@@ -426,7 +429,7 @@ async def update_service(
     elif data.owner_id is None and "owner_id" in data.model_fields_set:
         svc.owner_id = None
     if data.support_group_id is not None:
-        grp_stmt = select(Group).where(Group.id == data.support_group_id)
+        grp_stmt = scope_current_tenant(db, select(Group).where(Group.id == data.support_group_id), admin)
         grp_result = await db.execute(grp_stmt)
         if not grp_result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Support group not found")
@@ -464,7 +467,7 @@ async def delete_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Deactivate a service (soft-delete). Warns if workflows reference it."""
-    stmt = select(Service).where(Service.id == service_id)
+    stmt = scope_current_tenant(db, select(Service).where(Service.id == service_id), admin)
     result = await db.execute(stmt)
     svc = result.scalar_one_or_none()
     if not svc:
@@ -501,7 +504,7 @@ async def get_sla_stats(
 
     # Only consider runs that have SLA targets set and are completed/failed
     stmt = (
-        select(WorkflowRun)
+        scope_current_tenant(db, select(WorkflowRun), current_user)
         .where(
             WorkflowRun.created_at >= since.replace(tzinfo=None),
             WorkflowRun.sla_response_target_hours.isnot(None),
@@ -583,7 +586,7 @@ async def get_ola_stats(
 
     # Tasks with OLA targets set and in terminal state (completed/closed) or taken (owned/review)
     stmt = (
-        select(Task)
+        scope_current_tenant(db, select(Task), current_user)
         .where(
             Task.created_at >= since.replace(tzinfo=None),
             Task.ola_pickup_target_hours.isnot(None),

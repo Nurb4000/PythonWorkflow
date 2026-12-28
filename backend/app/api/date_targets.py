@@ -15,6 +15,8 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.api.auth import get_current_user, get_current_admin
 from app.models.date_targets import DateTarget
+from app.models.schemas import WorkflowRun
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
 
@@ -45,6 +47,7 @@ async def list_date_targets(
 ):
     """List date targets with optional filters."""
     stmt = select(DateTarget).where(DateTarget.is_active == true())
+    stmt = scope_current_tenant(db, stmt, current_user)
 
     if run_id is not None:
         stmt = stmt.where(DateTarget.workflow_run_id == run_id)
@@ -86,6 +89,7 @@ async def get_date_target_stats(
     ).where(
         DateTarget.created_at >= cutoff
     )
+    stmt = scope_current_tenant(db, stmt, current_user)
     result = await db.execute(stmt)
     row = result.one()
 
@@ -123,7 +127,15 @@ async def create_date_target(
     except (ValueError, AttributeError):
         raise HTTPException(status_code=400, detail="Invalid target_datetime format. Use ISO 8601.")
 
+    # Validate the target run belongs to the caller's tenant (N1 phase 3).
+    run_stmt = scope_current_tenant(
+        db, select(WorkflowRun).where(WorkflowRun.id == target_data["workflow_run_id"]), current_user
+    )
+    if (await db.execute(run_stmt)).scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+
     target = DateTarget(
+        tenant_id=current_tenant_id(current_user),
         workflow_run_id=target_data["workflow_run_id"],
         step_id=target_data.get("step_id"),
         task_id=target_data.get("task_id"),
@@ -147,7 +159,7 @@ async def update_date_target(
     current_user: User = Depends(get_current_admin),
 ):
     """Update a date target (e.g., mark as met). Admin only."""
-    stmt = select(DateTarget).where(DateTarget.id == target_id)
+    stmt = scope_current_tenant(db, select(DateTarget).where(DateTarget.id == target_id), current_user)
     result = await db.execute(stmt)
     target = result.scalar_one_or_none()
 
@@ -175,7 +187,7 @@ async def delete_date_target(
     current_user: User = Depends(get_current_admin),
 ):
     """Deactivate a date target. Admin only."""
-    stmt = select(DateTarget).where(DateTarget.id == target_id)
+    stmt = scope_current_tenant(db, select(DateTarget).where(DateTarget.id == target_id), current_user)
     result = await db.execute(stmt)
     target = result.scalar_one_or_none()
 

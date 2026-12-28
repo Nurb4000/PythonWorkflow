@@ -12,6 +12,7 @@ class EmailProcessingLog(Base):
     __tablename__ = "email_processing_log"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     email_uid = Column(String(100), nullable=False, index=True)
     workflow_id = Column(Integer, ForeignKey("workflows.id"), nullable=True)
     run_id = Column(Integer, ForeignKey("workflow_runs.id"), nullable=True)

@@ -6,6 +6,7 @@ import logging
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from app.services.tenant_scoping import apply_tenant_scope
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +17,15 @@ class WhereUsedService:
     async def find_form_references(
         self, 
         db: AsyncSession, 
-        field_key: str
+        field_key: str,
+        tenant_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """Find all forms that reference a field definition."""
         from app.models.forms import Form
         
         stmt = select(Form).where(Form.is_active == True)
+        if tenant_id is not None:
+            stmt = apply_tenant_scope(stmt, tenant_id)
         result = await db.execute(stmt)
         forms = result.scalars().all()
         
@@ -55,12 +59,15 @@ class WhereUsedService:
     async def find_ci_type_references(
         self, 
         db: AsyncSession, 
-        field_key: str
+        field_key: str,
+        tenant_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """Find all CI types that reference a field definition."""
         from app.models.cmdb import CIType
         
         stmt = select(CIType).where(CIType.is_active == True)
+        if tenant_id is not None:
+            stmt = apply_tenant_scope(stmt, tenant_id)
         result = await db.execute(stmt)
         ci_types = result.scalars().all()
         
@@ -92,11 +99,12 @@ class WhereUsedService:
     async def find_all_references(
         self, 
         db: AsyncSession, 
-        field_id: int
+        field_id: int,
+        tenant_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Find all references to a field definition across the system."""
-        form_refs = await self.find_form_references(db, str(field_id))
-        ci_refs = await self.find_ci_type_references(db, str(field_id))
+        form_refs = await self.find_form_references(db, str(field_id), tenant_id=tenant_id)
+        ci_refs = await self.find_ci_type_references(db, str(field_id), tenant_id=tenant_id)
         
         return {
             "field_id": field_id,

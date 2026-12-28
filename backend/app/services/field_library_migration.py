@@ -6,6 +6,7 @@ import logging
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from app.services.tenant_scoping import apply_tenant_scope
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +17,15 @@ class FieldLibraryMigrationService:
     async def scan_forms(
         self, 
         db: AsyncSession,
-        min_uses: int = 2
+        min_uses: int = 2,
+        tenant_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """Scan forms for fields that could be promoted to library."""
         from app.models.forms import Form
         
         stmt = select(Form).where(Form.is_active == True)
+        if tenant_id is not None:
+            stmt = apply_tenant_scope(stmt, tenant_id)
         result = await db.execute(stmt)
         forms = result.scalars().all()
         
@@ -74,12 +78,15 @@ class FieldLibraryMigrationService:
     async def scan_ci_types(
         self, 
         db: AsyncSession,
-        min_uses: int = 2
+        min_uses: int = 2,
+        tenant_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """Scan CI types for fields that could be promoted to library."""
         from app.models.cmdb import CIType
         
         stmt = select(CIType).where(CIType.is_active == True)
+        if tenant_id is not None:
+            stmt = apply_tenant_scope(stmt, tenant_id)
         result = await db.execute(stmt)
         ci_types = result.scalars().all()
         

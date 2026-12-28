@@ -64,7 +64,27 @@ def resolve_tenant_id(user: Optional[User]) -> Optional[int]:
     "no scoping" (platform-wide). After the migration every real user has a
     non-null ``tenant_id``, so this is only None for anonymous access.
     """
-    return user.tenant_id if user is not None else None
+    if user is None:
+        return None
+    # Tolerate partial/stub user objects (e.g. SimpleNamespace in tests): only a
+    # real integer tenant id scopes the query, anything else means "no tenant".
+    tid = getattr(user, "tenant_id", None)
+    return tid if isinstance(tid, int) else None
+
+
+def current_tenant_id(user: Optional[User]) -> Optional[int]:
+    """Return the tenant id to assign to a newly created tenant-owned row.
+
+    Uses the active tenant for the request (``X-Tenant-Id``) when one is
+    selected, otherwise the user's default ``tenant_id``. Returns ``None`` for
+    callers without a tenant (anonymous/platform or test stubs), matching the
+    nullable ``tenant_id`` columns on models.
+    """
+    active = get_active_tenant_id()
+    if active is not None:
+        return active
+    tid = getattr(user, "tenant_id", None)
+    return tid if isinstance(tid, int) else None
 
 
 def get_active_tenant_id() -> Optional[int]:

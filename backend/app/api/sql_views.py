@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, text
 from typing import Optional, List
 
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.sql_views import SQLView
-from app.services.sql_view_service import sql_view_service
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 from app.api.auth import get_current_developer
 
 router = APIRouter()
@@ -30,12 +31,14 @@ async def list_views(
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all SQL views. By default excludes deactivated views."""
-    try:
-        views = await sql_view_service.list_views(db, include_inactive=include_inactive)
-        return [_view_to_dict(v) for v in views]
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """List SQL views for the caller's tenant. By default excludes deactivated views."""
+    stmt = select(SQLView)
+    if not include_inactive:
+        stmt = stmt.where(SQLView.is_active == True)
+    stmt = scope_current_tenant(db, stmt, current_user)
+    stmt = stmt.order_by(SQLView.name)
+    views = (await db.execute(stmt)).scalars().all()
+    return [_view_to_dict(v) for v in views]
 
 
 @router.post("/")
@@ -47,15 +50,27 @@ async def create_view(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new SQL view."""
+    existing = await db.execute(select(SQLView).where(SQLView.name == name))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail=f"SQL view '{name}' already exists")
+
+    view = SQLView(
+        tenant_id=current_tenant_id(current_user),
+        name=name,
+        description=description or "",
+        definition_sql=definition_sql,
+        created_by=current_user.id,
+        is_active=True,
+    )
+    db.add(view)
     try:
-        view = await sql_view_service.create_view(
-            db, name, definition_sql, description, current_user.id
-        )
-        return _view_to_dict(view)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        await db.execute(text(definition_sql))
+        await db.commit()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=f"Invalid SQL view definition: {e}")
+    await db.refresh(view)
+    return _view_to_dict(view)
 
 
 @router.put("/{view_id}")
@@ -68,15 +83,25 @@ async def update_view(
     db: AsyncSession = Depends(get_db),
 ):
     """Update an existing SQL view."""
-    try:
-        view = await sql_view_service.update_view(
-            db, view_id, definition_sql, description, is_active
-        )
-        return _view_to_dict(view)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    stmt = scope_current_tenant(db, select(SQLView).where(SQLView.id == view_id), current_user)
+    view = (await db.execute(stmt)).scalar_one_or_none()
+    if not view:
+        raise HTTPException(status_code=404, detail="View not found")
+
+    if description is not None:
+        view.description = description
+    if is_active is not None:
+        view.is_active = is_active
+    if definition_sql is not None:
+        try:
+            await db.execute(text(definition_sql))
+        except Exception as e:
+            await db.rollback()
+            raise HTTPException(status_code=400, detail=f"Invalid SQL view definition: {e}")
+        view.definition_sql = definition_sql
+    await db.commit()
+    await db.refresh(view)
+    return _view_to_dict(view)
 
 
 @router.delete("/{view_id}")
@@ -86,12 +111,17 @@ async def delete_view(
     db: AsyncSession = Depends(get_db),
 ):
     """Deactivate a SQL view (drops from database but keeps record)."""
-    try:
-        success = await sql_view_service.delete_view(db, view_id)
-        if not success:
-            raise HTTPException(status_code=404, detail="View not found")
-        return {"message": "View deactivated successfully"}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    stmt = scope_current_tenant(db, select(SQLView).where(SQLView.id == view_id), current_user)
+    view = (await db.execute(stmt)).scalar_one_or_none()
+    if not view:
+        raise HTTPException(status_code=404, detail="View not found")
+
+    from app.services.sql_view_service import is_valid_identifier
+    if is_valid_identifier(view.name):
+        try:
+            await db.execute(text(f'DROP VIEW IF EXISTS "{view.name}"'))
+        except Exception:
+            await db.rollback()
+    view.is_active = False
+    await db.commit()
+    return {"message": "View deactivated successfully"}

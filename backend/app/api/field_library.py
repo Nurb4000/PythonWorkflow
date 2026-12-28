@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.models.field_library import FieldDefinition
 from app.models.auth import User
 from app.api.auth import get_current_admin, get_current_developer, get_current_user
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter(prefix="/field-library", tags=["field-library"])
 
@@ -27,6 +28,7 @@ async def list_field_definitions(
 ):
     """List field definitions (C1)."""
     stmt = select(FieldDefinition)
+    stmt = scope_current_tenant(db, stmt, current_user)
     
     if search:
         pattern = f"%{search}%"
@@ -88,7 +90,7 @@ async def get_field_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a single field definition."""
-    stmt = select(FieldDefinition).where(FieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
     
@@ -128,13 +130,14 @@ async def create_field_definition(
     if not key or not label:
         raise HTTPException(status_code=400, detail="key and label are required")
     
-    # Check for duplicate key
-    stmt = select(FieldDefinition.id).where(FieldDefinition.key == key)
+    # Check for duplicate key (within the caller's tenant)
+    stmt = scope_current_tenant(db, select(FieldDefinition.id).where(FieldDefinition.key == key), current_user)
     result = await db.execute(stmt)
     if result.scalar() is not None:
         raise HTTPException(status_code=409, detail=f"Field definition with key '{key}' already exists")
     
     field = FieldDefinition(
+        tenant_id=current_tenant_id(current_user),
         key=key,
         label=label,
         description=data.get("description", ""),
@@ -167,7 +170,7 @@ async def update_field_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a field definition (admin only)."""
-    stmt = select(FieldDefinition).where(FieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
     
@@ -182,9 +185,9 @@ async def update_field_definition(
     
     if "key" in data and data["key"] != field.key:
         # Check new key uniqueness
-        stmt_check = select(FieldDefinition.id).where(
+        stmt_check = scope_current_tenant(db, select(FieldDefinition.id).where(
             and_(FieldDefinition.key == data["key"], FieldDefinition.id != field_id)
-        )
+        ), current_user)
         result_check = await db.execute(stmt_check)
         if result_check.scalar() is not None:
             raise HTTPException(status_code=409, detail=f"Field definition with key '{data['key']}' already exists")
@@ -203,7 +206,7 @@ async def deprecate_field_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Deprecate a field definition."""
-    stmt = select(FieldDefinition).where(FieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
     
@@ -230,7 +233,7 @@ async def delete_field_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Delete a field definition (admin only, hard delete)."""
-    stmt = select(FieldDefinition).where(FieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
     
@@ -250,7 +253,7 @@ async def get_field_where_used(
     db: AsyncSession = Depends(get_db)
 ):
     """C5: Show where a field definition is used (forms, CI types)."""
-    stmt = select(FieldDefinition).where(FieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
 
@@ -258,7 +261,7 @@ async def get_field_where_used(
         raise HTTPException(status_code=404, detail="Field definition not found")
 
     from app.services.where_used_service import where_used_service
-    return await where_used_service.find_all_references(db, field_id)
+    return await where_used_service.find_all_references(db, field_id, tenant_id=current_tenant_id(current_user))
 
 
 @router.get("/scan/forms")
@@ -269,7 +272,7 @@ async def scan_forms_for_migration(
 ):
     """Scan forms for fields that could be promoted to library (admin only)."""
     from app.services.field_library_migration import field_library_migration_service
-    candidates = await field_library_migration_service.scan_forms(db, min_uses)
+    candidates = await field_library_migration_service.scan_forms(db, min_uses, tenant_id=current_tenant_id(current_user))
     return {"candidates": candidates, "total": len(candidates)}
 
 
@@ -281,7 +284,7 @@ async def scan_ci_types_for_migration(
 ):
     """Scan CI types for fields that could be promoted to library (admin only)."""
     from app.services.field_library_migration import field_library_migration_service
-    candidates = await field_library_migration_service.scan_ci_types(db, min_uses)
+    candidates = await field_library_migration_service.scan_ci_types(db, min_uses, tenant_id=current_tenant_id(current_user))
     return {"candidates": candidates, "total": len(candidates)}
 
 
@@ -293,8 +296,8 @@ async def get_migration_plan(
     """Generate full migration plan (admin only)."""
     from app.services.field_library_migration import field_library_migration_service
     
-    forms_candidates = await field_library_migration_service.scan_forms(db, min_uses=2)
-    ci_candidates = await field_library_migration_service.scan_ci_types(db, min_uses=2)
+    forms_candidates = await field_library_migration_service.scan_forms(db, min_uses=2, tenant_id=current_tenant_id(current_user))
+    ci_candidates = await field_library_migration_service.scan_ci_types(db, min_uses=2, tenant_id=current_tenant_id(current_user))
     
     plan = await field_library_migration_service.generate_migration_plan(
         db, forms_candidates, ci_candidates

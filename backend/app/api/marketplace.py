@@ -14,6 +14,7 @@ from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
 from app.api.auth import get_current_user, get_current_developer, get_current_admin
 from app.services.marketplace_service import marketplace_service
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
 
@@ -95,6 +96,7 @@ async def list_items(
         sort_order=sort_order,
         offset=offset,
         limit=limit,
+        tenant_id=current_tenant_id(current_user),
     )
     return {
         "items": items,
@@ -110,7 +112,7 @@ async def get_item(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    item = await marketplace_service.get_item(db, item_id)
+    item = await marketplace_service.get_item(db, item_id, tenant_id=current_tenant_id(current_user))
     if not item or item.status != "published":
         raise HTTPException(status_code=404, detail="Item not found")
     result = _item_to_dict(item)
@@ -124,7 +126,7 @@ async def get_package(
     developer: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    item = await marketplace_service.get_item(db, item_id)
+    item = await marketplace_service.get_item(db, item_id, tenant_id=current_tenant_id(developer))
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     return {
@@ -155,6 +157,7 @@ async def create_item(
             content_format=body.content_format,
             node_type=body.node_type,
             status=body.status,
+            tenant_id=current_tenant_id(developer),
         )
         return _item_to_dict(item)
     except ValueError as e:
@@ -182,6 +185,7 @@ async def update_item(
             item_id=item_id,
             author_id=current_user.id,
             is_admin=current_user.role == "admin",
+            tenant_id=current_tenant_id(current_user),
             name=name,
             description=description,
             category=category,
@@ -212,6 +216,7 @@ async def delete_item(
             author_id=current_user.id,
             is_admin=current_user.role == "admin",
             archive_only=True,
+            tenant_id=current_tenant_id(current_user),
         )
         if not item:
             raise HTTPException(status_code=404, detail="Item not found")
@@ -227,7 +232,7 @@ async def list_my_nodes(
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    nodes = await marketplace_service.list_saved_nodes(db, current_user.id)
+    nodes = await marketplace_service.list_saved_nodes(db, current_user.id, tenant_id=current_tenant_id(current_user))
     return [_saved_node_to_dict(n) for n in nodes]
 
 
@@ -260,6 +265,7 @@ async def save_node(
             retry_delay_seconds=retry_delay_seconds,
             failure_hook_url=failure_hook_url,
             source_marketplace_item_id=source_marketplace_item_id,
+            tenant_id=current_tenant_id(current_user),
         )
         return _saved_node_to_dict(node)
     except ValueError as e:
@@ -273,7 +279,7 @@ async def delete_my_node(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        await marketplace_service.delete_saved_node(db, node_id, current_user.id)
+        await marketplace_service.delete_saved_node(db, node_id, current_user.id, tenant_id=current_tenant_id(current_user))
         return {"message": "Node template deleted"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -293,7 +299,7 @@ async def install_item(
     developer: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    item = await marketplace_service.get_item(db, item_id)
+    item = await marketplace_service.get_item(db, item_id, tenant_id=current_tenant_id(developer))
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
@@ -354,6 +360,9 @@ async def preview_item(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    item = await marketplace_service.get_item(db, item_id, tenant_id=current_tenant_id(current_user))
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
     try:
         audit = await marketplace_service.preview_item(db, item_id)
         return audit
@@ -368,6 +377,9 @@ async def get_workflow_graph(
     db: AsyncSession = Depends(get_db),
 ):
     """Get graph-ready data for visual workflow preview."""
+    item = await marketplace_service.get_item(db, item_id, tenant_id=current_tenant_id(current_user))
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
     try:
         graph = await marketplace_service.get_workflow_graph(db, item_id)
         return graph
@@ -382,7 +394,7 @@ async def get_categories(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await marketplace_service.get_categories_and_tags(db)
+    return await marketplace_service.get_categories_and_tags(db, tenant_id=current_tenant_id(current_user))
 
 
 @router.put("/categories")
@@ -414,6 +426,7 @@ async def export_marketplace(
 ):
     """Export marketplace items as JSON for backup/restore."""
     stmt = sa_select(MarketplaceItem).where(MarketplaceItem.is_active == True)
+    stmt = scope_current_tenant(db, stmt, current_user)
     if item_type:
         stmt = stmt.where(MarketplaceItem.item_type == item_type)
     if category:
@@ -480,6 +493,7 @@ async def restore_marketplace(
                 MarketplaceItem.item_type == item_data.item_type,
                 MarketplaceItem.is_active == True,
             )
+            check_stmt = scope_current_tenant(db, check_stmt, current_user)
             check_result = await db.execute(check_stmt)
             if check_result.scalar_one_or_none():
                 skipped += 1
@@ -497,6 +511,7 @@ async def restore_marketplace(
                 content_format=item_data.content_format,
                 node_type=item_data.node_type,
                 status=item_data.status,
+                tenant_id=current_tenant_id(current_user),
             )
             created += 1
         except ValueError as e:

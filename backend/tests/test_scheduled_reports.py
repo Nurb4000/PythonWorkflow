@@ -222,8 +222,9 @@ def test_resolve_cron_trigger_valid_and_invalid():
 # --------------------------------------------------------------------------- #
 # Orchestrator against real PostgreSQL
 # --------------------------------------------------------------------------- #
-async def _make_report(session, view_name="sr_test_source"):
+async def _make_report(session, view_name="sr_test_source", tenant_id=None):
     report = ReportDefinition(
+        tenant_id=tenant_id,
         name="Source Report", view_name=view_name, columns=[
             {"field": "id", "label": "ID"}, {"field": "name", "label": "Name"},
         ], sort_by="id", sort_order="asc", limit=100,
@@ -235,6 +236,7 @@ async def _make_report(session, view_name="sr_test_source"):
 
 async def _make_schedule(session, report, **kw):
     defaults = dict(
+        tenant_id=report.tenant_id,
         cron_expression="0 9 * * 1", format="csv",
         recipients="dest@example.com", subject_template="{report_name} - {date}",
         body_template="", include_attachment=True, enabled=True,
@@ -318,6 +320,7 @@ async def test_run_scheduled_report_json_format(
 # API endpoints (called directly with a stub principal)
 # --------------------------------------------------------------------------- #
 async def _seed_report(session, **kw):
+    kw.setdefault("tenant_id", 1)
     report = ReportDefinition(name="R", view_name="sr_test_source", **kw)
     session.add(report)
     await session.flush()

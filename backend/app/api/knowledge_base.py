@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.services.template_service import template_service
 from app.models.auth import User, Group, kb_article_permissions
 from app.api.auth import get_current_user, get_current_admin
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
 
@@ -238,6 +239,7 @@ async def _capture_revision(db: AsyncSession, article: KnowledgeBaseArticle, use
     next_version = (result.scalar_one() or 0) + 1
 
     revision = KnowledgeBaseArticleRevision(
+        tenant_id=article.tenant_id,
         article_id=article.id,
         version_number=next_version,
         title=article.title,
@@ -264,6 +266,7 @@ async def list_kb_articles(
 ):
     """List published KB articles. Filter by service or search."""
     stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.is_published == True)
+    stmt = scope_current_tenant(db, stmt, current_user)
 
     if service_id is not None:
         stmt = stmt.where(KnowledgeBaseArticle.service_id == service_id)
@@ -320,6 +323,7 @@ async def list_featured_kb_articles(
         KnowledgeBaseArticle.is_published == True,
         KnowledgeBaseArticle.is_featured == True
     )
+    stmt = scope_current_tenant(db, stmt, current_user)
 
     # Non-admin users only see articles visible to their groups
     if current_user.role != "admin":
@@ -355,6 +359,7 @@ async def list_kb_articles_admin(
 ):
     """List all KB articles including drafts (admin only)."""
     stmt = select(KnowledgeBaseArticle).options(selectinload(KnowledgeBaseArticle.service))
+    stmt = scope_current_tenant(db, stmt, current_user)
     stmt = stmt.order_by(KnowledgeBaseArticle.sort_order.asc(), KnowledgeBaseArticle.title.asc())
     result = await db.execute(stmt)
     articles = result.scalars().all()
@@ -377,6 +382,7 @@ async def export_kb_articles(
     from fastapi.responses import JSONResponse
 
     stmt = select(KnowledgeBaseArticle).options(selectinload(KnowledgeBaseArticle.service))
+    stmt = scope_current_tenant(db, stmt, current_user)
     result = await db.execute(stmt)
     articles = result.scalars().all()
 
@@ -428,19 +434,20 @@ async def import_kb_articles(
             continue
 
         # Check for duplicate slug
-        existing = await db.execute(
-            select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == slug)
-        )
+        existing = await db.execute(scope_current_tenant(
+            db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == slug), current_user
+        ))
         if existing.scalar_one_or_none():
             continue
 
         # Validate service if provided
         if service_id is not None:
-            svc = await db.execute(select(Service).where(Service.id == service_id))
+            svc = await db.execute(scope_current_tenant(db, select(Service).where(Service.id == service_id), current_user))
             if not svc.scalar_one_or_none():
                 service_id = None
 
         article = KnowledgeBaseArticle(
+            tenant_id=current_tenant_id(current_user),
             title=title,
             slug=slug,
             content=content,
@@ -476,9 +483,9 @@ async def get_kb_article(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a single KB article by ID."""
-    stmt = select(KnowledgeBaseArticle).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(
         KnowledgeBaseArticle.id == article_id
-    ).options(selectinload(KnowledgeBaseArticle.service))
+    ), current_user).options(selectinload(KnowledgeBaseArticle.service))
     result = await db.execute(stmt)
     article = result.scalar_one_or_none()
 
@@ -499,9 +506,9 @@ async def get_kb_article_by_slug(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a single KB article by slug."""
-    stmt = select(KnowledgeBaseArticle).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(
         KnowledgeBaseArticle.slug == slug
-    ).options(selectinload(KnowledgeBaseArticle.service))
+    ), current_user).options(selectinload(KnowledgeBaseArticle.service))
     result = await db.execute(stmt)
     article = result.scalar_one_or_none()
 
@@ -532,19 +539,20 @@ async def create_kb_article(
     article_slug = slug or _slugify(title)
 
     # Check for duplicate slug
-    existing = await db.execute(
-        select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == article_slug)
-    )
+    existing = await db.execute(scope_current_tenant(
+        db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == article_slug), current_user
+    ))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Article with this slug already exists")
 
     # Validate service if provided
     if service_id is not None:
-        svc = await db.execute(select(Service).where(Service.id == service_id))
+        svc = await db.execute(scope_current_tenant(db, select(Service).where(Service.id == service_id), current_user))
         if not svc.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Service not found")
 
     article = KnowledgeBaseArticle(
+        tenant_id=current_tenant_id(current_user),
         title=title,
         slug=article_slug,
         content=content or "",
@@ -590,9 +598,9 @@ async def update_kb_article(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a KB article (admin only). Captures a version-history snapshot on any content change."""
-    stmt = select(KnowledgeBaseArticle).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(
         KnowledgeBaseArticle.id == article_id
-    ).options(selectinload(KnowledgeBaseArticle.service))
+    ), current_user).options(selectinload(KnowledgeBaseArticle.service))
     result = await db.execute(stmt)
     article = result.scalar_one_or_none()
 
@@ -616,15 +624,15 @@ async def update_kb_article(
     if "content" in data:
         article.content = data["content"]
     if "slug" in data and data["slug"] != article.slug:
-        existing = await db.execute(
-            select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == data["slug"], KnowledgeBaseArticle.id != article_id)
-        )
+        existing = await db.execute(scope_current_tenant(
+            db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.slug == data["slug"], KnowledgeBaseArticle.id != article_id), admin
+        ))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Article with this slug already exists")
         article.slug = data["slug"]
     if "service_id" in data:
         if data["service_id"] is not None:
-            svc = await db.execute(select(Service).where(Service.id == data["service_id"]))
+            svc = await db.execute(scope_current_tenant(db, select(Service).where(Service.id == data["service_id"]), admin))
             if not svc.scalar_one_or_none():
                 raise HTTPException(status_code=400, detail="Service not found")
         article.service_id = data["service_id"]
@@ -670,7 +678,7 @@ async def delete_kb_article(
     db: AsyncSession = Depends(get_db)
 ):
     """Unpublish a KB article (soft-delete)."""
-    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id), admin)
     result = await db.execute(stmt)
     article = result.scalar_one_or_none()
 
@@ -684,7 +692,7 @@ async def delete_kb_article(
 
 async def _ensure_visible_article(db: AsyncSession, article_id: int, current_user: User) -> KnowledgeBaseArticle:
     """Load an article, raising 404 for non-admins viewing unpublished articles."""
-    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id), current_user)
     result = await db.execute(stmt)
     article = result.scalar_one_or_none()
     if not article:
@@ -706,11 +714,9 @@ async def list_kb_article_revisions(
 ):
     """List version-history snapshots for an article (newest last)."""
     await _ensure_visible_article(db, article_id, current_user)
-    stmt = (
-        select(KnowledgeBaseArticleRevision)
-        .where(KnowledgeBaseArticleRevision.article_id == article_id)
-        .order_by(KnowledgeBaseArticleRevision.version_number.asc())
-    )
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticleRevision).where(
+        KnowledgeBaseArticleRevision.article_id == article_id
+    ), current_user).order_by(KnowledgeBaseArticleRevision.version_number.asc())
     result = await db.execute(stmt)
     return [_revision_to_dict(r) for r in result.scalars().all()]
 
@@ -722,14 +728,14 @@ async def get_kb_article_revision(
     db: AsyncSession = Depends(get_db)
 ):
     """Fetch a single version-history snapshot."""
-    stmt = select(KnowledgeBaseArticleRevision).where(KnowledgeBaseArticleRevision.id == revision_id)
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticleRevision).where(KnowledgeBaseArticleRevision.id == revision_id), current_user)
     result = await db.execute(stmt)
     rev = result.scalar_one_or_none()
     if not rev:
         raise HTTPException(status_code=404, detail="Revision not found")
 
     # Non-admins may only read revisions of currently-published articles.
-    article_stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == rev.article_id)
+    article_stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == rev.article_id), current_user)
     article = (await db.execute(article_stmt)).scalar_one_or_none()
     if article and not article.is_published and current_user.role != "admin":
         raise HTTPException(status_code=404, detail="Revision not found")
@@ -746,21 +752,21 @@ async def restore_kb_article_revision(
 ):
     """Revert an article to a prior version snapshot (admin only)."""
     article = await _ensure_visible_article(db, article_id, current_user)
-    stmt = select(KnowledgeBaseArticleRevision).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticleRevision).where(
         KnowledgeBaseArticleRevision.id == revision_id,
         KnowledgeBaseArticleRevision.article_id == article_id,
-    )
+    ), current_user)
     rev = (await db.execute(stmt)).scalar_one_or_none()
     if not rev:
         raise HTTPException(status_code=404, detail="Revision not found")
 
     # Guard against slug collisions when the restored version used a different slug.
     if rev.slug != article.slug:
-        existing = await db.execute(
-            select(KnowledgeBaseArticle).where(
+        existing = await db.execute(scope_current_tenant(
+            db, select(KnowledgeBaseArticle).where(
                 KnowledgeBaseArticle.slug == rev.slug, KnowledgeBaseArticle.id != article_id
-            )
-        )
+            ), current_user
+        ))
         if existing.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="Article with this slug already exists")
 
@@ -791,9 +797,9 @@ async def list_kb_article_comments(
 ):
     """List comments on an article. Admins see all; others see approved comments only."""
     await _ensure_visible_article(db, article_id, current_user)
-    stmt = select(KnowledgeBaseArticleComment).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticleComment).where(
         KnowledgeBaseArticleComment.article_id == article_id
-    )
+    ), current_user)
     if current_user.role != "admin":
         stmt = stmt.where(KnowledgeBaseArticleComment.is_approved == True)
     stmt = stmt.order_by(KnowledgeBaseArticleComment.created_at.asc())
@@ -821,11 +827,12 @@ async def add_kb_article_comment(
     db: AsyncSession = Depends(get_db)
 ):
     """Add a comment to an article (authenticated users)."""
-    await _ensure_visible_article(db, article_id, current_user)
+    article = await _ensure_visible_article(db, article_id, current_user)
     if not body or not body.strip():
         raise HTTPException(status_code=400, detail="Comment body is required")
 
     comment = KnowledgeBaseArticleComment(
+        tenant_id=article.tenant_id,
         article_id=article_id,
         author_id=current_user.id,
         body=body,
@@ -856,18 +863,19 @@ async def set_kb_article_rating(
     db: AsyncSession = Depends(get_db)
 ):
     """Set or toggle a reader's helpful/unhelpful rating (one per user per article)."""
-    await _ensure_visible_article(db, article_id, current_user)
+    article = await _ensure_visible_article(db, article_id, current_user)
 
-    stmt = select(KnowledgeBaseArticleRating).where(
+    stmt = scope_current_tenant(db, select(KnowledgeBaseArticleRating).where(
         KnowledgeBaseArticleRating.article_id == article_id,
         KnowledgeBaseArticleRating.user_id == current_user.id,
-    )
+    ), current_user)
     existing = (await db.execute(stmt)).scalar_one_or_none()
     if existing:
         existing.helpful = helpful
         existing.updated_at = func.now()
     else:
         db.add(KnowledgeBaseArticleRating(
+            tenant_id=article.tenant_id,
             article_id=article_id,
             user_id=current_user.id,
             helpful=helpful,

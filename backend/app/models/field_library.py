@@ -15,6 +15,7 @@ class FieldDefinition(Base):
     __tablename__ = "field_definitions"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     key = Column(String(100), unique=True, nullable=False, index=True)  # slug, e.g. "cost_center"
     label = Column(String(255), nullable=False)
     description = Column(Text, default="")

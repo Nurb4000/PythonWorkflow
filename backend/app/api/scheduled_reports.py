@@ -23,6 +23,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
@@ -31,6 +32,7 @@ from app.models.auth import User
 from app.models.reports import ReportDefinition, ScheduledReport, ScheduledReportRun
 from app.services import scheduled_report_service as srs
 from app.services.scheduler import scheduler_service
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +116,9 @@ async def list_scheduled_reports(
     current_user: User = Depends(get_current_admin),
 ):
     """List all scheduled report deliveries (admin only)."""
-    stmt = select(ScheduledReport).order_by(ScheduledReport.id)
+    stmt = scope_current_tenant(db, select(ScheduledReport), current_user).options(
+        selectinload(ScheduledReport.report)
+    ).order_by(ScheduledReport.id)
     rows = (await db.execute(stmt)).scalars().all()
     return {"items": [_serialize_schedule(s) for s in rows], "total": len(rows)}
 
@@ -127,7 +131,9 @@ async def create_schedule(
     current_user: User = Depends(get_current_admin),
 ):
     """Create (or upsert) a scheduled delivery for a report (admin only)."""
-    report = await db.get(ReportDefinition, report_id)
+    report = (await db.execute(
+        scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
+    )).scalar_one_or_none()
     if not report:
         raise HTTPException(status_code=404, detail="Report definition not found")
 
@@ -141,9 +147,9 @@ async def create_schedule(
         raise HTTPException(status_code=400, detail=f"Unsupported format: {fmt!r}")
 
     # Upsert: one schedule per report.
-    stmt = select(ScheduledReport).where(
+    stmt = scope_current_tenant(db, select(ScheduledReport).where(
         ScheduledReport.report_definition_id == report_id
-    )
+    ), current_user).options(selectinload(ScheduledReport.report))
     existing = (await db.execute(stmt)).scalar_one_or_none()
 
     subject = data.get("subject_template", "{report_name} - {date}")
@@ -161,6 +167,8 @@ async def create_schedule(
         action = "updated"
     else:
         existing = ScheduledReport(
+            tenant_id=current_tenant_id(current_user) or report.tenant_id,
+            report=report,
             report_definition_id=report_id,
             name=data.get("name", report.name),
             cron_expression=cron,
@@ -190,9 +198,9 @@ async def update_schedule(
     current_user: User = Depends(get_current_admin),
 ):
     """Update an existing schedule for a report (admin only)."""
-    stmt = select(ScheduledReport).where(
+    stmt = scope_current_tenant(db, select(ScheduledReport).where(
         ScheduledReport.report_definition_id == report_id
-    )
+    ), current_user).options(selectinload(ScheduledReport.report))
     existing = (await db.execute(stmt)).scalar_one_or_none()
     if not existing:
         raise HTTPException(
@@ -236,9 +244,9 @@ async def delete_schedule(
     current_user: User = Depends(get_current_admin),
 ):
     """Delete the schedule for a report (admin only)."""
-    stmt = select(ScheduledReport).where(
+    stmt = scope_current_tenant(db, select(ScheduledReport).where(
         ScheduledReport.report_definition_id == report_id
-    )
+    ), current_user).options(selectinload(ScheduledReport.report))
     existing = (await db.execute(stmt)).scalar_one_or_none()
     if not existing:
         raise HTTPException(status_code=404, detail="Scheduled report not found")
@@ -256,9 +264,9 @@ async def run_now(
     current_user: User = Depends(get_current_admin),
 ):
     """Run a schedule immediately as a test (admin only)."""
-    stmt = select(ScheduledReport).where(
+    stmt = scope_current_tenant(db, select(ScheduledReport).where(
         ScheduledReport.report_definition_id == report_id
-    )
+    ), current_user).options(selectinload(ScheduledReport.report))
     existing = (await db.execute(stmt)).scalar_one_or_none()
     if not existing:
         raise HTTPException(status_code=404, detail="Scheduled report not found")
@@ -284,9 +292,9 @@ async def run_history(
     # Query objects here. Fall back to their declared defaults in that case.
     page = page.default if hasattr(page, "default") else page
     page_size = page_size.default if hasattr(page_size, "default") else page_size
-    stmt = select(ScheduledReport).where(
+    stmt = scope_current_tenant(db, select(ScheduledReport).where(
         ScheduledReport.report_definition_id == report_id
-    )
+    ), current_user).options(selectinload(ScheduledReport.report))
     existing = (await db.execute(stmt)).scalar_one_or_none()
     if not existing:
         raise HTTPException(status_code=404, detail="Scheduled report not found")

@@ -8,6 +8,7 @@ from app.models.auth import User
 from app.models.custom_fields import CustomFieldDefinition
 from app.api.auth import get_current_developer
 from app.services.data_query_service import ALLOWED_FIELD_TYPES, QUERYABLE_TABLES
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
 
@@ -55,6 +56,7 @@ async def list_fields(
     stmt = select(CustomFieldDefinition)
     if conditions:
         stmt = stmt.where(and_(*conditions))
+    stmt = scope_current_tenant(db, stmt, current_user)
     stmt = stmt.order_by(CustomFieldDefinition.target_table, CustomFieldDefinition.label)
 
     result = await db.execute(stmt)
@@ -111,11 +113,13 @@ async def create_field(
     else:
         check_stmt = check_stmt.where(CustomFieldDefinition.scope_id.is_(None))
 
+    check_stmt = scope_current_tenant(db, check_stmt, current_user)
     check_result = await db.execute(check_stmt)
     if check_result.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Field key already exists for this table/scope")
 
     cf = CustomFieldDefinition(
+        tenant_id=current_tenant_id(current_user),
         field_key=field_key,
         label=field_data.get("label", field_key),
         field_type=field_type,
@@ -148,7 +152,7 @@ async def get_field(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single custom field definition."""
-    stmt = select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     cf = result.scalar_one_or_none()
     if not cf:
@@ -164,7 +168,7 @@ async def update_field(
     db: AsyncSession = Depends(get_db),
 ):
     """Update a custom field definition."""
-    stmt = select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     cf = result.scalar_one_or_none()
     if not cf:
@@ -210,7 +214,7 @@ async def delete_field(
     db: AsyncSession = Depends(get_db),
 ):
     """Delete (deactivate) a custom field definition."""
-    stmt = select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id)
+    stmt = scope_current_tenant(db, select(CustomFieldDefinition).where(CustomFieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     cf = result.scalar_one_or_none()
     if not cf:

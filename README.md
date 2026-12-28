@@ -98,7 +98,7 @@ A production-ready workflow automation platform with visual designer, AI-assiste
 - **Export Denylist**: CSV export hard-strips sensitive columns (`password_hash`, `ldap_dn`, `custom_data`, tokens, keys) via a secret-column denylist on top of table-level RBAC — prevents bulk-dumping secrets.
 
 ### Multi-Tenancy
-- **Shared-Schema Isolation**: Tenant-owned rows carry a `tenant_id`. Workflows, their runs/steps/tasks, forms and notifications are scoped to the caller's tenant at the SQL level, and workflow access checks fail closed for every role. The remaining content tables (CMDB, KB, services, schedules, fields, reports, SQL views, marketplace, email log) do not carry `tenant_id` yet; that follow-on is tracked in the workplan (N1 phase 3)
+- **Shared-Schema Isolation**: Tenant-owned rows carry a `tenant_id`. Every content domain is scoped to the caller's tenant at the SQL level — workflows, runs/steps/tasks, forms and notifications, CMDB, KB, services, schedules, fields, reports, SQL views, marketplace, custom fields, date targets and the email log — and workflow access checks fail closed for every role
 - **Per-Tenant Switching**: Send `X-Tenant-Id` on any request to operate as a member of another tenant; resolved and membership-validated by `get_current_user`, then applied by `scope_current_tenant` — no per-endpoint changes needed
 - **Multiple Tenants Per User**: `user_tenants` association table lets a user belong to several tenants while `User.tenant_id` remains their default/primary tenant
 - **Tenant Provisioning API**: Admin-only CRUD over `Tenant` records (create/list/get/update) with unique-slug enforcement (409) and not-found (404)

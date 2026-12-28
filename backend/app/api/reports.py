@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.api.auth import get_current_admin, get_current_user
 from app.models.reports import ReportDefinition
+from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -44,6 +45,7 @@ async def list_report_definitions(
 ):
     """List report definitions."""
     stmt = select(ReportDefinition)
+    stmt = scope_current_tenant(db, stmt, current_user)
     if is_active is not None:
         stmt = stmt.where(ReportDefinition.is_active == is_active)
     
@@ -92,7 +94,7 @@ async def get_report_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a single report definition."""
-    stmt = select(ReportDefinition).where(ReportDefinition.id == report_id)
+    stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
     
@@ -133,6 +135,7 @@ async def create_report_definition(
         raise HTTPException(status_code=400, detail="name and view_name are required")
     
     report = ReportDefinition(
+        tenant_id=current_tenant_id(current_user),
         name=name,
         description=data.get("description", ""),
         view_name=view_name,
@@ -163,7 +166,7 @@ async def update_report_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a report definition (admin only)."""
-    stmt = select(ReportDefinition).where(ReportDefinition.id == report_id)
+    stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
     
@@ -190,7 +193,7 @@ async def execute_report(
     db: AsyncSession = Depends(get_db)
 ):
     """Execute a report definition and return results."""
-    stmt = select(ReportDefinition).where(ReportDefinition.id == report_id)
+    stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
     
@@ -285,7 +288,7 @@ async def delete_report_definition(
     db: AsyncSession = Depends(get_db)
 ):
     """Delete a report definition (admin only)."""
-    stmt = select(ReportDefinition).where(ReportDefinition.id == report_id)
+    stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
     

@@ -11,6 +11,7 @@ class ReportDefinition(Base):
     __tablename__ = "report_definitions"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, default="")
     
@@ -59,6 +60,7 @@ class ScheduledReport(Base):
     __tablename__ = "scheduled_reports"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     report_definition_id = Column(
         Integer, ForeignKey("report_definitions.id"), nullable=False, index=True
     )
@@ -99,6 +101,7 @@ class ScheduledReportRun(Base):
     __tablename__ = "scheduled_report_runs"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     scheduled_report_id = Column(
         Integer, ForeignKey("scheduled_reports.id"), nullable=False, index=True
     )

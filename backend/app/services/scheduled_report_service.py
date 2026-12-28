@@ -229,6 +229,7 @@ async def run_scheduled_report(
     """
     started = datetime.now(timezone.utc)
     run = ScheduledReportRun(
+        tenant_id=scheduled_report.tenant_id,
         scheduled_report_id=scheduled_report.id,
         status="success",
         triggered_by=triggered_by,
