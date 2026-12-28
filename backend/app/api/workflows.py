@@ -104,6 +104,20 @@ def _workflow_to_response(workflow: Workflow) -> dict:
     }
 
 
+
+
+async def _require_workflow_access(db: AsyncSession, user: User, workflow_id: int) -> None:
+    """N1: require that ``user`` may access ``workflow_id`` (404 if missing, 403 if forbidden).
+
+    Fail-closed tenant gate: a user can only read/modify workflows in their member
+    tenants (admins/developers included).
+    """
+    if await db.get(Workflow, workflow_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    if not await user_can_access_workflow(db, user, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
+
+
 @router.post("/")
 async def create_workflow(
     workflow_data: WorkflowCreate,
@@ -301,6 +315,7 @@ async def update_workflow(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a workflow (admin/developer only)"""
+    await _require_workflow_access(db, developer, workflow_id)
     workflow = await engine.update_workflow(db, workflow_id, workflow_data, created_by=developer.id)
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
@@ -328,8 +343,7 @@ async def list_workflow_versions(
     db: AsyncSession = Depends(get_db),
 ):
     """List version history for a workflow (newest first)."""
-    if await db.get(Workflow, workflow_id) is None:
-        raise HTTPException(status_code=404, detail="Workflow not found")
+    await _require_workflow_access(db, developer, workflow_id)
     return await list_versions(db, workflow_id)
 
 
@@ -341,6 +355,7 @@ async def get_workflow_version(
     db: AsyncSession = Depends(get_db),
 ):
     """Return a single version snapshot (full definition) for a workflow."""
+    await _require_workflow_access(db, developer, workflow_id)
     row = await get_version(db, version_id)
     if row is None or row.workflow_id != workflow_id:
         raise HTTPException(status_code=404, detail="Version not found")
@@ -365,8 +380,7 @@ async def restore_workflow_version(
     db: AsyncSession = Depends(get_db),
 ):
     """Restore a workflow to an earlier version (result captured as a new version)."""
-    if await db.get(Workflow, workflow_id) is None:
-        raise HTTPException(status_code=404, detail="Workflow not found")
+    await _require_workflow_access(db, developer, workflow_id)
     restored = await restore_version(db, workflow_id, version_id, created_by=developer.id)
     if restored is None:
         raise HTTPException(status_code=404, detail="Version not found")
@@ -394,6 +408,8 @@ async def get_workflow_associated_forms(
 
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    if not await user_can_access_workflow(db, developer, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
 
     form_ids = set()
 
@@ -464,6 +480,8 @@ async def delete_workflow(
 
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    if not await user_can_access_workflow(db, developer, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
 
     workflow.is_active = False
     # FG1: Audit log
@@ -496,6 +514,8 @@ async def set_workflow_permissions(
 
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    if not await user_can_access_workflow(db, developer, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
 
     stmt = select(Group).where(Group.id.in_(group_ids))
     result = await db.execute(stmt)
@@ -531,6 +551,8 @@ async def add_step(
 
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    if not await user_can_access_workflow(db, developer, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
 
     step = WorkflowStep(
         workflow_id=workflow_id,
@@ -556,6 +578,7 @@ async def update_step(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a specific step (admin/developer only)"""
+    await _require_workflow_access(db, developer, workflow_id)
     stmt = select(WorkflowStep).where(
         WorkflowStep.id == step_id,
         WorkflowStep.workflow_id == workflow_id
@@ -594,6 +617,7 @@ async def delete_step(
     db: AsyncSession = Depends(get_db)
 ):
     """Disable a step from a workflow (admin/developer only)"""
+    await _require_workflow_access(db, developer, workflow_id)
     stmt = select(WorkflowStep).where(
         WorkflowStep.id == step_id,
         WorkflowStep.workflow_id == workflow_id

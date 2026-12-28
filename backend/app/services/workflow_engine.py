@@ -228,9 +228,17 @@ class WorkflowEngine:
             raise ValueError("Workflow name cannot be empty")
         if len(norm_name) > 80:
             raise ValueError("Workflow name must be 80 characters or fewer")
+        # N1: resolve the creating tenant first so the duplicate-name check is
+        # scoped per tenant (two tenants may each have a workflow of the same name).
+        user_stmt = select(User).where(User.id == created_by) \
+            if created_by is not None else select(User)
+        creator_result = await db.execute(user_stmt)
+        tenant_id = await resolve_creation_tenant_id(db, creator_result.scalar_one_or_none())
+
         stmt = select(Workflow.id).where(
             func.lower(Workflow.name) == func.lower(norm_name),
-            Workflow.is_active == True
+            Workflow.is_active == True,
+            Workflow.tenant_id == tenant_id,
         )
         result = await db.execute(stmt)
         if result.scalar() is not None:
@@ -260,11 +268,6 @@ class WorkflowEngine:
         # for the no-creator case and then called ``.scalar_one_or_none()`` on that
         # ``None``, crashing every workflow created without an explicit creator
         # (e.g. all engine/graph tests).
-        user_stmt = select(User).where(User.id == created_by) \
-            if created_by is not None else select(User)
-        creator_result = await db.execute(user_stmt)
-        tenant_id = await resolve_creation_tenant_id(db, creator_result.scalar_one_or_none())
-
         workflow = Workflow(
             name=norm_name,
             description=workflow_data.description,
@@ -344,7 +347,8 @@ class WorkflowEngine:
             stmt_dup = select(Workflow.id).where(
                 func.lower(Workflow.name) == func.lower(norm_name),
                 Workflow.id != workflow_id,
-                Workflow.is_active == True
+                Workflow.is_active == True,
+                Workflow.tenant_id == workflow.tenant_id,
             )
             result_dup = await db.execute(stmt_dup)
             if result_dup.scalar() is not None:

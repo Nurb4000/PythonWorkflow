@@ -10,6 +10,10 @@ history and are not listed here.
 
 ### Added
 
+- **N1 follow-on — tenant gating for all workflow routes (`api/workflows.py`, `api/workflow_import_export.py`, `services/workflow_engine.py`).** `PUT/DELETE /workflows/{id}`, version list/get/restore, associated-forms, permissions, step add/update/delete, export and duplicate now all enforce `user_can_access_workflow` (404 if missing, 403 for another tenant). Duplicate-name checks on create/update are now per tenant, so two tenants can use the same workflow name. New regression suite `tests/test_n1_workflow_route_tenant_isolation.py` (3 tests); `tests/test_workflow_versioning.py` fixture updated to carry a tenant.
+
+### Added
+
 - **T5.6 — Frontend theme / dark mode (`index.css`, `ThemeToggle.tsx`, `index.html`, `App.tsx`, `SettingsPage.tsx`).** Added CSS design tokens (`:root` light values + `[data-theme="dark"]` overrides) and replaced hardcoded light surfaces across CSS and 20 TSX files with variables. New `ThemeToggle` component (nav bar + Settings > Appearance card) saves the choice in `localStorage` as `theme`; an inline script in `index.html` applies the saved or system-preferred theme before first paint. Verified in the running browser: toggle switches body/card/table/input colors and persists; Settings Appearance card, Task Detail Collaboration card, Sessions modal, and WorkflowDetail Dry Run button all render correctly in dark mode.
 - **Regression fix — `GET /auth/me` returned 500 (`api/auth.py`).** `list_member_tenants()` is async but was called without `await`, so the response contained a coroutine and JSON serialization failed (`'coroutine' object is not iterable`), which broke login in the UI. Now awaited; regression test added in `tests/test_auth_me_tenants.py`.
 

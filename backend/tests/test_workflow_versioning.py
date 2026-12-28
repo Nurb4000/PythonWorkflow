@@ -36,8 +36,12 @@ def engine(db_engine, monkeypatch):
 
 
 async def _make_user(s, uid):
+    from app.models.tenancy import Tenant
+    if await s.get(Tenant, 1) is None:
+        s.add(Tenant(id=1, name="Default Tenant", slug="default", is_active=True))
+        await s.flush()
     u = User(id=uid, username=f"user{uid}", email=f"user{uid}@test.local",
-             password_hash="x", role="developer")
+             password_hash="x", role="developer", tenant_id=1)
     s.add(u)
     await s.flush()
     return u

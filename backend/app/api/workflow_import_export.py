@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_developer
+from app.api.auth import get_current_developer, user_can_access_workflow
 from app.services.workflow_export_service import workflow_export_service
 from app.services.workflow_import_service import workflow_import_service
 
@@ -29,6 +29,9 @@ async def export_workflow(
     db: AsyncSession = Depends(get_db),
 ):
     """Export a workflow with dependencies as XML or JSON."""
+    from app.models.schemas import Workflow
+    if await db.get(Workflow, workflow_id) is not None and not await user_can_access_workflow(db, current_user, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
     try:
         content, filename = await workflow_export_service.export_workflow(
             db,
@@ -153,6 +156,9 @@ async def duplicate_workflow(
     db: AsyncSession = Depends(get_db),
 ):
     """Duplicate a workflow within the same system."""
+    from app.models.schemas import Workflow
+    if await db.get(Workflow, workflow_id) is not None and not await user_can_access_workflow(db, current_user, workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
     try:
         new_wf = await workflow_import_service.duplicate_workflow(
             db, workflow_id, current_user.id, new_name
