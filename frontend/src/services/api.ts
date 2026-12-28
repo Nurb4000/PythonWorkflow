@@ -353,6 +353,7 @@ export const cmdbApi = {
   getItemGraph: (id: number, depth?: number) => api.get(`/cmdb/items/${id}/graph`, { params: { depth } }),
   // Relationships
   createRelationship: (data: any) => api.post('/cmdb/relationships', data),
+  updateRelationship: (id: number, data: any) => api.put(`/cmdb/relationships/${id}`, data),
   deleteRelationship: (id: number) => api.delete(`/cmdb/relationships/${id}`),
   // Bulk import
   bulkImport: (data: any) => api.post('/cmdb/items/bulk-import', data),

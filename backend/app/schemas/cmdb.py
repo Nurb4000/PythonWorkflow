@@ -123,6 +123,11 @@ class CIRelationshipCreate(BaseModel):
     description: str = ""
 
 
+class CIRelationshipUpdate(BaseModel):
+    relationship_type: Optional[str] = Field(None, min_length=1, max_length=50)
+    description: Optional[str] = None
+
+
 class CIRelationshipResponse(BaseModel):
     id: int
     source_ci_id: int
@@ -131,6 +136,9 @@ class CIRelationshipResponse(BaseModel):
     description: str
     source_name: str = ""
     target_name: str = ""
+    source_type_name: str = ""
+    target_type_name: str = ""
+    is_active: bool = True
     created_at: datetime
 
     class Config:

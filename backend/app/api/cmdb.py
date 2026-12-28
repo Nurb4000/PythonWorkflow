@@ -18,7 +18,7 @@ from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 from app.schemas.cmdb import (
     CITypeCreate, CITypeUpdate, CITypeResponse,
     CICreate, CIUpdate, CIResponse, CITypeDetailResponse,
-    CIRelationshipCreate, CIRelationshipResponse,
+    CIRelationshipCreate, CIRelationshipUpdate, CIRelationshipResponse,
     CIBulkImportRequest, CIBulkImportRecord,
     CIHistoryEntry, CMDBStatsResponse,
     ALLOWED_FIELD_TYPES,
@@ -80,8 +80,17 @@ def _rel_to_dict(rel: CIRelationship) -> Dict[str, Any]:
         "target_ci_id": rel.target_ci_id,
         "relationship_type": rel.relationship_type,
         "description": rel.description or "",
+        "is_active": bool(rel.is_active),
         "source_name": rel.source_ci.name if rel.source_ci else "",
         "target_name": rel.target_ci.name if rel.target_ci else "",
+        "source_type_name": (
+            rel.source_ci.ci_type.name
+            if rel.source_ci and rel.source_ci.ci_type else ""
+        ),
+        "target_type_name": (
+            rel.target_ci.ci_type.name
+            if rel.target_ci and rel.target_ci.ci_type else ""
+        ),
         "created_at": rel.created_at.isoformat() if rel.created_at else None,
     }
 
@@ -654,8 +663,8 @@ async def get_ci_relationships(
             CIRelationship.is_active == True,
         )
     ), current_user).options(
-        selectinload(CIRelationship.source_ci),
-        selectinload(CIRelationship.target_ci),
+        selectinload(CIRelationship.source_ci).selectinload(ConfigurationItem.ci_type),
+        selectinload(CIRelationship.target_ci).selectinload(ConfigurationItem.ci_type),
     )
     result = await db.execute(stmt)
     rels = result.scalars().all()
@@ -720,6 +729,7 @@ async def create_relationship(
         CIRelationship.source_ci_id == data.source_ci_id,
         CIRelationship.target_ci_id == data.target_ci_id,
         CIRelationship.relationship_type == data.relationship_type,
+        CIRelationship.is_active == True,
     ), current_user)
     if (await db.execute(dup_stmt)).scalar_one_or_none():
         raise HTTPException(status_code=409, detail="This relationship already exists")
@@ -738,11 +748,60 @@ async def create_relationship(
     rel_stmt = select(rel.__class__).where(
         rel.__class__.id == rel.id
     ).options(
-        selectinload(CIRelationship.source_ci),
-        selectinload(CIRelationship.target_ci),
+        selectinload(CIRelationship.source_ci).selectinload(ConfigurationItem.ci_type),
+        selectinload(CIRelationship.target_ci).selectinload(ConfigurationItem.ci_type),
     )
     rel_result = await db.execute(rel_stmt)
     full_rel = rel_result.scalar_one()
+    return _rel_to_dict(full_rel)
+
+
+@router.put("/relationships/{rel_id}")
+async def update_relationship(
+    rel_id: int,
+    data: CIRelationshipUpdate,
+    current_user: User = Depends(get_current_cmdb_manager),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update the type and description of an active relationship."""
+    stmt = scope_current_tenant(
+        db,
+        select(CIRelationship).where(
+            CIRelationship.id == rel_id,
+            CIRelationship.is_active == True,
+        ),
+        current_user,
+    )
+    rel = (await db.execute(stmt)).scalar_one_or_none()
+    if not rel:
+        raise HTTPException(status_code=404, detail="Relationship not found")
+
+    if data.relationship_type is not None:
+        new_type = data.relationship_type.strip()
+        if not new_type:
+            raise HTTPException(status_code=400, detail="Relationship type is required")
+        if new_type != rel.relationship_type:
+            dup_stmt = scope_current_tenant(db, select(CIRelationship).where(
+                CIRelationship.source_ci_id == rel.source_ci_id,
+                CIRelationship.target_ci_id == rel.target_ci_id,
+                CIRelationship.relationship_type == new_type,
+                CIRelationship.is_active == True,
+                CIRelationship.id != rel.id,
+            ), current_user)
+            if (await db.execute(dup_stmt)).scalar_one_or_none():
+                raise HTTPException(status_code=409, detail="This relationship already exists")
+            rel.relationship_type = new_type
+
+    if data.description is not None:
+        rel.description = data.description
+
+    await db.commit()
+
+    rel_stmt = select(CIRelationship).where(CIRelationship.id == rel.id).options(
+        selectinload(CIRelationship.source_ci).selectinload(ConfigurationItem.ci_type),
+        selectinload(CIRelationship.target_ci).selectinload(ConfigurationItem.ci_type),
+    )
+    full_rel = (await db.execute(rel_stmt)).scalar_one()
     return _rel_to_dict(full_rel)
 
 
