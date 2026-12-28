@@ -65,6 +65,18 @@ async def set_setting(db: AsyncSession, key: str, value: str) -> None:
     await db.commit()
 
 
+async def delete_setting(db: AsyncSession, key: str) -> bool:
+    """Remove a setting row. Returns True when a row was deleted."""
+    stmt = select(SystemSetting).where(SystemSetting.key == key)
+    result = await db.execute(stmt)
+    row = result.scalar_one_or_none()
+    if row is None:
+        return False
+    await db.delete(row)
+    await db.commit()
+    return True
+
+
 DEFAULT_SYSTEM_NAME = "Instant Workflow"
 
 VALID_AI_PROVIDERS = ("llama_cpp", "openai", "anthropic")

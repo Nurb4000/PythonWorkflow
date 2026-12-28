@@ -13,6 +13,8 @@ way to obtain the credentials (self-inflicted lock-out). To make the password
 retrievable regardless of log retention, this script (and ``create_default_admin`` in
 app/main.py) persist the plaintext bootstrap password encrypted-at-rest in
 ``system_settings.bootstrap_admin_password`` (Fernet, keyed off SECRET_KEY).
+The stored value is removed automatically once that admin changes their password
+(N13), so --show reports none afterwards.
 
 NOTE: passlib is intentionally NOT imported here. The app uses native `bcrypt`
 (see app/services/auth_service.py) because bcrypt 4.x removed the low-level C API

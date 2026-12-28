@@ -42,6 +42,29 @@ from app.services.tenant_scoping import (
     set_active_tenant_id,
 )
 
+BOOTSTRAP_ADMIN_PASSWORD_KEY = "bootstrap_admin_password"
+
+
+async def _clear_bootstrap_password(db: AsyncSession, user: User) -> bool:
+    """N13: retire the stored bootstrap password once that admin's password changes.
+
+    The bootstrap password is persisted (encrypted) so a lost startup log does not
+    lock the operator out. Once the first admin has set their own password, the old
+    secret is stale and must not stay retrievable. Also clears the bootstrap marker
+    in custom_data so later updates do not treat the account as still bootstrapped.
+    Returns True when the account was marked as the bootstrap admin.
+    """
+    custom = dict(user.custom_data or {})
+    if not custom.get("bootstrap"):
+        return False
+    custom.pop("bootstrap", None)
+    user.custom_data = custom
+    # Imported lazily: system_settings imports this module at top level.
+    from app.api.system_settings import delete_setting
+
+    await delete_setting(db, BOOTSTRAP_ADMIN_PASSWORD_KEY)
+    return True
+
 router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/login")
 
@@ -418,6 +441,22 @@ async def list_sessions(current_user: User = Depends(get_current_user), db: Asyn
     return {"sessions": await auth_service.list_active_refresh_tokens(db, current_user.id)}
 
 
+@router.delete("/auth/sessions/{session_id}")
+async def revoke_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoke a single session (device) by id -- the Active Sessions "sign out" button.
+
+    Ownership is checked server-side, so a user can only revoke their own sessions.
+    """
+    revoked = await auth_service.revoke_refresh_token_by_id(db, session_id, current_user.id)
+    if not revoked:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"success": True, "message": "Session signed out"}
+
+
 @router.put("/auth/me/password")
 async def change_password(
     body: dict,
@@ -454,6 +493,8 @@ async def change_password(
     await db.execute(
         update(APIToken).where(APIToken.user_id == current_user.id).values(is_active=False)
     )
+    # N13: if this was the bootstrapped admin, retire the stored bootstrap password.
+    await _clear_bootstrap_password(db, current_user)
     await db.commit()
 
     return {"message": "Password changed successfully"}
@@ -775,6 +816,10 @@ async def update_user(
             kwargs["custom_data"] = custom_data
 
         user = await auth_service.update_user(db, user_id, **kwargs)
+        # N13: an admin password reset also retires a stale bootstrap password.
+        if password is not None and user is not None:
+            if await _clear_bootstrap_password(db, user):
+                await db.commit()
         
         return {
             "id": user.id,

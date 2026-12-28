@@ -10,6 +10,16 @@ history and are not listed here.
 
 ### Added
 
+- **T4.3 — Run input/output size limits (`workflow_engine.py`, `core/config.py`).** Added configurable caps measured as UTF-8 JSON bytes: `MAX_STEP_OUTPUT_BYTES` (default 1 MiB) rejects an oversized single step output and `MAX_RUN_CONTEXT_BYTES` (default 5 MiB) rejects an oversized trigger input up front and an oversized accumulated context after each step merge. Size violations raise `PayloadTooLargeError` (a `ValueError`, so the run trigger API returns 400) and fail the step immediately without retrying, since a retry cannot shrink the payload. Setting either limit to 0 disables that check. Test suite `tests/test_run_size_limits_t43.py` (5 tests).
+- **N13 — Stale bootstrap admin password is cleared (`api/auth.py`, `api/system_settings.py`).** Added `delete_setting()`. When the bootstrapped admin changes their password (via `PUT /auth/me/password` or an admin password reset via `PUT /auth/users/{id}`), the stored `bootstrap_admin_password` setting is deleted and the `bootstrap` marker is removed from `custom_data`, so the old secret is no longer retrievable with `scripts/setup_admin.py --show`. Test suite `tests/test_bootstrap_password_cleanup_n13.py` (2 tests). Secret rotation/API-key rotation and an external secret backend remain open under N13.
+
+### Added
+
+- **N6 — Refresh-token rotation, server-side logout, and Active Sessions UI (`components/Auth.tsx`, `components/SessionsPanel.tsx`, `App.tsx`, `api/auth.py`, `services/auth_service.py`).** Login now stores the refresh token returned by the backend; an axios response interceptor (and the pre-expiry timer) exchanges it via `POST /auth/refresh` for a fresh token pair, so an active session no longer hits the ~24h access-token wall. `logout()` now calls `POST /auth/logout` and `POST /auth/logout-refresh` before clearing local state, so a token is revoked server-side immediately. New `DELETE /auth/sessions/{session_id}` lets a user sign out a single device (ownership checked server-side, 404 otherwise), and the new **Sessions** button in the nav bar opens an Active Sessions panel listing live sessions with per-device revoke and "Sign out everywhere" (`POST /auth/logout-all`).
+- **N6 — Test suite** (`tests/test_refresh_token_rotation.py` +3 tests): single-session revoke retires the token, another user's session id returns 404 without touching the owner's session, and a missing id returns 404.
+
+### Added
+
 - **N2 — Persisted AI/LLM settings (`system_settings.py`, `main.py`).** `PUT /settings/ai` now persists provider/model/base-URL/API-key/fallback chain to `system_settings` via `set_setting` instead of mutating only the in-memory `settings` object. Added a `load_ai_overrides()` startup loader (wired into `main.py`) so an admin's AI config survives restarts, mirroring the SMTP/LDAP/IMAP override pattern. `openai_api_key` and `anthropic_api_key` were added to `SECRET_SETTING_KEYS` so both keys are encrypted at rest like the other credentials. `GET /settings` continues to mask API keys as `***`.
 - **N2 — Test suite** `tests/test_ai_settings_persistence.py` (7 tests): persistence, encryption-at-rest, masked-placeholder handling, GET masking, and restart reload via `load_ai_overrides`.
 

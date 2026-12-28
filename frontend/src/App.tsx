@@ -6,6 +6,7 @@ import { notificationApi } from './services/api'
 import { AuthProvider, useAuth, LoginForm, RegisterForm, roleDefaultPath } from './components/Auth'
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
+import { SessionsPanel } from './components/SessionsPanel'
 import { WorkflowList } from './pages/WorkflowList'
 import { WorkflowDetail } from './pages/WorkflowDetail'
 import { WorkflowDesigner } from './pages/WorkflowDesigner'
@@ -263,6 +264,7 @@ const Navbar: React.FC = () => {
   const { branding } = useBranding()
   const { user, logout, tenants } = useAuth()
   const [showPwdModal, setShowPwdModal] = useState(false)
+  const [showSessionsModal, setShowSessionsModal] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [pwdForm, setPwdForm] = useState({ old_password: '', new_password: '', confirm_password: '' })
   const [pwdMsg, setPwdMsg] = useState('')
@@ -330,6 +332,9 @@ const Navbar: React.FC = () => {
           <button onClick={() => setShowPwdModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
             Change Password
           </button>
+          <button onClick={() => setShowSessionsModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
+            Sessions
+          </button>
           <button onClick={logout} className="btn btn-sm btn-secondary">
             Logout
           </button>
@@ -389,6 +394,27 @@ const Navbar: React.FC = () => {
                 <button type="button" className="btn btn-secondary" onClick={() => setShowPwdModal(false)}>Cancel</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showSessionsModal && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.5)', display: 'flex',
+          alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }} onClick={() => setShowSessionsModal(false)}>
+          <div className="card modal-card" style={{ maxWidth: '640px', width: '90%' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3 className="card-title" style={{ margin: 0 }}>Active Sessions</h3>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowSessionsModal(false)}>Close</button>
+            </div>
+            <SessionsPanel
+              onSignOutAll={() => {
+                setShowSessionsModal(false)
+                logout()
+              }}
+            />
           </div>
         </div>
       )}

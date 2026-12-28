@@ -3,6 +3,7 @@ Core workflow engine for executing workflows and steps
 """
 import asyncio
 import ast
+import json
 import logging
 from dataclasses import dataclass
 from typing import Dict, Any, List, Optional, Set
@@ -23,6 +24,30 @@ from app.services.tenant_scoping import resolve_creation_tenant_id
 from app.models.auth import User
 
 logger = logging.getLogger(__name__)
+
+
+class PayloadTooLargeError(ValueError):
+    """Raised when a step output or the run context exceeds its configured cap."""
+
+
+def _payload_size_bytes(value: Any) -> int:
+    """Return the UTF-8 JSON size of *value* in bytes (best-effort, never raises)."""
+    try:
+        encoded = json.dumps(value, default=str, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        encoded = str(value)
+    return len(encoded.encode("utf-8", errors="replace"))
+
+
+def _check_payload_size(value: Any, limit: int, label: str) -> None:
+    """Raise PayloadTooLargeError when *value* is larger than *limit* bytes."""
+    if not limit or limit <= 0:
+        return
+    size = _payload_size_bytes(value)
+    if size > limit:
+        raise PayloadTooLargeError(
+            f"{label} is {size} bytes, which exceeds the configured limit of {limit} bytes"
+        )
 
 
 @dataclass(frozen=True)
@@ -475,6 +500,13 @@ class WorkflowEngine:
         if not workflow.is_active:
             raise ValueError(f"Workflow {workflow_id} is not active")
 
+        # T4.3: reject an oversized run input up front, before creating any rows.
+        _check_payload_size(
+            run_data.input_data or {},
+            settings.max_run_context_bytes,
+            "Run input",
+        )
+
         # Populate SLA targets from service config (Phase 5)
         sla_response_target = None
         sla_resolution_target = None
@@ -797,6 +829,20 @@ class WorkflowEngine:
 
                 output_data = await executor.execute(step_input, step_definition, db=db)
 
+                # T4.3: cap per-step output and the accumulated run context so a
+                # runaway step cannot bloat the database or downstream inputs.
+                _check_payload_size(
+                    output_data,
+                    settings.max_step_output_bytes,
+                    f"Step {step.id} output",
+                )
+                merged_context = {**(run.input_data or {}), **output_data}
+                _check_payload_size(
+                    merged_context,
+                    settings.max_run_context_bytes,
+                    f"Run context after step {step.id}",
+                )
+
                 instance.status = "completed"
                 instance.output_data = output_data
                 instance.completed_at = datetime.utcnow()
@@ -804,7 +850,7 @@ class WorkflowEngine:
                 instance.last_error = ""
 
                 # Update run input for next steps
-                run.input_data = {**(run.input_data or {}), **output_data}
+                run.input_data = merged_context
 
                 await db.commit()
                 return StepOutcome("completed")
@@ -816,7 +862,9 @@ class WorkflowEngine:
                 # Store last error for retry
                 instance.last_error = error_msg
 
-                if attempt < max_retries:
+                # T4.3: size violations are deterministic — retrying cannot shrink
+                # the payload, so fail the step immediately.
+                if attempt < max_retries and not isinstance(e, PayloadTooLargeError):
                     # Exponential backoff (G3): base grows by the policy multiplier up
                     # to max_delay, with full jitter; an explicit Retry-After from the
                     # failure (e.g. HTTP 429/503) is honored and still capped at max_delay.

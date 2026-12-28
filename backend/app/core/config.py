@@ -131,6 +131,14 @@ class Settings(BaseSettings):
     # a reasonable audit-vs-storage balance; override via env for stricter/looser
     # retention. Runs off-peak (02:00 scheduler_timezone) in scheduler.py.
     run_history_retention_days: int = 90
+
+    # T4.3: size caps for run data (T4.3 runs). A runaway step output or an
+    # unbounded chain of merges can bloat the run context and the JSON columns in
+    # Postgres. Both limits are measured as UTF-8 bytes of the canonical JSON
+    # representation of the value. 0 disables the check. Step outputs are checked
+    # first (clearer error), then the accumulated run context after each merge.
+    max_step_output_bytes: int = 1_048_576   # 1 MiB per step output
+    max_run_context_bytes: int = 5_242_880  # 5 MiB accumulated run context
     
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389

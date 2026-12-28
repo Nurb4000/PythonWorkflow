@@ -22,13 +22,14 @@ from app.api.auth import (
     refresh,
     logout_refresh,
     logout_all,
+    revoke_session,
     get_current_user,
 )
 
 
 async def _make_user(db, role="user", password="strongpassword123"):
     import uuid
-    user = User(username=f"rf_{role}_{uuid.uuid4().hex[:10]}", email=f"{role}@rf.test",
+    user = User(username=f"rf_{role}_{uuid.uuid4().hex[:10]}", email=f"{role}-{uuid.uuid4().hex[:10]}@rf.test",
                 password_hash=pwd_context.hash(password),
                 role=role, is_active=True, is_verified=True)
     db.add(user)
@@ -265,6 +266,49 @@ async def test_logout_all_endpoint(db_session):
     assert r["success"] is True
     # Every token for the user is now revoked.
     assert await auth_service.list_active_refresh_tokens(db_session, user.id) == []
+
+
+@pytest.mark.asyncio
+async def test_revoke_session_by_id_retires_that_session(db_session):
+    """DELETE /auth/sessions/{id} revokes exactly that session (single-session
+    sign-out from the Active Sessions UI)."""
+    user = await _make_user(db_session)
+    raw = await auth_service.issue_refresh_token(db_session, user.id)
+    row = await auth_service._get_refresh_by_index(db_session, raw)
+    resolved = await get_current_user(await _access_token_for(db_session, user), db_session)
+
+    r = await revoke_session(row.id, resolved, db_session)
+    assert r["success"] is True
+    # The retired token can no longer be rotated.
+    assert await auth_service.rotate_refresh_token(db_session, raw) is None
+
+
+@pytest.mark.asyncio
+async def test_revoke_session_wrong_user_is_404(db_session):
+    """A user can only revoke their own sessions; another user's session id 404s."""
+    owner = await _make_user(db_session)
+    intruder = await _make_user(db_session)
+    raw = await auth_service.issue_refresh_token(db_session, owner.id)
+    row = await auth_service._get_refresh_by_index(db_session, raw)
+    resolved_intruder = await get_current_user(
+        await _access_token_for(db_session, intruder), db_session
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await revoke_session(row.id, resolved_intruder, db_session)
+    assert exc.value.status_code == 404
+    # Owner's session is untouched.
+    assert await auth_service.rotate_refresh_token(db_session, raw) is not None
+
+
+@pytest.mark.asyncio
+async def test_revoke_session_missing_id_is_404(db_session):
+    """A non-existent session id returns 404 rather than 500."""
+    user = await _make_user(db_session)
+    resolved = await get_current_user(await _access_token_for(db_session, user), db_session)
+    with pytest.raises(HTTPException) as exc:
+        await revoke_session(999999, resolved, db_session)
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio

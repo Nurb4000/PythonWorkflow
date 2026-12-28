@@ -536,6 +536,20 @@ class AuthService:
         await db.commit()
         return True
 
+    async def revoke_refresh_token_by_id(self, db: AsyncSession, session_id: int, user_id: int) -> bool:
+        """Retire a specific refresh token (session) owned by *user_id*.
+
+        Used by the Active Sessions UI to sign out a single device. Returns False when
+        the session does not exist, is not owned by the user, or is already retired, so
+        the UI can surface a clear "not found" rather than silently succeeding.
+        """
+        token = await db.get(RefreshToken, session_id)
+        if token is None or token.user_id != user_id or not token.is_active:
+            return False
+        token.is_active = False
+        await db.commit()
+        return True
+
     async def revoke_all_user_refresh_tokens(self, db: AsyncSession, user_id: int) -> int:
         """Retire every active refresh token for a user. Returns count revoked."""
         stmt = select(RefreshToken).where(
