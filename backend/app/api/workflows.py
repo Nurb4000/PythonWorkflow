@@ -10,7 +10,7 @@ from typing import List, Optional
 
 from app.core.database import get_db
 from app.services.tenant_scoping import scope_current_tenant
-from app.models.auth import User, Group, AuditLog
+from app.models.auth import User, Group, AuditLog, workflow_permissions
 from app.models.schemas import Workflow, WorkflowStep, WorkflowRun, Task
 from app.models.forms import Form, FormSubmission
 from app.api.auth import get_current_user, get_current_developer, user_can_access_workflow
@@ -204,19 +204,17 @@ async def list_workflows(
         # Default: only show active workflows
         stmt = stmt.where(Workflow.is_active == True)
 
-    # Non-admin/developer users only see workflows permitted to their groups
-    permitted_ids: list[int] = []
-    if current_user.role not in ("admin", "developer"):
-        user_group_ids = {g.id for g in current_user.groups}
-        wf_stmt = select(Workflow).options(selectinload(Workflow.allowed_groups))
-        result = await db.execute(wf_stmt)
-        permitted_ids = [
-            w.id for w in result.scalars().all()
-            if user_group_ids & {g.id for g in w.allowed_groups}
-        ]
-        if not permitted_ids:
+    # Non-admin/developer users only see workflows permitted to their groups.
+    # N12: filter with a SQL subquery instead of loading every workflow into Python.
+    is_manager = current_user.role in ("admin", "developer")
+    if not is_manager:
+        user_group_ids = [g.id for g in current_user.groups]
+        if not user_group_ids:
             return []
-        stmt = stmt.where(Workflow.id.in_(permitted_ids))
+        permitted_subq = select(workflow_permissions.c.workflow_id).where(
+            workflow_permissions.c.group_id.in_(user_group_ids)
+        )
+        stmt = stmt.where(Workflow.id.in_(permitted_subq))
 
     # Sorting
     valid_sort_fields = {
@@ -231,7 +229,12 @@ async def list_workflows(
 
     # A2: pagination
     offset = (page - 1) * page_size
-    count_stmt = select(func.count(func.distinct(Workflow.id))).select_from(stmt.subquery())
+    # N12: count the filtered ids. The previous form selected count(distinct
+    # Workflow.id) while selecting from an anonymous subquery, which made
+    # SQLAlchemy add the workflows table again (cartesian product) and count
+    # every workflow instead of the filtered set.
+    count_subq = stmt.order_by(None).with_only_columns(Workflow.id).subquery()
+    count_stmt = select(func.count()).select_from(count_subq)
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
 
@@ -239,12 +242,19 @@ async def list_workflows(
     result = await db.execute(stmt)
     rows = result.all()
 
-    # Load allowed groups for each workflow
-    group_stmt = select(Workflow).options(selectinload(Workflow.allowed_groups))
-    if current_user.role not in ("admin", "developer"):
-        group_stmt = group_stmt.where(Workflow.id.in_([r.id for r in rows]))
-    result = await db.execute(group_stmt)
-    groups_by_wf = {w.id: w.allowed_groups for w in result.scalars().all()}
+    # Load allowed groups only for the workflows on this page (N12: previously
+    # this loaded every workflow for admin/developer users).
+    groups_by_wf: dict[int, list[dict]] = {}
+    if rows:
+        group_stmt = (
+            select(workflow_permissions.c.workflow_id, Group.id, Group.name)
+            .join(Group, Group.id == workflow_permissions.c.group_id)
+            .where(workflow_permissions.c.workflow_id.in_([r.id for r in rows]))
+            .order_by(Group.id.asc())
+        )
+        group_result = await db.execute(group_stmt)
+        for wf_id, group_id, group_name in group_result.all():
+            groups_by_wf.setdefault(wf_id, []).append({"id": group_id, "name": group_name})
 
     # Check security permissions
     from app.services.query_security_service import query_security_service
@@ -252,10 +262,7 @@ async def list_workflows(
     
     workflows = []
     for row in rows:
-        # Skip workflows user doesn't have access to
-        if not has_access and row.id not in permitted_ids:
-            continue
-            
+        # Non-managers are already limited to group-permitted workflows in SQL.
         workflows.append({
             "id": row.id,
             "name": row.name,
@@ -270,7 +277,7 @@ async def list_workflows(
             "steps_count": row.steps_count,
             "runs_count": row.runs_count,
             "created_at": row.created_at,
-            "allowed_groups": [{"id": g.id, "name": g.name} for g in groups_by_wf.get(row.id, [])]
+            "allowed_groups": groups_by_wf.get(row.id, [])
         })
     
     return {

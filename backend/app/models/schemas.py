@@ -18,6 +18,13 @@ from app.models.auth import workflow_permissions
 class Workflow(Base):
     __tablename__ = "workflows"
 
+    # N12: indexes for tenant, status and date filters used by the list/search API.
+    __table_args__ = (
+        Index("idx_workflows_tenant_active", "tenant_id", "is_active"),
+        Index("idx_workflows_tenant_published", "tenant_id", "is_published"),
+        Index("idx_workflows_created_at", "created_at"),
+    )
+
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
     name = Column(String(255), nullable=False, index=True)
@@ -106,6 +113,13 @@ class WorkflowStep(Base):
 
 class WorkflowRun(Base):
     __tablename__ = "workflow_runs"
+
+    # N12: indexes for tenant/status/date filters and per-workflow lookups.
+    __table_args__ = (
+        Index("idx_workflow_runs_tenant_status", "tenant_id", "status"),
+        Index("idx_workflow_runs_tenant_created", "tenant_id", "created_at"),
+        Index("idx_workflow_runs_workflow_id", "workflow_id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True)
@@ -211,6 +225,8 @@ class Task(Base):
         Index("idx_tasks_status", "status"),
         Index("idx_tasks_assigned_user", "assigned_to_user_id"),
         Index("idx_tasks_workflow_run", "workflow_run_id"),
+        Index("idx_tasks_tenant_status", "tenant_id", "status"),
+        Index("idx_tasks_created_at", "created_at"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -319,6 +335,12 @@ class Notification(Base):
 
 class Schedule(Base):
     __tablename__ = "schedules"
+
+    # N12: index for the enabled/next-run lookup used by the scheduler.
+    __table_args__ = (
+        Index("idx_schedules_enabled_next_run", "is_enabled", "next_run_at"),
+        Index("idx_schedules_workflow_id", "workflow_id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     workflow_id = Column(Integer, ForeignKey("workflows.id"), nullable=False)

@@ -11,7 +11,7 @@ from typing import Dict, Any, Optional, List
 import httpx
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import text as sa_text, select
+from sqlalchemy import text as sa_text, select, func
 
 logger = logging.getLogger(__name__)
 
@@ -1930,16 +1930,39 @@ class CmdbLookupExecutor(BaseExecutor):
         if not ci_type:
             raise ValueError(f"CI type with id {ci_type_id} not found")
 
-        # M12 fix: for "first" match mode, limit the query to reduce memory usage.
-        # For "all" mode with lookup_fields, we still load all items of the type
-        # but apply a reasonable cap (10k) to prevent OOM on very large types.
-        # TODO: push equality filters into SQL via JSONB operators for better perf.
-        max_items = 1 if match_mode == "first" else 10000
+        # N12: push equality filters on ci_data into SQL with JSONB text extraction
+        # instead of loading every item of the type and filtering in Python. The SQL
+        # comparison is case-insensitive, which is a superset of the Python str()
+        # equality check below -- any extra rows are removed by the Python pass.
+        # Fields with a fallback ("name", "status") stay in Python to keep the
+        # exact fallback semantics.
+        push_conditions = []
+        for criterion in lookup_fields:
+            op = str(criterion.get("operator", "=")).lower().strip()
+            if op not in ("=", "eq"):
+                continue
+            field_key = criterion.get("field_key", "")
+            if not field_key or field_key in ("name", "status"):
+                continue
+            lookup_value = self._interpolate_value(criterion.get("value", ""), input_data)
+            if lookup_value is None or isinstance(lookup_value, (dict, list)):
+                continue
+            push_conditions.append(
+                func.lower(ConfigurationItem.ci_data[field_key].as_string())
+                == str(lookup_value).lower()
+            )
+
+        # Cap rows loaded in memory (10k) to prevent OOM on very large types. The
+        # SQL pushdown keeps equality lookups small. "first" mode stops at the first
+        # Python-level match, so it no longer misses matches beyond the first rows.
+        max_items = 10000
         items_stmt = (
             select(ConfigurationItem)
             .where(ConfigurationItem.type_id == ci_type_id)
-            .limit(max_items + 1)  # +1 to detect if we hit the cap
         )
+        if push_conditions:
+            items_stmt = items_stmt.where(*push_conditions)
+        items_stmt = items_stmt.limit(max_items + 1)  # +1 to detect if we hit the cap
         items_result = await db.execute(items_stmt)
         all_items = items_result.scalars().all()
 

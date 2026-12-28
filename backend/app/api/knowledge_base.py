@@ -190,6 +190,26 @@ async def _load_helpful_counts(db: AsyncSession, article_ids):
     return {article_id: count for article_id, count in result.all()}
 
 
+async def _load_allowed_groups_map(db: AsyncSession, article_ids):
+    """Return {article_id: [Group, ...]} for all articles in one query (N12).
+
+    Replaces per-article group queries (N+1) in the KB admin list and export.
+    """
+    if not article_ids:
+        return {}
+    stmt = (
+        select(kb_article_permissions.c.article_id, Group)
+        .join(Group, Group.id == kb_article_permissions.c.group_id)
+        .where(kb_article_permissions.c.article_id.in_(article_ids))
+        .order_by(Group.id.asc())
+    )
+    result = await db.execute(stmt)
+    groups_by_article = {}
+    for article_id, group in result.all():
+        groups_by_article.setdefault(article_id, []).append(group)
+    return groups_by_article
+
+
 def _revision_to_dict(rev: KnowledgeBaseArticleRevision) -> dict:
     return {
         "id": rev.id,
@@ -339,13 +359,10 @@ async def list_kb_articles_admin(
     result = await db.execute(stmt)
     articles = result.scalars().all()
 
-    # Load allowed groups for each article
+    # Load allowed groups for all articles in one query (N12: was N+1)
+    groups_by_article = await _load_allowed_groups_map(db, [a.id for a in articles])
     for article in articles:
-        grp_stmt = select(Group).join(
-            kb_article_permissions, kb_article_permissions.c.group_id == Group.id
-        ).where(kb_article_permissions.c.article_id == article.id)
-        grp_result = await db.execute(grp_stmt)
-        article.allowed_groups = grp_result.scalars().all()
+        article.allowed_groups = groups_by_article.get(article.id, [])
 
     counts = await _load_helpful_counts(db, [a.id for a in articles])
     return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
@@ -363,14 +380,11 @@ async def export_kb_articles(
     result = await db.execute(stmt)
     articles = result.scalars().all()
 
+    # Load allowed groups for all articles in one query (N12: was N+1)
+    groups_by_article = await _load_allowed_groups_map(db, [a.id for a in articles])
     exported = []
     for article in articles:
-        # Load allowed groups
-        grp_stmt = select(Group).join(
-            kb_article_permissions, kb_article_permissions.c.group_id == Group.id
-        ).where(kb_article_permissions.c.article_id == article.id)
-        grp_result = await db.execute(grp_stmt)
-        allowed_groups = grp_result.scalars().all()
+        allowed_groups = groups_by_article.get(article.id, [])
 
         exported.append({
             "title": article.title,
