@@ -156,7 +156,6 @@ If LDAP is configured, users can authenticate with LDAP credentials.
 | `POST` | `/auth/register` | Register new user |
 | `PUT` | `/auth/users/{id}` | Update user (admin) |
 | `DELETE` | `/auth/users/{id}` | Deactivate user (admin) |
-| `POST` | `/auth/reset-password` | Reset password |
 | `GET` | `/auth/me` | Get current user profile |
 | `PUT` | `/auth/me/password` | Change own password |
 
@@ -187,8 +186,8 @@ If LDAP is configured, users can authenticate with LDAP credentials.
 ## Related Documentation
 
 - [LDAP Integration](./ldap-integration.md)
-- [Roles and Permissions](../features/permissions.md)
-- [Security Guide](../security/overview.md)
+- [Table and Field Security](./table-field-security.md)
+- [Production Security](../deployment/production.md)
 
 ---
 

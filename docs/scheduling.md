@@ -13,13 +13,14 @@ Phase 4 adds comprehensive scheduling and trigger capabilities to the workflow s
 
 ### 2. Webhook Triggers
 - **Endpoint**: `POST /api/webhook/{workflow_id}`
-- **Authentication**: Optional `X-Webhook-Secret` header
+- **Authentication**: Required `X-Webhook-Secret` header matching `WEBHOOK_SECRET` (fails closed: 401 when no secret is configured or the header is missing, 403 when it does not match)
 - **Payload**: Any JSON payload is passed to the workflow as input data
 - **Use Case**: External system notifications, event-driven workflows
+- **Idempotency**: Send `X-Idempotency-Key` to replay the stored `run_id` for 15 minutes
 
 ### 3. External API Triggers
-- **Endpoint**: `POST /api/api/trigger/{workflow_id}`
-- **Authentication**: Optional `X-API-Key` header
+- **Endpoint**: `POST /api/trigger/{workflow_id}`
+- **Authentication**: Required `X-Api-Key` header carrying a valid personal API token (401 when missing or invalid)
 - **Input Data**: Custom JSON payload
 - **Use Case**: Integration with other systems, programmatic triggers
 
@@ -41,8 +42,8 @@ Body: { "event": "...", "data": {...} }
 
 ### External API
 ```
-POST /api/api/trigger/{workflow_id}
-Headers: X-API-Key: <key>
+POST /api/trigger/{workflow_id}
+Headers: X-Api-Key: <token>
 Body: { "input_data": {...} }
 ```
 
@@ -53,7 +54,7 @@ POST   /api/admin/schedules              - Create schedule
 PUT    /api/admin/schedules/{id}         - Update schedule
 DELETE /api/admin/schedules/{id}         - Delete schedule
 POST   /api/admin/schedules/{id}/test    - Test trigger schedule
-GET    /api/webhook/schedules/status     - Get active schedule status
+GET    /api/schedules/status             - Get active schedule status
 ```
 
 ## Cron Expression Examples
@@ -90,18 +91,18 @@ curl -X POST http://localhost:8000/api/webhook/1 \
   -d '{"test": true}'
 
 # Test external API
-curl -X POST http://localhost:8000/api/api/trigger/1 \
+curl -X POST http://localhost:8000/api/trigger/1 \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: mykey" \
+  -H "X-Api-Key: <personal-api-token>" \
   -d '{"input_data": {"manual": true}}'
 ```
 
 ## Security Considerations
 
-1. **Webhook Authentication**: Use `X-Webhook-Secret` header to verify requests
-2. **API Key Authentication**: Use `X-API-Key` header for external triggers
+1. **Webhook Authentication**: Set `WEBHOOK_SECRET` and send the same value in `X-Webhook-Secret`; requests fail closed when the secret is not configured
+2. **API Key Authentication**: Use `X-Api-Key` with a personal API token for external triggers
 3. **Workflow Validation**: Only active workflows can be triggered
-4. **Rate Limiting**: Consider implementing rate limits for webhook endpoints
+4. **Rate Limiting**: Inbound `/webhook/*` and `/api/trigger/*` calls are rate limited per source IP (120 requests per 60 seconds, in-process)
 
 ## Integration Examples
 

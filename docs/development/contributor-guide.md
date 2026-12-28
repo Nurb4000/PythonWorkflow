@@ -318,12 +318,9 @@ Contributors are recognized in:
 - [Architecture Overview](./architecture.md)
 - [Adding Features](./adding-features.md)
 - [Testing Guide](./testing.md)
-- [Coding Standards](./coding-standards.md)
+- [Internationalization (i18n)](./i18n.md)
 
 ---
 
 *Thank you for contributing to Instant Workflow!*
 
-## Related Documentation
-
-- [Internationalization (i18n)](./i18n.md)

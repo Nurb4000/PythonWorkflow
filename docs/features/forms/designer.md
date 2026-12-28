@@ -294,8 +294,6 @@ Forms track versions automatically:
 | `POST` | `/forms` | Create form (admin/developer) |
 | `PUT` | `/forms/{id}` | Update form (admin/developer) |
 | `DELETE` | `/forms/{id}` | Delete form (admin) |
-| `POST` | `/forms/{id}/publish` | Publish form |
-| `POST` | `/forms/{id}/deactivate` | Deactivate form |
 | `POST` | `/forms/{id}/submit` | Submit data to form |
 
 ---

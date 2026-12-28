@@ -291,7 +291,7 @@ Alert on:
 
 ## Related Documentation
 
-- [Docker Deployment](../deployment/docker.md)
+- [Docker Deployment](../docker-deployment.md)
 - [Production Setup](../deployment/production.md)
 - [Monitoring and Logs](./monitoring.md)
 

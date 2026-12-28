@@ -180,10 +180,6 @@ Most operations can be reversed:
 
 ## Related Documentation
 
-- [Deprecation Flow](../governance/deprecation.md)
 - [Ownership Management](../administration/user-management.md)
-- [Tagging System](../features/field-library/overview.md)
-
----
-
-*Next: [Search API Reference](../api/search.md)*
+- [Field Library / Tagging](../features/field-library/overview.md)
+- [Unified Search](../../README.md)

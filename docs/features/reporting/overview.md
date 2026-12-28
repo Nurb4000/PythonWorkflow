@@ -100,34 +100,26 @@ GROUP BY form_id;
 
 ## Scheduled Exports
 
-### Configuration
-
-1. Open report
-2. Click **Schedule** tab
-3. Set cron expression (e.g., `0 9 * * 1` for Monday 9 AM)
-4. Add recipients
-5. Choose format
-6. Save
+Scheduled delivery is configured through the admin API (there is no dedicated schedule screen in the UI yet). See [Scheduled Exports](./scheduled-exports.md) for the endpoints and payload fields.
 
 ### Delivery
 
-Reports are:
-1. Generated at scheduled time
-2. Attached to email
-3. Sent to configured recipients
-4. Logged in admin dashboard
+On each cron run the server:
+1. Executes the report's SQL VIEW query
+2. Writes the result to `exports/reports/` under `DATA_DIR` (default `backend_data`)
+3. Emails the recipients, attaching the file when `include_attachment` is true and rows exist
+4. Records a run row (`status`, `rows_exported`, `email_sent`, `output_path`) visible through `GET /{report_id}/history`
 
 ### Email Template
 
-Customize email content:
+`subject_template` and `body_template` support `{report_name}`, `{date}`, `{period_start}`, `{period_end}` and `{record_count}`. `period_start` and `period_end` currently both resolve to the run date. Example:
 
 ```
 Subject: {report_name} - {date}
 
 Body:
-Please find attached the {report_name} report for {period}.
-
-Questions? Contact admin@example.com.
+Please find attached the {report_name} report for {period_start} to {period_end}.
+Total records: {record_count}.
 ```
 
 ---
@@ -168,8 +160,14 @@ Dashboard-card embedding and scheduled delivery are not implemented yet; use the
 | `PUT` | `/reports/{id}` | Update report (admin) |
 | `DELETE` | `/reports/{id}` | Delete report (admin) |
 | `POST` | `/reports/{id}/execute` | Execute report manually (used by Run & Visualize) |
+| `GET` | `/scheduled` | List scheduled deliveries (admin) |
+| `POST` | `/{report_id}/schedule` | Create or replace the schedule for a report (admin) |
+| `PUT` | `/{report_id}/schedule` | Update the schedule (admin) |
+| `DELETE` | `/{report_id}/schedule` | Delete the schedule (admin) |
+| `POST` | `/{report_id}/run-now` | Run the schedule immediately (admin) |
+| `GET` | `/{report_id}/history` | Paginated run history (admin) |
 
-Scheduling and export are definition fields (`schedule_cron`, `export_format`) but have no dedicated endpoints yet.
+`schedule_cron` and `export_format` remain on the report definition as legacy fields; scheduled deliveries are stored in the separate `scheduled_reports` table.
 
 ---
 

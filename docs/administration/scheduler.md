@@ -223,7 +223,7 @@ Configure email alerts for schedule failures:
 | `PUT` | `/admin/schedules/{id}` | Update schedule |
 | `DELETE` | `/admin/schedules/{id}` | Delete schedule |
 | `POST` | `/admin/schedules/{id}/test` | Test run schedule |
-| `GET` | `/admin/schedules/status` | Active schedule status |
+| `GET` | `/schedules/status` | Active schedule status |
 
 ---
 
@@ -242,7 +242,7 @@ Configure email alerts for schedule failures:
 ## Related Documentation
 
 - [Workflow Designer](../features/workflows/designer.md)
-- [Email Setup](./email-setup.md)
+- Email settings: Admin → Settings → Email
 - [Monitoring and Logs](./monitoring.md)
 
 ---

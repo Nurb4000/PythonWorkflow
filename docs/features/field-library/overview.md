@@ -123,11 +123,9 @@ Create → Active → Deprecated → Archived
 
 ## Related Documentation
 
-- [Creating Fields](./creating-fields.md)
-- [Using in Forms](../forms/using-library-fields.md)
-- [Using in CMDB](../cmdb/using-library-fields.md)
-- [Migration Guide](./migration.md)
+- [Forms Designer](../forms/designer.md)
+- [CMDB Overview](../cmdb/overview.md)
+- [Data Explorer](../data-explorer/visual-builder.md)
 
 ---
 
-*Next: [Creating Fields](./creating-fields.md)*

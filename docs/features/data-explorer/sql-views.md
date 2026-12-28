@@ -166,7 +166,6 @@ WHERE data->>'name' LIKE '%john%';
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/admin/views` | List all generated views |
-| `GET` | `/admin/views/{view_name}` | Get view DDL |
 | `POST` | `/admin/views/regenerate/form/{form_id}` | Regenerate form view |
 | `POST` | `/admin/views/regenerate/ci-type/{type_id}` | Regenerate CI view |
 | `DELETE` | `/admin/views/{view_name}` | Drop a view |
@@ -199,7 +198,6 @@ WHERE data->>'name' LIKE '%john%';
 
 - [Visual Query Builder](./visual-builder.md)
 - [Reporting Overview](../reporting/overview.md)
-- [Data Export](./export.md)
 
 ---
 

@@ -221,7 +221,7 @@ Tasks trigger notifications:
 | `POST` | `/tasks/{id}/reject` | Reject task with reason |
 | `PUT` | `/tasks/{id}` | Update task (admin) |
 | `DELETE` | `/tasks/{id}` | Delete task (admin) |
-| `POST` | `/portal/my-tasks` | Get my tasks (portal users) |
+| `GET` | `/portal/my-tasks` | Get my tasks (portal users) |
 
 ---
 
@@ -241,9 +241,9 @@ Tasks trigger notifications:
 
 - [Workflow Designer](./designer.md)
 - [Form Designer](../forms/designer.md)
-- [SLA/OLA Pause States](../../administration/sla-ola.md)
-- [Notifications](../../administration/email-setup.md)
+- [Workflow Designer](./designer.md)
+- Email settings: Admin → Settings → Email
 
 ---
 
-*Next: [Conditions and Routing](./conditions.md)*
+*Next: [Condition](./designer.md#condition)*

@@ -1,54 +1,79 @@
 # Scheduled Exports
 
 **Version:** 1.0+  
-**Last Updated:** 2026-08-25
+**Last Updated:** 2026-12-28
 
 ---
 
 ## Overview
 
-Automate report delivery via email or file export on a schedule. Use for:
+A **scheduled report delivery** runs a saved report definition on a cron
+schedule, writes the result to disk, and emails it to a list of recipients.
+Each report definition has at most one schedule (create/update are upsert-style).
 
-- **Weekly summaries** to stakeholders
-- **Monthly compliance** reports
-- **Daily backups** of critical data
-- **Real-time alerts** on specific conditions
+Scheduling is currently **admin API only**. There is no dedicated schedule
+screen in the frontend yet.
+
+Note: the scheduled-report router is mounted at the API root, so its backend
+paths are `/scheduled` and `/{report_id}/...` (public `/api/scheduled`, etc.). All endpoints are admin-only and return 404 when a
+report or its schedule does not exist.
 
 ---
 
-## Creating a Scheduled Export
+## Configuration
 
-### 1. Define Report
+### Create or Replace a Schedule
 
-Create or select an existing report (see [Reporting Overview](./overview.md)).
+```http
+POST /api/{report_id}/schedule
+Content-Type: application/json
 
-### 2. Configure Schedule
+{
+  "name": "Weekly server report",
+  "cron_expression": "0 9 * * 1",
+  "timezone": "UTC",
+  "format": "csv",
+  "recipients": "ops@example.com, boss@example.com",
+  "subject_template": "{report_name} - {date}",
+  "body_template": "Please find attached the {report_name} report for {period_start} to {period_end}.",
+  "include_attachment": true,
+  "enabled": true
+}
+```
 
-In report settings, navigate to **Schedule** tab:
+| Field | Required | Description |
+|-------|----------|-------------|
+| `cron_expression` | yes | 5-field cron `minute hour day-of-month month day-of-week` |
+| `recipients` | yes | Comma-separated email addresses (empty is rejected with 400) |
+| `format` | no | `csv` (default), `json`, or `excel`. `excel` is accepted but written as CSV because no xlsx library is installed |
+| `timezone` | no | Schedule timezone, default `UTC` |
+| `subject_template` | no | Default `{report_name} - {date}` |
+| `body_template` | no | Plain-text email body; a short default is used when empty |
+| `include_attachment` | no | Attach the generated file when rows exist (default `true`) |
+| `enabled` | no | Register the cron job (default `true`) |
+| `name` | no | Label for the schedule |
 
-| Setting | Description | Example |
-|---------|-------------|---------|
-| **Enable** | Turn scheduling on/off | `true` |
-| **Cron Expression** | When to run | `0 9 * * 1` (Monday 9 AM) |
-| **Timezone** | Schedule timezone | `UTC`, `US/Eastern` |
-| **Format** | Output format | `csv`, `json`, `excel` |
-| **Recipients** | Email addresses | `admin@example.com, boss@company.com` |
-| **Subject** | Email subject line | `{report_name} - {date}` |
-| **Body** | Email message | Custom template |
-| **Attachment** | Include report file | `true` / `false` |
+Posting again for the same report updates the existing schedule.
 
-### 3. Test Schedule
+### Update a Schedule
 
-Click **Run Now** to test without waiting for schedule.
+```http
+PUT /api/{report_id}/schedule
+Content-Type: application/json
 
-**Verify:**
-- Report generates correctly
-- Email sends successfully
-- Attachment is valid
+{"cron_expression": "30 8 * * 1-5", "enabled": false}
+```
 
-### 4. Save Schedule
+Only supplied fields change. An invalid cron expression, unsupported format or
+empty recipients returns HTTP 400.
 
-Click **Save**. Schedule is active immediately.
+### Delete a Schedule
+
+```http
+DELETE /api/{report_id}/schedule
+```
+
+Removes the schedule and its scheduler job.
 
 ---
 
@@ -66,8 +91,6 @@ Standard 5-field cron format:
 * * * * *
 ```
 
-### Common Patterns
-
 | Expression | Description |
 |------------|-------------|
 | `0 9 * * *` | Daily at 9:00 AM |
@@ -77,162 +100,100 @@ Standard 5-field cron format:
 | `0 0 * * 0` | Sundays at midnight |
 | `0 8,17 * * 1-5` | Weekdays at 8 AM and 5 PM |
 
-**Timezone:** Schedules use the configured timezone. Convert expressions accordingly.
+A value with any field count other than 5 is rejected with HTTP 400.
 
 ---
 
-## Email Delivery
+## Delivery
 
-### Recipient Management
+On each run (scheduled or manual) the server:
 
-**Add recipients:**
-- Comma-separated emails in schedule configuration
-- Or select from user list (if integrated)
+1. Executes the report definition's SQL VIEW query (`report_definitions`).
+2. Writes the result to `exports/reports/` under `DATA_DIR` (default
+   `backend_data`) as `<report name>_<UTC timestamp>.csv` or `.json`.
+3. Emails the recipients through the configured SMTP settings:
+   - With `include_attachment: true` and non-empty rows: attaches the file
+     (`text/csv`) and adds a short HTML preview.
+   - Otherwise: sends a plain-text email.
+4. Stores a run row (`scheduled_report_runs`) with `status`
+   (`success`/`failed`), `rows_exported`, `email_sent`, `error`, `output_path`,
+   `triggered_by` (`schedule`/`manual`) and timing, and updates the schedule's
+   `last_run_at` / `last_status`.
 
-**Remove recipients:**
-- Edit schedule → delete email
-- Or disable schedule entirely
+Template variables available in subject/body:
+`{report_name}`, `{date}`, `{period_start}`, `{period_end}`, `{record_count}`.
+`period_start` and `period_end` currently both resolve to the run date.
 
-### Email Template
+### Run Now (test)
 
-Customize email content:
-
-```
-Subject: {report_name} - {date:YYYY-MM-DD}
-
-Dear {recipient},
-
-Please find attached the {report_name} report for the period 
-{period_start} to {period_end}.
-
-Summary:
-- Total records: {record_count}
-- Average value: {average_value}
-- Trend: {trend_direction}
-
-Questions? Contact admin@example.com.
-
-Best regards,
-Automated Reporting System
+```http
+POST /api/{report_id}/run-now
 ```
 
-**Variables:**
-- `{report_name}` — Report name
-- `{date}` — Current date (format: `YYYY-MM-DD`)
-- `{period_start}` — Start of reporting period
-- `{period_end}` — End of reporting period
-- `{record_count}` — Number of rows in report
-- `{recipient}` — Email address of recipient
+Runs the schedule's delivery immediately with `triggered_by: "manual"` and
+returns the serialized run (including `output_path` and any error).
 
-### Delivery Confirmation
+### Files and Retention
 
-Admin receives confirmation email when:
-- Schedule runs successfully
-- Schedule fails (with error details)
-
-**Configure:** Admin → Settings → Email Notifications
+Exported files stay under `<DATA_DIR>/exports/reports/`. The helper
+`scheduled_report_service.cleanup_old_exports()` removes files older than
+`scheduled_export_retention_days` (default 30), but it is **not yet wired to a
+scheduler job** — prune the directory yourself or call the helper from a
+maintenance task. There is no download endpoint or export-history screen yet;
+`output_path` in the run history points to the file on the server.
 
 ---
 
-## File Export
+## Monitoring
 
-### Export Locations
+### Schedule Status
 
-Exported files are stored in:
-
-```
-backend/backend_data/exports/
-├── reports/
-│   ├── weekly_server_inventory_2026-08-25.csv
-│   ├── monthly_compliance_2026-08-01.xlsx
-│   └── daily_backup_2026-08-25.json
+```http
+GET /api/scheduled
 ```
 
-### Retention
+Returns every schedule with `enabled`, `last_run_at`, `last_status` and
+`next_run_at` (from the scheduler job, when registered).
 
-Configure file retention:
+### Run History
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `export_retention_days` | 30 | Days to keep exported files |
-| `export_cleanup_hour` | 3 AM | Time to run cleanup |
-
-**Cleanup script:** Runs daily, deletes files older than retention period.
-
-### Download Exports
-
-Admins can download past exports:
-
-1. Admin → Reports → Export History
-2. Filter by date range
-3. Click **Download** on desired export
-
----
-
-## Monitoring Scheduled Exports
-
-### View Schedule Status
-
-1. Admin → Reports → Scheduled Exports
-2. See:
-   - **Next run time**
-   - **Last run status** (success/failure)
-   - **Run history** (last 10 executions)
-
-### Alert on Failure
-
-Configure email alerts for failed exports:
-
-```python
-# In settings
-export_failure_alert_email = "ops@example.com"
-export_failure_alert_threshold = 3  # Alert after 3 consecutive failures
+```http
+GET /api/{report_id}/history?page=1&page_size=50
 ```
 
-### Log Analysis
+Paginated newest-first run rows (`page_size` 1–200, max 200).
 
-Check backend logs for export errors:
+### Logs
 
 ```bash
-docker compose logs backend | grep "export"
+docker compose logs backend | grep "Scheduled report"
 ```
 
-**Common errors:**
-- SMTP delivery failure
-- File generation timeout
-- Permission denied on export directory
+No dedicated failure-alert settings exist; failures are recorded on the run row
+(`status: failed`, `error`) and `last_status` of the schedule.
 
 ---
 
 ## Troubleshooting
 
-### Export not running
+### Export Not Running
 
-**Check:**
-- Schedule is enabled
-- Cron expression is valid
-- Timezone is correct
-- No conflicting schedules
+- Check the schedule is `enabled: true` and the cron has 5 fields.
+- Confirm the scheduler registered the job (`next_run_at` is not null after
+  create/update; the job id is `scheduled_report_<schedule id>`).
+- Use **Run Now** to test immediately.
 
-**Test:** Click "Run Now" to verify execution.
+### Email Not Delivered
 
-### Email not delivered
+- Check SMTP settings in **Admin → Settings → Email**.
+- Verify recipient addresses are comma-separated and non-empty.
+- Inspect the run row: `email_sent` shows whether the send succeeded.
 
-**Check:**
-- SMTP settings configured (Admin → Settings → Email)
-- Recipient emails are valid
-- Email server is accessible
+### Empty Export or Failed Run
 
-**Test:** Send test email from Settings page.
-
-### Attachment missing
-
-**Check:**
-- Report generated successfully
-- File size within limits (default: 10 MB)
-- Format is supported
-
-**Fix:** Reduce report size or increase limit in settings.
+- Run the report manually via `POST /api/reports/{report_id}/execute` to verify
+  the SQL VIEW and report filters.
+- See `error` on the run row (for example an invalid view or column).
 
 ---
 
@@ -240,33 +201,17 @@ docker compose logs backend | grep "export"
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/reports/scheduled` | List scheduled exports |
-| `POST` | `/reports/{id}/schedule` | Configure schedule |
-| `PUT` | `/reports/{id}/schedule` | Update schedule |
-| `DELETE` | `/reports/{id}/schedule` | Disable schedule |
-| `POST` | `/reports/{id}/run-now` | Test run immediately |
-| `GET` | `/reports/{id}/history` | View run history |
-
----
-
-## Best Practices
-
-1. **Start simple:** Begin with daily exports, adjust frequency as needed
-2. **Test thoroughly:** Run manually before relying on automation
-3. **Monitor delivery:** Check email logs weekly for failures
-4. **Rotate retention:** Archive old exports to separate storage
-5. **Document schedules:** Maintain a registry of all scheduled exports
-6. **Backup configs:** Export schedule configurations regularly
-7. **Review recipients:** Remove inactive emails quarterly
+| `GET` | `/scheduled` | List scheduled exports |
+| `POST` | `/{report_id}/schedule` | Create or replace the report's schedule |
+| `PUT` | `/{report_id}/schedule` | Update the schedule |
+| `DELETE` | `/{report_id}/schedule` | Delete the schedule |
+| `POST` | `/{report_id}/run-now` | Run the schedule immediately |
+| `GET` | `/{report_id}/history` | View paginated run history |
 
 ---
 
 ## Related Documentation
 
 - [Reporting Overview](./overview.md)
-- [Email Setup](../../administration/email-setup.md)
 - [Backup Procedures](../../administration/backups.md)
-
----
-
-*Next: [Bulk Operations](../bulk-operations.md)*
+- [Monitoring and Logs](../../administration/monitoring.md)

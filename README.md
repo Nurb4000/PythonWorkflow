@@ -98,7 +98,7 @@ A production-ready workflow automation platform with visual designer, AI-assiste
 - **Export Denylist**: CSV export hard-strips sensitive columns (`password_hash`, `ldap_dn`, `custom_data`, tokens, keys) via a secret-column denylist on top of table-level RBAC — prevents bulk-dumping secrets.
 
 ### Multi-Tenancy
-- **Shared-Schema Isolation**: Every tenant-owned row carries a `tenant_id`; all content queries (workflows, runs, tasks, forms, CMDB, KB, services, schedules, notifications, fields, reports, SQL views, marketplace, email log) are scoped to the caller's tenant at the SQL level
+- **Shared-Schema Isolation**: Tenant-owned rows carry a `tenant_id`. Workflows, their runs/steps/tasks, forms and notifications are scoped to the caller's tenant at the SQL level, and workflow access checks fail closed for every role. The remaining content tables (CMDB, KB, services, schedules, fields, reports, SQL views, marketplace, email log) do not carry `tenant_id` yet; that follow-on is tracked in the workplan (N1 phase 3)
 - **Per-Tenant Switching**: Send `X-Tenant-Id` on any request to operate as a member of another tenant; resolved and membership-validated by `get_current_user`, then applied by `scope_current_tenant` — no per-endpoint changes needed
 - **Multiple Tenants Per User**: `user_tenants` association table lets a user belong to several tenants while `User.tenant_id` remains their default/primary tenant
 - **Tenant Provisioning API**: Admin-only CRUD over `Tenant` records (create/list/get/update) with unique-slug enforcement (409) and not-found (404)
@@ -178,7 +178,7 @@ A production-ready workflow automation platform with visual designer, AI-assiste
 - **Sync & Authenticate**: Sync users/groups from LDAP; authenticate against LDAP
 
 ### Search, Lookup & Audit
-- **Unified Search**: `POST /search` across workflows, forms, and CI items
+- **Unified Search**: `GET /search` across workflows, forms, field definitions, CI types and CI items
 - **Lookup**: Resolve users (`/lookup/users`) and CI items (`/lookup/ci-items`) by field, or run a custom lookup (`/lookup/perform`)
 - **Audit Trails**: Entity-level (`/audit/{entity_type}/{entity_id}`) and user-level (`/audit/user/{user_id}`) audit history
 
@@ -344,9 +344,9 @@ GET    /admin/stats                  # Workflow statistics
 GET    /admin/runs                   # All workflow runs with node summary
 GET    /admin/schedules              # List schedules
 POST   /admin/schedules              # Create schedule
-PUT    /admin/schedules/:id          # Update schedule
-DELETE /admin/schedules/:id          # Delete schedule
-POST   /admin/schedules/:id/test     # Test schedule trigger
+PUT    /admin/schedules/{schedule_id} # Update schedule
+DELETE /admin/schedules/{schedule_id} # Delete schedule
+POST   /admin/schedules/{schedule_id}/test # Test schedule trigger
 ```
 
 ### Tenants

@@ -317,12 +317,12 @@ Or view in Admin Dashboard → System Logs.
 
 ## Related Documentation
 
-- [Step Types Reference](./steps.md)
-- [Conditions and Routing](./conditions.md)
+- [Step Types Reference](#step-types-reference)
+- [Condition](#condition)
 - [Human Tasks](./human-tasks.md)
 - [Field Library](../field-library/overview.md)
 - [Lookup Fields](../forms/lookup-fields.md)
 
 ---
 
-*Next: [Step Types Reference](./steps.md)*
+*Next: [Step Types Reference](#step-types-reference)*

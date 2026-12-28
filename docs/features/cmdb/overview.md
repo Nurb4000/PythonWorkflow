@@ -267,12 +267,12 @@ View history:
 
 ## Related Documentation
 
-- [CI Types Guide](./ci-types.md)
-- [CI Items Management](./items.md)
-- [Relationships Deep Dive](./relationships.md)
-- [Bulk Import/Export](./bulk-import.md)
+- [CI Types Guide](#ci-type)
+- [CI Items Management](#creating-configuration-items)
+- [Relationships Deep Dive](#relationships)
+- [Bulk Import/Export](#bulk-importexport)
 - [Field Library](../field-library/overview.md)
 
 ---
 
-*Next: [CI Types Guide](./ci-types.md)*
+*Next: [CI Types Guide](#ci-type)*

@@ -268,7 +268,7 @@ Before submitting PR:
 
 - [Architecture Overview](./architecture.md)
 - [Testing Guide](./testing.md)
-- [Coding Standards](./coding-standards.md)
+- [Contributor Guide](./contributor-guide.md)
 
 ---
 
