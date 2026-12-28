@@ -482,7 +482,7 @@ export const Marketplace: React.FC = () => {
                     padding: '0.25rem 0.75rem',
                     borderRadius: '12px',
                     border: '1px solid #ddd',
-                    background: '#f8f9fa',
+                    background: 'var(--surface-alt)',
                     cursor: 'pointer',
                     fontSize: '0.8rem',
                     color: '#555',
@@ -1006,7 +1006,7 @@ export const Marketplace: React.FC = () => {
                     )}
 
                     {auditResult && (
-                      <div style={{ background: '#f8f9fa', padding: '1rem', borderRadius: '6px' }}>
+                      <div style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '6px' }}>
                         <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>Security Review</h4>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>

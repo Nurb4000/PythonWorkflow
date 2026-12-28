@@ -297,7 +297,7 @@ export const GroupsPage: React.FC = () => {
           zIndex: 1000
         }}>
           <div style={{
-            background: 'white',
+            background: 'var(--surface)',
             borderRadius: '8px',
             padding: '2rem',
             maxWidth: '500px',

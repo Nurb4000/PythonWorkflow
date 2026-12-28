@@ -10,6 +10,11 @@ history and are not listed here.
 
 ### Added
 
+- **T5.6 — Frontend theme / dark mode (`index.css`, `ThemeToggle.tsx`, `index.html`, `App.tsx`, `SettingsPage.tsx`).** Added CSS design tokens (`:root` light values + `[data-theme="dark"]` overrides) and replaced hardcoded light surfaces across CSS and 20 TSX files with variables. New `ThemeToggle` component (nav bar + Settings > Appearance card) saves the choice in `localStorage` as `theme`; an inline script in `index.html` applies the saved or system-preferred theme before first paint. Verified in the running browser: toggle switches body/card/table/input colors and persists; Settings Appearance card, Task Detail Collaboration card, Sessions modal, and WorkflowDetail Dry Run button all render correctly in dark mode.
+- **Regression fix — `GET /auth/me` returned 500 (`api/auth.py`).** `list_member_tenants()` is async but was called without `await`, so the response contained a coroutine and JSON serialization failed (`'coroutine' object is not iterable`), which broke login in the UI. Now awaited; regression test added in `tests/test_auth_me_tenants.py`.
+
+### Added
+
 - **T3.6 — Workflow dry-run / simulation (`services/workflow_dry_run.py`, `api/workflows.py`, `WorkflowDetail.tsx`).** New `POST /workflows/{id}/dry-run` (body `{input_data}`) validates and simulates a workflow with sample input. It creates no run rows and executes no side effects: every step gets a mocked output (email/webhook/api_call/cmdb_update/human_task/form/etc. marked simulated), condition routes are evaluated with the sample input via the engine's condition evaluator, and the report lists per-step status/route/simulated output plus errors (unknown step types, custom-code syntax errors, missing target steps, bad condition expressions) and warnings (unsupported template references, unreachable steps). WorkflowDetail gets a **Dry Run** button with a sample-input prompt and a result panel. 5 tests in `tests/test_workflow_dry_run_t36.py`.
 
 ### Added

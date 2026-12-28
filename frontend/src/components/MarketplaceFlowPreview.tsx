@@ -275,7 +275,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
 
           <details>
             <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}>Step Definition (JSON)</summary>
-            <pre style={{ background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px', fontSize: '0.75rem', overflow: 'auto', maxHeight: '200px', marginTop: '0.5rem' }}>
+            <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.75rem', overflow: 'auto', maxHeight: '200px', marginTop: '0.5rem' }}>
               {JSON.stringify(selectedStep.definition, null, 2)}
             </pre>
           </details>

@@ -364,7 +364,7 @@ export const FieldManager: React.FC = () => {
                   required
                 />
                 {showTableDropdown && tableSchemas && (
-                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 10, maxHeight: '200px', overflow: 'auto', background: 'white', border: '1px solid #ddd', borderRadius: '4px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
+                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 10, maxHeight: '200px', overflow: 'auto', background: 'var(--surface)', border: '1px solid #ddd', borderRadius: '4px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
                     {tableSchemas
                       .filter(t => !tableSearch || t.display_name.toLowerCase().includes(tableSearch.toLowerCase()) || t.table.toLowerCase().includes(tableSearch.toLowerCase()))
                       .map(t => (
@@ -395,9 +395,9 @@ export const FieldManager: React.FC = () => {
               {!schemasLoading && currentTableSchema && (
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                   <label className="form-label">Existing Columns on "{currentTableSchema.display_name}"</label>
-                  <div style={{ background: '#f8f9fa', border: '1px solid #ddd', borderRadius: '4px', padding: '0.75rem', maxHeight: '200px', overflow: 'auto' }}>
+                  <div style={{ background: 'var(--surface-alt)', border: '1px solid #ddd', borderRadius: '4px', padding: '0.75rem', maxHeight: '200px', overflow: 'auto' }}>
                     <div style={{ marginBottom: '0.5rem' }}>
-                      <strong style={{ fontSize: '0.8rem', color: '#2c3e50' }}>Native Columns:</strong>
+                      <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>Native Columns:</strong>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
                         {currentTableSchema.native_columns.map(c => (
                           <code key={c.name} style={{ background: '#e9ecef', padding: '0.15rem 0.4rem', borderRadius: '3px', fontSize: '0.75rem' }}>
@@ -408,7 +408,7 @@ export const FieldManager: React.FC = () => {
                     </div>
                     {(currentTableSchema.custom_fields?.length || 0) > 0 && (
                       <div>
-                        <strong style={{ fontSize: '0.8rem', color: '#2c3e50' }}>Custom Fields:</strong>
+                        <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>Custom Fields:</strong>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
                           {currentTableSchema.custom_fields.map(cf => (
                             <code key={cf.field_key} style={{ background: '#d1ecf1', padding: '0.15rem 0.4rem', borderRadius: '3px', fontSize: '0.75rem' }}>

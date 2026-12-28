@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useBranding } from '../components/Branding'
+import { ThemeToggle } from '../components/ThemeToggle'
 
 const API_URL = '/api'
 
@@ -641,6 +642,13 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {message && <div className={messageType === 'error' ? 'error' : 'success'} style={{ marginBottom: '1rem' }}>{message}</div>}
+
+      <CollapsibleCard title="Appearance" defaultOpen={false}>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
+          Switch between light and dark theme. Your choice is saved in this browser.
+        </p>
+        <ThemeToggle />
+      </CollapsibleCard>
 
       <CollapsibleCard title="LLM Configuration" defaultOpen={false}>
         <form onSubmit={handleLLMUpdate}>

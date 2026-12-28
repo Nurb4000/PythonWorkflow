@@ -361,7 +361,7 @@ export const DataExplorer: React.FC = () => {
                 </div>
                 {aiQueryError && <div className="error" style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>{aiQueryError}</div>}
                 {aiQueryResponse && aiQueryResponse.action !== 'generate' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: '#fff', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
+                  <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: 'var(--surface)', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
                     {aiQueryResponse.explanation && <p>{aiQueryResponse.explanation}</p>}
                     {aiQueryResponse.tables_used?.length > 0 && <p><strong>Tables:</strong> {aiQueryResponse.tables_used.join(', ')}</p>}
                     {aiQueryResponse.filters_applied && <p><strong>Filters:</strong> {aiQueryResponse.filters_applied}</p>}
@@ -369,7 +369,7 @@ export const DataExplorer: React.FC = () => {
                     {aiQueryResponse.fixed_sql && (
                       <>
                         <p><strong>Fixed SQL:</strong></p>
-                        <pre style={{ whiteSpace: 'pre-wrap', background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px' }}>{aiQueryResponse.fixed_sql}</pre>
+                        <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>{aiQueryResponse.fixed_sql}</pre>
                       </>
                     )}
                   </div>
@@ -377,7 +377,7 @@ export const DataExplorer: React.FC = () => {
               </div>
 
               {visualQuery.table && (
-                <div style={{ marginBottom: '1rem', padding: '0.5rem', background: '#f8f9fa', borderRadius: '4px', fontSize: '0.875rem' }}>
+                <div style={{ marginBottom: '1rem', padding: '0.5rem', background: 'var(--surface-alt)', borderRadius: '4px', fontSize: '0.875rem' }}>
                   <strong>Available tables:</strong>{' '}
                   {(tables || []).map(t => (
                     <code key={t.table} style={{ margin: '0 0.25rem' }}>{t.table}</code>

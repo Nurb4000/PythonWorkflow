@@ -114,7 +114,7 @@ export const WorkflowImportExport: React.FC = () => {
 
         {/* Import Options */}
         {filename && (
-          <div style={{ background: '#f8f9fa', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
+          <div style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
             <h4 style={{ marginTop: 0, marginBottom: '1rem' }}>Import Options</h4>
             <div className="grid grid-2">
               <div className="form-group">

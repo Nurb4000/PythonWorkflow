@@ -89,7 +89,7 @@ export const DataMaintenanceConsole: React.FC = () => {
               
               {/* Edit Form */}
               {editingRow && (
-                <div className="card" style={{ marginBottom: '1rem', backgroundColor: '#f8f9fa' }}>
+                <div className="card" style={{ marginBottom: '1rem', backgroundColor: 'var(--surface-alt)' }}>
                   <div className="card-header">
                     <h4 className="card-title">Edit Row #{editingRow.id}</h4>
                   </div>

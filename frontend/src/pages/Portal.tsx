@@ -228,7 +228,7 @@ export const Portal: React.FC = () => {
                   <div key={article.id} style={{
                     display: 'flex', alignItems: 'center', gap: '0.6rem',
                     padding: '0.5rem 0.75rem', borderRadius: '4px',
-                    backgroundColor: '#f8f9fa', cursor: 'pointer',
+                    backgroundColor: 'var(--surface-alt)', cursor: 'pointer',
                   }} onClick={() => navigate(`/kb/${article.slug}`)}>
                     <span>📖</span>
                     <div style={{ flex: 1 }}>

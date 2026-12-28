@@ -284,7 +284,7 @@ export const SQLViewManager: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div style={{ marginTop: '1rem', padding: '1rem', background: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6' }}>
+              <div style={{ marginTop: '1rem', padding: '1rem', background: 'var(--surface-alt)', borderRadius: '6px', border: '1px solid #dee2e6' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                   <strong>{aiMode === 'generate' ? 'Generate View from Description' : aiMode === 'explain' ? 'Explain SQL' : 'Fix/Improve SQL'}</strong>
                   <button type="button" className="btn btn-sm btn-secondary" onClick={resetAi}>Close</button>
@@ -320,7 +320,7 @@ export const SQLViewManager: React.FC = () => {
 
                 {aiError && <div className="error" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>{aiError}</div>}
                 {aiResponse && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.75rem', background: '#fff', borderRadius: '4px', border: '1px solid #d4edda', fontSize: '0.85rem' }}>
+                  <div style={{ marginTop: '0.5rem', padding: '0.75rem', background: 'var(--surface)', borderRadius: '4px', border: '1px solid #d4edda', fontSize: '0.85rem' }}>
                     {aiResponse}
                   </div>
                 )}
@@ -341,9 +341,9 @@ export const SQLViewManager: React.FC = () => {
       )}
 
       {previewSql && (
-        <div className="card" style={{ marginBottom: '1.5rem', background: '#f8f9fa' }}>
+        <div className="card" style={{ marginBottom: '1.5rem', background: 'var(--surface-alt)' }}>
           <h3 className="card-title">SQL Preview</h3>
-          <pre style={{ background: '#fff', padding: '1rem', borderRadius: '4px', overflow: 'auto', fontSize: '0.85rem', fontFamily: 'monospace', border: '1px solid #ddd' }}>
+          <pre style={{ background: 'var(--surface)', padding: '1rem', borderRadius: '4px', overflow: 'auto', fontSize: '0.85rem', fontFamily: 'monospace', border: '1px solid #ddd' }}>
             {previewSql}
           </pre>
           <button className="btn btn-sm btn-secondary" style={{ marginTop: '0.5rem' }} onClick={() => setPreviewSql('')}>Close Preview</button>

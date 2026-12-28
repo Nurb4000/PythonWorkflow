@@ -7,6 +7,7 @@ import { AuthProvider, useAuth, LoginForm, RegisterForm, roleDefaultPath } from 
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
+import { ThemeToggle } from './components/ThemeToggle'
 import { WorkflowList } from './pages/WorkflowList'
 import { WorkflowDetail } from './pages/WorkflowDetail'
 import { WorkflowDesigner } from './pages/WorkflowDesigner'
@@ -335,6 +336,9 @@ const Navbar: React.FC = () => {
           <button onClick={() => setShowSessionsModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
             Sessions
           </button>
+          <span style={{ marginLeft: '0.25rem' }}>
+            <ThemeToggle compact />
+          </span>
           <button onClick={logout} className="btn btn-sm btn-secondary">
             Logout
           </button>

@@ -372,7 +372,7 @@ export const CITypeManager: React.FC = () => {
             {formData.field_schema.map((field, idx) => (
               <div key={idx} style={{
                 border: '1px solid #dee2e6', borderRadius: '6px', padding: '0.75rem', marginBottom: '0.75rem',
-                backgroundColor: '#f8f9fa', position: 'relative'
+                backgroundColor: 'var(--surface-alt)', position: 'relative'
               }}>
                 <button
                   className="btn btn-sm"

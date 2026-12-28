@@ -223,7 +223,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
 
   return (
     <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '2px solid #eee' }}>
-      <h4 style={{ marginBottom: '1rem', color: '#2c3e50' }}>Custom Fields</h4>
+      <h4 style={{ marginBottom: '1rem', color: 'var(--text)' }}>Custom Fields</h4>
       <div className="grid grid-2">
         {fields.map(field => (
           <React.Fragment key={field.id}>

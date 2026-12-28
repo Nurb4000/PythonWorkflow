@@ -215,7 +215,7 @@ export const CIBulkImport: React.FC = () => {
             </button>
             
             {file && (
-              <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
+              <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px' }}>
                 <div><strong>File:</strong> {file.name}</div>
                 <div><strong>Size:</strong> {(file.size / 1024).toFixed(2)} KB</div>
               </div>

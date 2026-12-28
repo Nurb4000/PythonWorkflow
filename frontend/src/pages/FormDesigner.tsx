@@ -540,7 +540,7 @@ export const FormDesigner: React.FC = () => {
           <div style={{
             textAlign: field.text_align || 'left',
             padding: '1rem',
-            background: '#f8f9fa',
+            background: 'var(--surface-alt)',
             borderRadius: '6px',
             border: '1px solid #e9ecef',
             color: '#495057',
@@ -931,7 +931,7 @@ export const FormDesigner: React.FC = () => {
                       
                       {/* Lookup configuration */}
                       {field.type === 'lookup' && field.lookup_config && (
-                        <div style={{ marginTop: '0.5rem', padding: '0.75rem', backgroundColor: '#f8f9fa', borderRadius: '4px', gridColumn: '1 / -1' }}>
+                        <div style={{ marginTop: '0.5rem', padding: '0.75rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px', gridColumn: '1 / -1' }}>
                           <h5 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>Lookup Configuration</h5>
                           
                           <div className="grid grid-2" style={{ marginBottom: '0.5rem' }}>
@@ -1057,7 +1057,7 @@ export const FormDesigner: React.FC = () => {
                     </select>
                   </div>
                   {field.type === 'select' && (
-                    <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: '#f8f9fa', borderRadius: '6px' }}>
+                    <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: 'var(--surface-alt)', borderRadius: '6px' }}>
                       <label className="form-label">Options</label>
                       {(field.options || []).map((opt, oi) => (
                         <div key={oi} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.35rem', alignItems: 'center' }}>
@@ -1283,7 +1283,7 @@ export const FormDesigner: React.FC = () => {
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
-          <div style={{ backgroundColor: 'white', borderRadius: '8px', padding: '2rem', maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
+          <div style={{ backgroundColor: 'var(--surface)', borderRadius: '8px', padding: '2rem', maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
             <h3 style={{ marginTop: 0 }}>Add Field from Library</h3>
             <input
               type="text"

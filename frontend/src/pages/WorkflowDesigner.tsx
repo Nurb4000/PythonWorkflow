@@ -1205,7 +1205,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           {isNotExecuted && (inst.definition || inst.config) && (
             <details style={{ marginBottom: '0.5rem' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Step Configuration</summary>
-              <pre style={{ background: '#f8f9fa', padding: '0.75rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>
+              <pre style={{ background: 'var(--surface-alt)', padding: '0.75rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>
                 {JSON.stringify(inst.definition || inst.config, null, 2)}
               </pre>
             </details>
@@ -1285,12 +1285,12 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
           <details style={{ marginBottom: '0.5rem' }}>
             <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Input Data</summary>
-            <pre style={{ background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.input_data, null, 2)}</pre>
+            <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.input_data, null, 2)}</pre>
           </details>
 
           <details style={{ marginBottom: '0.5rem' }}>
             <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Output Data</summary>
-            <pre style={{ background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.output_data, null, 2)}</pre>
+            <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.output_data, null, 2)}</pre>
           </details>
 
           {/* API response status (if available in output or custom_data) */}
@@ -1316,7 +1316,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           {inst.custom_data && Object.keys(inst.custom_data).length > 0 && (
             <details>
               <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Custom Data</summary>
-              <pre style={{ background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '150px' }}>{JSON.stringify(inst.custom_data, null, 2)}</pre>
+              <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '150px' }}>{JSON.stringify(inst.custom_data, null, 2)}</pre>
             </details>
           )}
 
@@ -1627,11 +1627,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         {nodeAiError && <div className="error" style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>{nodeAiError}</div>}
 
         {nodeAiResponse && (
-          <div style={{ padding: '0.75rem', background: '#fff', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
+          <div style={{ padding: '0.75rem', background: 'var(--surface)', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
             {nodeAiResponse.action === 'generate' && nodeAiResponse.config && (
               <div>
                 <strong>Generated Configuration:</strong>
-                <pre style={{ whiteSpace: 'pre-wrap', marginTop: '0.5rem', background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px' }}>
+                <pre style={{ whiteSpace: 'pre-wrap', marginTop: '0.5rem', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>
                   {JSON.stringify(nodeAiResponse.config, null, 2)}
                 </pre>
                 <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>
@@ -1656,7 +1656,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 <p style={{ marginTop: '0.5rem' }}>{nodeAiResponse.result.explanation || ''}</p>
                 {nodeAiResponse.result.fixed_config && (
                   <>
-                    <pre style={{ whiteSpace: 'pre-wrap', background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px' }}>
+                    <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>
                       {JSON.stringify(nodeAiResponse.result.fixed_config, null, 2)}
                     </pre>
                     <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>
@@ -1677,7 +1677,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 {nodeAiResponse.result.benefits && <p><strong>Benefits:</strong> {nodeAiResponse.result.benefits}</p>}
                 {nodeAiResponse.result.optimized_config && (
                   <>
-                    <pre style={{ whiteSpace: 'pre-wrap', background: '#f8f9fa', padding: '0.5rem', borderRadius: '4px' }}>
+                    <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>
                       {JSON.stringify(nodeAiResponse.result.optimized_config, null, 2)}
                     </pre>
                     <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>

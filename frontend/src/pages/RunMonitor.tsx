@@ -191,7 +191,7 @@ export const RunMonitor: React.FC = () => {
               {runAiDiagnosing ? 'Diagnosing...' : 'AI Diagnose'}
             </button>
           </div>
-          <pre style={{ marginTop: '0.5rem', background: '#fff', padding: '0.75rem', borderRadius: '4px', border: '1px solid #e74c3c' }}>
+          <pre style={{ marginTop: '0.5rem', background: 'var(--surface)', padding: '0.75rem', borderRadius: '4px', border: '1px solid #e74c3c' }}>
             {run.error_message}
           </pre>
           {runAiError && <div style={{ marginTop: '0.5rem', color: '#e74c3c' }}>{runAiError}</div>}
@@ -287,14 +287,14 @@ export const RunMonitor: React.FC = () => {
 
         <div className="card" style={{ marginTop: '0.5rem' }}>
           <h3 className="card-title">Input Data</h3>
-          <pre style={{ background: '#f8f9fa', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
+          <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
             {JSON.stringify(run.input_data, null, 2)}
           </pre>
         </div>
 
         <div className="card" style={{ marginTop: '0.5rem' }}>
           <h3 className="card-title">Output Data</h3>
-          <pre style={{ background: '#f8f9fa', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
+          <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
             {JSON.stringify(run.output_data, null, 2)}
           </pre>
         </div>

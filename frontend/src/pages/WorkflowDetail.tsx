@@ -447,7 +447,7 @@ export const WorkflowDetail: React.FC = () => {
                   {showExportMenu && (
                     <div style={{
                       position: 'absolute', top: '100%', right: 0, marginTop: '0.25rem',
-                      background: 'white', border: '1px solid #ddd', borderRadius: '4px',
+                      background: 'var(--surface)', border: '1px solid #ddd', borderRadius: '4px',
                       boxShadow: '0 2px 8px rgba(0,0,0,0.15)', zIndex: 10, minWidth: '120px'
                     }}>
                       <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%', marginBottom: '0.25rem' }} onClick={() => { handleExport('xml'); setShowExportMenu(false); }}>Export XML</button>

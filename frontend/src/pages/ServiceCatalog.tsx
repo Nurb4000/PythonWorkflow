@@ -400,7 +400,7 @@ export const ServiceCatalog: React.FC = () => {
                   padding: '0.75rem 1rem',
                   border: '1px solid #dee2e6',
                   borderRadius: '6px',
-                  backgroundColor: '#f8f9fa',
+                  backgroundColor: 'var(--surface-alt)',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span style={{ fontSize: '1.1rem' }}>📖</span>
@@ -531,7 +531,7 @@ export const ServiceCatalog: React.FC = () => {
               <div key={article.id} style={{
                 display: 'flex', alignItems: 'center', gap: '0.6rem',
                 padding: '0.5rem 0.75rem', borderRadius: '4px',
-                backgroundColor: '#f8f9fa', cursor: 'pointer',
+                backgroundColor: 'var(--surface-alt)', cursor: 'pointer',
               }} onClick={() => navigate(`/kb/${article.slug}`)}>
                 <span>📖</span>
                 <div style={{ flex: 1 }}>
@@ -563,7 +563,7 @@ export const ServiceCatalog: React.FC = () => {
           return (
             <div key={catKey} style={{ marginBottom: '2rem' }}>
               {catKey !== 'all' && catInfo && (
-                <h3 style={{ marginBottom: '0.75rem', fontSize: '1.1rem', color: '#2c3e50' }}>
+                <h3 style={{ marginBottom: '0.75rem', fontSize: '1.1rem', color: 'var(--text)' }}>
                   {catInfo.icon} {catInfo.label}
                 </h3>
               )}

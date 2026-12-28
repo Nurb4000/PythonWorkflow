@@ -704,7 +704,7 @@ async def get_current_user_info(
         "is_active": user.is_active,
         "mfa_enabled": user.mfa_enabled,
         "groups": [{"id": g.id, "name": g.name} for g in user.groups],
-        "tenants": list_member_tenants(db, user),
+        "tenants": await list_member_tenants(db, user),
         "active_tenant_id": get_active_tenant_id(),
     }
 

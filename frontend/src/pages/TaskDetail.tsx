@@ -308,7 +308,7 @@ export const TaskDetail: React.FC = () => {
                 {Object.keys(task.task_data).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
                     <strong>Task Data:</strong>
-                    <pre style={{ background: '#f5f5f5', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
+                    <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
                       {JSON.stringify(task.task_data, null, 2)}
                     </pre>
                   </div>
@@ -316,7 +316,7 @@ export const TaskDetail: React.FC = () => {
                 {Object.keys(task.result_data).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
                     <strong>Result Data:</strong>
-                    <pre style={{ background: '#f5f5f5', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
+                    <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
                       {JSON.stringify(task.result_data, null, 2)}
                     </pre>
                   </div>

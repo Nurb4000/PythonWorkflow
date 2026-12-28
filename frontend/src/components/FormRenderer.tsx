@@ -197,7 +197,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         <div style={{
           textAlign: (field.text_align || 'left') as any,
           padding: '1rem',
-          background: '#f8f9fa',
+          background: 'var(--surface-alt)',
           borderRadius: '6px',
           border: '1px solid #e9ecef',
           color: '#495057',
