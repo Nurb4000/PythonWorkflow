@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -18,6 +19,7 @@ interface Role {
 }
 
 export const RoleManager: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [editingRole, setEditingRole] = useState<Role | null>(null)
@@ -53,11 +55,11 @@ export const RoleManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] })
       setShowCreateForm(false)
       setFormData({ name: '', description: '', permissions: [], is_active: true })
-      setSuccess('Role created successfully')
+      setSuccess(t('roles.created'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create role')
+      setError(err.response?.data?.detail || t('roles.createFailed'))
       setTimeout(() => setError(''), 5000)
     }
   })
@@ -73,11 +75,11 @@ export const RoleManager: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] })
       setEditingRole(null)
-      setSuccess('Role updated successfully')
+      setSuccess(t('roles.updated'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update role')
+      setError(err.response?.data?.detail || t('roles.updateFailed'))
       setTimeout(() => setError(''), 5000)
     }
   })
@@ -91,11 +93,11 @@ export const RoleManager: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] })
-      setSuccess('Role deleted successfully')
+      setSuccess(t('roles.deleted'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to delete role')
+      setError(err.response?.data?.detail || t('roles.deleteFailed'))
       setTimeout(() => setError(''), 5000)
     }
   })
@@ -130,9 +132,9 @@ export const RoleManager: React.FC = () => {
   return (
     <div style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: 0 }}>Role Management</h2>
+        <h2 style={{ margin: 0 }}>{t('roles.title')}</h2>
         <button className="btn btn-primary" onClick={() => setShowCreateForm(!showCreateForm)}>
-          {showCreateForm ? 'Cancel' : '+ New Role'}
+          {showCreateForm ? t('roles.cancel') : t('roles.newRole')}
         </button>
       </div>
 
@@ -152,33 +154,33 @@ export const RoleManager: React.FC = () => {
       {(showCreateForm || editingRole) && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <div className="card-header">
-            <h3 className="card-title">{editingRole ? 'Edit Role' : 'Create New Role'}</h3>
+            <h3 className="card-title">{editingRole ? t('roles.editRole') : t('roles.createNewRole')}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
             <div className="form-group">
-              <label className="form-label">Role Name</label>
+              <label className="form-label">{t('roles.roleName')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
-                placeholder="e.g., auditor, reviewer"
+                placeholder={t('roles.roleNamePlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Description</label>
+              <label className="form-label">{t('roles.description')}</label>
               <textarea
                 className="form-textarea"
                 value={formData.description}
                 onChange={(e) => setFormData({...formData, description: e.target.value})}
                 rows={3}
-                placeholder="What is this role for?"
+                placeholder={t('roles.descriptionPlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Permissions</label>
+              <label className="form-label">{t('roles.permissions')}</label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '0.5rem' }}>
                 {availablePermissions.map(perm => (
                   <label key={perm} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
@@ -205,12 +207,12 @@ export const RoleManager: React.FC = () => {
                   checked={formData.is_active}
                   onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
                 />
-                Active
+                {t('roles.active')}
               </label>
             </div>
 
             <button className="btn btn-success" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
-              {editingRole ? 'Update Role' : 'Create Role'}
+              {editingRole ? t('roles.updateRole') : t('roles.createRole')}
             </button>
           </div>
         </div>
@@ -218,7 +220,7 @@ export const RoleManager: React.FC = () => {
 
       {/* Roles List */}
       {isLoading ? (
-        <div className="loading">Loading roles...</div>
+        <div className="loading">{t('roles.loading')}</div>
       ) : data?.items && data.items.length > 0 ? (
         <div style={{ display: 'grid', gap: '1rem' }}>
           {data.items.map(role => (
@@ -236,12 +238,12 @@ export const RoleManager: React.FC = () => {
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(role)}>Edit</button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(role)}>{t('roles.edit')}</button>
                   <button className="btn btn-sm btn-danger" onClick={() => {
-                    if (confirm(`Delete role "${role.name}"?`)) {
+                    if (confirm(t('roles.deleteConfirm', { name: role.name }))) {
                       deleteMutation.mutate(role.id)
                     }
-                  }}>Delete</button>
+                  }}>{t('roles.delete')}</button>
                 </div>
               </div>
             </div>
@@ -249,7 +251,7 @@ export const RoleManager: React.FC = () => {
         </div>
       ) : (
         <div style={{ textAlign: 'center', padding: '2rem', color: '#666' }}>
-          No custom roles yet. Create one to get started.
+          {t('roles.empty')}
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface Workflow {
   id: number
@@ -42,6 +43,7 @@ export const WorkflowDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { t } = useTranslation()
   const canDevelop = user?.role === 'admin' || user?.role === 'developer'
   const queryClient = useQueryClient()
   const workflowId = parseInt(id!)
@@ -154,19 +156,19 @@ export const WorkflowDetail: React.FC = () => {
       setDryRunResult(resp.data)
     },
     onError: (err: any) => {
-      setDryRunError(err.response?.data?.detail || 'Dry run failed')
+      setDryRunError(err.response?.data?.detail || t('workflowDetail.dryRunFailed'))
       setDryRunResult(null)
     },
   })
 
   const handleDryRun = () => {
-    const raw = window.prompt('Sample input JSON (optional):', '{}')
+    const raw = window.prompt(t('workflowDetail.dryRunPrompt'), '{}')
     if (raw === null) return
     let parsed: any = {}
     try {
       parsed = raw.trim() ? JSON.parse(raw) : {}
     } catch {
-      setDryRunError('Input is not valid JSON')
+      setDryRunError(t('workflowDetail.dryRunInvalidJson'))
       return
     }
     dryRunMutation.mutate(parsed)
@@ -179,7 +181,7 @@ export const WorkflowDetail: React.FC = () => {
       setPermsError('')
     },
     onError: (err: any) => {
-      setPermsError(err.response?.data?.detail || 'Failed to update permissions')
+      setPermsError(err.response?.data?.detail || t('workflowDetail.permissionsFailed'))
     }
   })
 
@@ -249,7 +251,7 @@ export const WorkflowDetail: React.FC = () => {
       window.location.href = `/workflows/${data.data.id}`
     },
     onError: (err: any) => {
-      alert(err.response?.data?.detail || 'Failed to duplicate workflow')
+      alert(err.response?.data?.detail || t('workflowDetail.duplicateFailed'))
     }
   })
 
@@ -258,16 +260,16 @@ export const WorkflowDetail: React.FC = () => {
     onSuccess: (res) => {
       const d = res.data
       if (d.success) {
-        setPromoteMessage(d.message || `Workflow promoted to ${d.environment || promoteEnv}`)
+        setPromoteMessage(d.message || t('workflowDetail.promoteMessageSuccess', { environment: d.environment || promoteEnv }))
         queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })
         queryClient.invalidateQueries({ queryKey: ['workflows'] })
       } else {
-        const issues = d.issues || [d.error || 'Promotion was blocked']
-        setPromoteMessage('Promotion blocked: ' + issues.join('; '))
+        const issues = d.issues || [d.error || t('workflowDetail.promotionBlockedDefault')]
+        setPromoteMessage(t('workflowDetail.promotionBlocked', { issues: issues.join('; ') }))
       }
     },
     onError: (err: any) => {
-      setPromoteMessage('Promotion failed: ' + (err.response?.data?.detail || err.message))
+      setPromoteMessage(t('workflowDetail.promotionFailed', { message: err.response?.data?.detail || err.message }))
     },
   })
 
@@ -282,12 +284,12 @@ export const WorkflowDetail: React.FC = () => {
       })
       if (!exportRes.ok) {
         const errBody = await exportRes.text()
-        throw new Error(`Export failed (${exportRes.status}): ${errBody}`)
+        throw new Error(t('workflowDetail.publishExportFailed', { status: exportRes.status, body: errBody }))
       }
       const content = await exportRes.text()
 
       // Then publish to marketplace
-      const tagsArray = publishForm.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
+      const tagsArray = publishForm.tags.split(',').map((tag: string) => tag.trim()).filter(Boolean)
       return marketplaceApi.createItem({
         item_type: 'workflow',
         name: publishForm.name || workflow?.name,
@@ -304,7 +306,7 @@ export const WorkflowDetail: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['marketplace-items'] })
     },
     onError: (err: any) => {
-      setPublishError(err.response?.data?.detail || err.message || 'Failed to publish')
+      setPublishError(err.response?.data?.detail || err.message || t('workflowDetail.publishFailed'))
     },
   })
 
@@ -337,7 +339,7 @@ export const WorkflowDetail: React.FC = () => {
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
       })
-      .catch(err => alert('Export failed: ' + err.message))
+      .catch(err => alert(t('workflowDetail.exportAlertFailed', { message: err.message })))
   }
 
   const toggleStepMutation = useMutation({
@@ -354,11 +356,11 @@ export const WorkflowDetail: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading">Loading workflow...</div>
+    return <div className="loading">{t('workflowDetail.loading')}</div>
   }
 
   if (!workflow) {
-    return <div className="error">Workflow not found</div>
+    return <div className="error">{t('workflowDetail.notFound')}</div>
   }
 
   const toggleGroup = (groupId: number) => {
@@ -379,14 +381,14 @@ export const WorkflowDetail: React.FC = () => {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  placeholder="Workflow name"
+                  placeholder={t('workflowDetail.workflowNamePlaceholder')}
                 />
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <button className="btn btn-success btn-sm" onClick={() => metadataMutation.mutate()}>
-                    Save Changes
+                    {t('workflowDetail.saveChanges')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => setEditMode(false)}>
-                    Cancel
+                    {t('workflowDetail.cancel')}
                   </button>
                 </div>
               </div>
@@ -396,7 +398,7 @@ export const WorkflowDetail: React.FC = () => {
                 <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>{workflow.description}</p>
                 <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
                   <button className="btn btn-sm btn-secondary" onClick={() => setEditMode(true)}>
-                    Edit Metadata
+                    {t('workflowDetail.editMetadata')}
                   </button>
                   {canDevelop && (
                     <button
@@ -404,7 +406,7 @@ export const WorkflowDetail: React.FC = () => {
                       onClick={() => versionMutation.mutate()}
                       disabled={versionMutation.isPending || versionIncremented}
                     >
-                      {versionIncremented ? 'Version Incremented!' : `v${workflow.version} → Increment`}
+                      {versionIncremented ? t('workflowDetail.versionIncremented') : t('workflowDetail.incrementVersion', { version: workflow.version })}
                     </button>
                   )}
                 </div>
@@ -415,14 +417,14 @@ export const WorkflowDetail: React.FC = () => {
             {canDevelop && !editMode && (
               <>
                 <Link to={`/workflows/${workflowId}/design`} className="btn btn-primary">
-                  Edit Workflow
+                  {t('workflowDetail.editWorkflow')}
                 </Link>
                 <button
                   className={`btn ${workflow.is_published ? 'btn-warning' : 'btn-success'}`}
                   onClick={() => publishMutation.mutate(!workflow.is_published)}
                   disabled={publishMutation.isPending}
                 >
-                  {publishMutation.isPending ? 'Saving...' : (workflow.is_published ? 'Unpublish' : 'Publish')}
+                  {publishMutation.isPending ? t('workflowDetail.saving') : (workflow.is_published ? t('workflowDetail.unpublish') : t('workflowDetail.publish'))}
                 </button>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer', fontSize: '0.85rem', color: '#666' }}>
                   <input
@@ -430,37 +432,37 @@ export const WorkflowDetail: React.FC = () => {
                     checked={portalSettings.showInPortal}
                     onChange={(e) => {
                       if (!e.target.checked && !selectedServiceId) {
-                        if (!confirm('This workflow is not associated with a service. Unchecking will hide it from the Offerings page, making it inaccessible to end users. Continue?')) {
+                        if (!confirm(t('workflowDetail.showOnOfferingsConfirm'))) {
                           return
                         }
                       }
                       setPortalSettings(s => ({ ...s, showInPortal: e.target.checked }))
                     }}
                   />
-                  Show on Offerings page
+                  {t('workflowDetail.showOnOfferings')}
                 </label>
                 <button
                   className={`btn ${workflow.is_active ? 'btn-warning' : 'btn-success'}`}
                   onClick={() => isActiveMutation.mutate(!workflow.is_active)}
                   disabled={isActiveMutation.isPending}
-                  title={workflow.is_active ? 'Deactivate workflow' : 'Activate workflow'}
+                  title={workflow.is_active ? t('workflowDetail.deactivateTitle') : t('workflowDetail.activateTitle')}
                 >
-                  {isActiveMutation.isPending ? '...' : (workflow.is_active ? 'Deactivate' : 'Activate')}
+                  {isActiveMutation.isPending ? '...' : (workflow.is_active ? t('workflowDetail.deactivate') : t('workflowDetail.activate'))}
                 </button>
                 <button
                   className="btn btn-secondary"
                   onClick={() => duplicateMutation.mutate()}
                   disabled={duplicateMutation.isPending}
-                  title="Duplicate this workflow"
+                  title={t('workflowDetail.duplicateTitle')}
                 >
-                  {duplicateMutation.isPending ? 'Copying...' : '⧉ Duplicate'}
+                  {duplicateMutation.isPending ? t('workflowDetail.copying') : t('workflowDetail.duplicate')}
                 </button>
                 <button
                   className="btn btn-info"
                   onClick={handleOpenPublishModal}
-                  title="Publish this workflow to the marketplace"
+                  title={t('workflowDetail.publishMarketplaceTitle')}
                 >
-                  ⊕ Publish to Marketplace
+                  {t('workflowDetail.publishMarketplaceButton')}
                 </button>
                 {user?.role === 'admin' && (
                   <>
@@ -469,8 +471,8 @@ export const WorkflowDetail: React.FC = () => {
                       style={{ width: 'auto', display: 'inline-block' }}
                       value={promoteEnv}
                       onChange={(e) => setPromoteEnv(e.target.value)}
-                      aria-label="Promotion target environment"
-                      title="Target environment for promotion"
+                      aria-label={t('workflowDetail.promotionTargetLabel')}
+                      title={t('workflowDetail.promotionTargetTitle')}
                     >
                       <option value="test">test</option>
                       <option value="staging">staging</option>
@@ -480,22 +482,22 @@ export const WorkflowDetail: React.FC = () => {
                       className="btn btn-secondary"
                       onClick={() => { setPromoteMessage(''); promoteMutation.mutate(promoteEnv) }}
                       disabled={promoteMutation.isPending}
-                      title="Run pre-flight checks and promote this workflow"
+                      title={t('workflowDetail.promoteTitle')}
                     >
-                      {promoteMutation.isPending ? 'Promoting...' : 'Promote'}
+                      {promoteMutation.isPending ? t('workflowDetail.promoting') : t('workflowDetail.promote')}
                     </button>
                   </>
                 )}
                 <div style={{ position: 'relative', display: 'inline-block' }}>
-                  <button className="btn btn-secondary" onClick={() => setShowExportMenu(!showExportMenu)} title="Export workflow">↓ Export</button>
+                  <button className="btn btn-secondary" onClick={() => setShowExportMenu(!showExportMenu)} title={t('workflowDetail.exportTitle')}>{t('workflowDetail.export')}</button>
                   {showExportMenu && (
                     <div style={{
                       position: 'absolute', top: '100%', right: 0, marginTop: '0.25rem',
                       background: 'var(--surface)', border: '1px solid #ddd', borderRadius: '4px',
                       boxShadow: '0 2px 8px rgba(0,0,0,0.15)', zIndex: 10, minWidth: '120px'
                     }}>
-                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%', marginBottom: '0.25rem' }} onClick={() => { handleExport('xml'); setShowExportMenu(false); }}>Export XML</button>
-                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%' }} onClick={() => { handleExport('json'); setShowExportMenu(false); }}>Export JSON</button>
+                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%', marginBottom: '0.25rem' }} onClick={() => { handleExport('xml'); setShowExportMenu(false); }}>{t('workflowDetail.exportXml')}</button>
+                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%' }} onClick={() => { handleExport('json'); setShowExportMenu(false); }}>{t('workflowDetail.exportJson')}</button>
                     </div>
                   )}
                 </div>
@@ -505,16 +507,16 @@ export const WorkflowDetail: React.FC = () => {
               className="btn btn-secondary"
               onClick={handleDryRun}
               disabled={dryRunMutation.isPending}
-              title="Simulate with no side effects"
+              title={t('workflowDetail.dryRunTitle')}
             >
-              {dryRunMutation.isPending ? 'Simulating...' : 'Dry Run'}
+              {dryRunMutation.isPending ? t('workflowDetail.simulating') : t('workflowDetail.dryRun')}
             </button>
             <button
               className="btn btn-success"
               onClick={() => triggerRunMutation.mutate({})}
               disabled={triggerRunMutation.isPending}
             >
-              {triggerRunMutation.isPending ? 'Running...' : '▶ Run Now'}
+              {triggerRunMutation.isPending ? t('workflowDetail.running') : t('workflowDetail.runNow')}
             </button>
           </div>
         </div>
@@ -523,10 +525,10 @@ export const WorkflowDetail: React.FC = () => {
           <div className="card" style={{ marginTop: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="card-title" style={{ margin: 0 }}>
-                Dry Run Result {dryRunResult ? (dryRunResult.valid ? '— Valid' : '— Problems found') : ''}
+                {t('workflowDetail.dryRunResultTitle')} {dryRunResult ? (dryRunResult.valid ? t('workflowDetail.valid') : t('workflowDetail.problemsFound')) : ''}
               </h3>
               <button className="btn btn-sm btn-secondary" onClick={() => { setDryRunResult(null); setDryRunError('') }}>
-                Close
+                {t('workflowDetail.close')}
               </button>
             </div>
             {dryRunError && <div className="error" style={{ marginTop: '0.5rem' }}>{dryRunError}</div>}
@@ -534,7 +536,7 @@ export const WorkflowDetail: React.FC = () => {
               <>
                 {(dryRunResult.errors || []).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <strong>Errors</strong>
+                    <strong>{t('workflowDetail.errors')}</strong>
                     <ul>
                       {dryRunResult.errors.map((e: string, i: number) => (
                         <li key={i} style={{ color: '#c0392b' }}>{e}</li>
@@ -544,7 +546,7 @@ export const WorkflowDetail: React.FC = () => {
                 )}
                 {(dryRunResult.warnings || []).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <strong>Warnings</strong>
+                    <strong>{t('workflowDetail.warnings')}</strong>
                     <ul>
                       {dryRunResult.warnings.map((w: string, i: number) => (
                         <li key={i} style={{ color: '#b9770e' }}>{w}</li>
@@ -555,11 +557,11 @@ export const WorkflowDetail: React.FC = () => {
                 <table className="table" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
                   <thead>
                     <tr>
-                      <th>Step</th>
-                      <th>Type</th>
-                      <th>Status</th>
-                      <th>Route</th>
-                      <th>Simulated output</th>
+                      <th>{t('workflowDetail.step')}</th>
+                      <th>{t('workflowDetail.type')}</th>
+                      <th>{t('workflowDetail.status')}</th>
+                      <th>{t('workflowDetail.route')}</th>
+                      <th>{t('workflowDetail.simulatedOutput')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -582,8 +584,8 @@ export const WorkflowDetail: React.FC = () => {
         {promoteMessage && (
           <div className="card" style={{ marginTop: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 className="card-title" style={{ margin: 0 }}>Promotion Result</h3>
-              <button className="btn btn-sm btn-secondary" onClick={() => setPromoteMessage('')}>Close</button>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('workflowDetail.promotionResult')}</h3>
+              <button className="btn btn-sm btn-secondary" onClick={() => setPromoteMessage('')}>{t('workflowDetail.close')}</button>
             </div>
             <div style={{ marginTop: '0.5rem' }}>{promoteMessage}</div>
           </div>
@@ -591,7 +593,7 @@ export const WorkflowDetail: React.FC = () => {
 
         {!portalSettings.showInPortal && !selectedServiceId && canDevelop && (
           <div className="error" style={{ marginTop: '1rem' }}>
-            Warning: This workflow is hidden from the Offerings page but has no service assigned. It will be inaccessible to end users until associated with a service in the Offerings Settings below.
+            {t('workflowDetail.hiddenWarning')}
           </div>
         )}
 
@@ -601,7 +603,7 @@ export const WorkflowDetail: React.FC = () => {
               className="form-textarea"
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
-              placeholder="Workflow description"
+              placeholder={t('workflowDetail.workflowDescriptionPlaceholder')}
               rows={3}
               style={{ width: '100%', boxSizing: 'border-box' }}
             />
@@ -611,23 +613,23 @@ export const WorkflowDetail: React.FC = () => {
         <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-value">{workflow.steps?.length || 0}</div>
-          <div className="stat-label">Steps</div>
+          <div className="stat-label">{t('workflowDetail.steps')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">
             <span className={`badge ${workflow.is_active ? 'badge-success' : 'badge-danger'}`}>
-              {workflow.is_active ? 'Active' : 'Inactive'}
+              {workflow.is_active ? t('workflowDetail.active') : t('workflowDetail.inactive')}
             </span>
           </div>
-          <div className="stat-label">Status</div>
+          <div className="stat-label">{t('workflowDetail.status')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">
             <span className={`badge ${workflow.is_published ? 'badge-success' : 'badge-warning'}`}>
-              {workflow.is_published ? 'Published' : 'Draft'}
+              {workflow.is_published ? t('workflowDetail.published') : t('workflowDetail.draft')}
             </span>
           </div>
-          <div className="stat-label">Offerings Visibility</div>
+          <div className="stat-label">{t('workflowDetail.offeringsVisibility')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">
@@ -635,16 +637,16 @@ export const WorkflowDetail: React.FC = () => {
               ? workflow.allowed_groups.map((g: {id: number; name: string}) => (
                   <span key={g.id} className="badge badge-info" style={{ marginRight: '0.25rem' }}>{g.name}</span>
                 ))
-              : <span className="badge badge-warning">Devs/Admins</span>}
+              : <span className="badge badge-warning">{t('workflowDetail.devsAdmins')}</span>}
           </div>
-          <div className="stat-label">Visible To</div>
+          <div className="stat-label">{t('workflowDetail.visibleTo')}</div>
         </div>
         </div>
       </div>
 
       {canDevelop && (
         <div className="card">
-          <h3 className="card-title">Group Permissions</h3>
+          <h3 className="card-title">{t('workflowDetail.groupPermissions')}</h3>
           {permsError && <div className="error" style={{ marginBottom: '0.5rem' }}>{permsError}</div>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
             {(groups || []).map(g => (
@@ -658,7 +660,7 @@ export const WorkflowDetail: React.FC = () => {
               </label>
             ))}
             {(!groups || groups.length === 0) && (
-              <small style={{ color: '#7f8c8d' }}>No groups available</small>
+              <small style={{ color: '#7f8c8d' }}>{t('workflowDetail.noGroups')}</small>
             )}
           </div>
           <button
@@ -666,21 +668,20 @@ export const WorkflowDetail: React.FC = () => {
             onClick={() => permissionsMutation.mutate()}
             disabled={permissionsMutation.isPending}
           >
-            {permissionsMutation.isPending ? 'Saving...' : 'Save Permissions'}
+            {permissionsMutation.isPending ? t('workflowDetail.saving') : t('workflowDetail.savePermissions')}
           </button>
         </div>
       )}
 
       {canDevelop && (
         <div className="card">
-          <h3 className="card-title">Offerings Settings</h3>
+          <h3 className="card-title">{t('workflowDetail.offeringsSettings')}</h3>
           <p style={{ color: '#7f8c8d', marginBottom: '1rem' }}>
-            Controls how this workflow appears on the Offerings page. Workflows must be
-            published and active to be listed.
+            {t('workflowDetail.offeringsSettingsHint')}
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>Icon (emoji or text)</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('workflowDetail.iconLabel')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -691,7 +692,7 @@ export const WorkflowDetail: React.FC = () => {
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>Order</label>
+              <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('workflowDetail.orderLabel')}</label>
               <input
                 type="number"
                 className="form-input"
@@ -702,25 +703,25 @@ export const WorkflowDetail: React.FC = () => {
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label">External Link URL</label>
+            <label className="form-label">{t('workflowDetail.externalLinkUrl')}</label>
             <input
               type="url"
               className="form-input"
               value={portalSettings.linkUrl}
               onChange={(e) => setPortalSettings(s => ({ ...s, linkUrl: e.target.value }))}
-              placeholder="https://example.com — replaces 'Submit' with 'Go To' on the Offerings page"
+              placeholder={t('workflowDetail.externalLinkPlaceholder')}
               style={{ maxWidth: '500px' }}
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Entry Form (shown before workflow starts)</label>
+            <label className="form-label">{t('workflowDetail.entryFormLabel')}</label>
             <select
               className="form-select"
               value={entryFormId || ''}
               onChange={(e) => setEntryFormId(e.target.value ? Number(e.target.value) : null)}
               style={{ maxWidth: '400px' }}
             >
-              <option value="">None (start directly)</option>
+              <option value="">{t('workflowDetail.entryFormNone')}</option>
               {(forms || []).map(f => (
                 <option key={f.id} value={f.id}>{f.name}{f.description ? ` — ${f.description}` : ''}</option>
               ))}
@@ -730,45 +731,45 @@ export const WorkflowDetail: React.FC = () => {
                 <button
                   className="btn btn-sm btn-secondary"
                   onClick={() => navigate(`/forms?preview=${entryFormId}`)}
-                  title="Preview this form"
+                  title={t('workflowDetail.previewFormTitle')}
                   style={{ padding: '2px 8px', fontSize: '0.75rem' }}
                 >
-                  👁 Preview
+                  {t('workflowDetail.preview')}
                 </button>
                 <button
                   className="btn btn-sm btn-secondary"
                   onClick={() => navigate(`/forms?editing=1&id=${entryFormId}`)}
-                  title="Edit this form"
+                  title={t('workflowDetail.editFormTitle')}
                   style={{ padding: '2px 8px', fontSize: '0.75rem' }}
                 >
-                  ✏️ Edit
+                  {t('workflowDetail.edit')}
                 </button>
                 <button
                   className="btn btn-sm btn-primary"
                   onClick={() => navigate('/forms?editing=1')}
-                  title="Create a new form"
+                  title={t('workflowDetail.newFormTitle')}
                   style={{ padding: '2px 8px', fontSize: '0.75rem' }}
                 >
-                  + New Form
+                  {t('workflowDetail.newForm')}
                 </button>
               </div>
             )}
-            <small style={{ color: '#7f8c8d' }}>When set, users must fill out this form before the workflow runs. Form data becomes the workflow's input. Saved with "Save Offerings Settings".</small>
+            <small style={{ color: '#7f8c8d' }}>{t('workflowDetail.entryFormHint')}</small>
           </div>
           <div className="form-group">
-            <label className="form-label">Service (organize under a service in the Catalog)</label>
+            <label className="form-label">{t('workflowDetail.serviceLabel')}</label>
             <select
               className="form-select"
               value={selectedServiceId || ''}
               onChange={(e) => setSelectedServiceId(e.target.value ? Number(e.target.value) : null)}
               style={{ maxWidth: '400px' }}
             >
-              <option value="">— Unassigned —</option>
+              <option value="">{t('workflowDetail.serviceUnassigned')}</option>
               {(services || []).filter(s => s.is_active).map(s => (
                 <option key={s.id} value={s.id}>{s.icon || '📋'} {s.name} ({s.key})</option>
               ))}
             </select>
-            <small style={{ color: '#7f8c8d' }}>Associates this workflow with a service so it appears in the Service Catalog. Saved with "Save Offerings Settings".</small>
+            <small style={{ color: '#7f8c8d' }}>{t('workflowDetail.serviceHint')}</small>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
@@ -776,23 +777,23 @@ export const WorkflowDetail: React.FC = () => {
               onClick={() => portalMutation.mutate()}
               disabled={portalMutation.isPending}
             >
-              {portalMutation.isPending ? 'Saving...' : 'Save Offerings Settings'}
+              {portalMutation.isPending ? t('workflowDetail.saving') : t('workflowDetail.saveOfferingsSettings')}
             </button>
           </div>
         </div>
       )}
 
       <div className="card">
-        <h3 className="card-title">Workflow Steps</h3>
+        <h3 className="card-title">{t('workflowDetail.workflowSteps')}</h3>
         {workflow.steps && workflow.steps.length > 0 ? (
           <table className="table">
             <thead>
               <tr>
                 <th>#</th>
-                <th>Type</th>
-                <th>Configuration</th>
-                <th>Condition</th>
-                <th>Status</th>
+                <th>{t('workflowDetail.type')}</th>
+                <th>{t('workflowDetail.configuration')}</th>
+                <th>{t('workflowDetail.condition')}</th>
+                <th>{t('workflowDetail.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -810,14 +811,14 @@ export const WorkflowDetail: React.FC = () => {
                   <td>{step.condition_expr || '-'}</td>
                   <td>
                     <span className={`badge ${step.is_enabled ? 'badge-success' : 'badge-danger'}`} style={{ marginRight: '0.5rem' }}>
-                      {step.is_enabled ? 'Enabled' : 'Disabled'}
+                      {step.is_enabled ? t('workflowDetail.enabled') : t('workflowDetail.disabled')}
                     </span>
                     {canDevelop && (
                       <button
                         className="btn btn-sm btn-secondary"
                         onClick={() => toggleStepEnabled(step.id, !step.is_enabled)}
                         disabled={toggleStepMutation.isPending}
-                        title={step.is_enabled ? 'Disable step' : 'Enable step'}
+                        title={step.is_enabled ? t('workflowDetail.disableStepTitle') : t('workflowDetail.enableStepTitle')}
                       >
                         {step.is_enabled ? '⏸' : '▶'}
                       </button>
@@ -830,24 +831,24 @@ export const WorkflowDetail: React.FC = () => {
         ) : (
           <p style={{ color: '#7f8c8d', padding: '1rem' }}>
             {canDevelop
-              ? <>No steps defined. <Link to={`/workflows/${workflowId}/design`}>Design workflow</Link></>
-              : 'No steps defined.'}
+              ? <>{t('workflowDetail.noSteps')} <Link to={`/workflows/${workflowId}/design`}>{t('workflowDetail.designWorkflow')}</Link></>
+              : t('workflowDetail.noSteps')}
           </p>
         )}
       </div>
 
       <div className="card">
-        <h3 className="card-title">Recent Runs</h3>
+        <h3 className="card-title">{t('workflowDetail.recentRuns')}</h3>
         {runs && runs.length > 0 ? (
           <table className="table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Status</th>
-                <th>Triggered By</th>
-                <th>Started</th>
-                <th>Completed</th>
-                <th>Actions</th>
+                <th>{t('workflowDetail.id')}</th>
+                <th>{t('workflowDetail.status')}</th>
+                <th>{t('workflowDetail.triggeredBy')}</th>
+                <th>{t('workflowDetail.started')}</th>
+                <th>{t('workflowDetail.completed')}</th>
+                <th>{t('workflowDetail.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -868,7 +869,7 @@ export const WorkflowDetail: React.FC = () => {
                   <td>{run.completed_at ? new Date(run.completed_at).toLocaleString() : '-'}</td>
                   <td>
                     <Link to={`/runs/${run.id}`} className="btn btn-sm btn-primary">
-                      View Details
+                      {t('workflowDetail.viewDetails')}
                     </Link>
                   </td>
                 </tr>
@@ -876,7 +877,7 @@ export const WorkflowDetail: React.FC = () => {
             </tbody>
           </table>
         ) : (
-          <p style={{ color: '#7f8c8d', padding: '1rem' }}>No runs yet. Click "Run Now" to execute.</p>
+          <p style={{ color: '#7f8c8d', padding: '1rem' }}>{t('workflowDetail.noRuns')}</p>
         )}
       </div>
 
@@ -901,13 +902,13 @@ export const WorkflowDetail: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 className="card-title" style={{ margin: 0 }}>Publish to Marketplace</h3>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('workflowDetail.publishMarketplaceButton').replace('⊕ ', '')}</h3>
               <button onClick={() => setShowPublishModal(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#999' }}>&times;</button>
             </div>
 
             {publishSuccess && (
               <div style={{ padding: '0.75rem', background: '#f0fff4', borderRadius: '6px', marginBottom: '1rem', color: '#27ae60' }}>
-                Workflow published to marketplace successfully!
+                {t('workflowDetail.publishSuccess')}
               </div>
             )}
 
@@ -920,69 +921,69 @@ export const WorkflowDetail: React.FC = () => {
             {!publishSuccess && (
               <>
                 <p style={{ color: '#666', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                  This will export the current workflow and publish it to the marketplace so others can discover and install it.
+                  {t('workflowDetail.publishIntro')}
                 </p>
 
                 <div className="form-group">
-                  <label className="form-label">Name</label>
+                  <label className="form-label">{t('workflowDetail.name')}</label>
                   <input
                     className="form-input"
                     type="text"
                     value={publishForm.name}
                     onChange={(e) => setPublishForm({ ...publishForm, name: e.target.value })}
-                    placeholder="Marketplace listing name"
+                    placeholder={t('workflowDetail.publishNamePlaceholder')}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Description</label>
+                  <label className="form-label">{t('workflowDetail.description')}</label>
                   <textarea
                     className="form-textarea"
                     rows={3}
                     value={publishForm.description}
                     onChange={(e) => setPublishForm({ ...publishForm, description: e.target.value })}
-                    placeholder="Describe what this workflow does..."
+                    placeholder={t('workflowDetail.publishDescriptionPlaceholder')}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Category</label>
+                  <label className="form-label">{t('workflowDetail.category')}</label>
                   <select
                     className="form-select"
                     value={publishForm.category}
                     onChange={(e) => setPublishForm({ ...publishForm, category: e.target.value })}
                   >
-                    <option value="Data / ETL">Data / ETL</option>
-                    <option value="Notifications">Notifications</option>
-                    <option value="Approvals & Tasks">Approvals & Tasks</option>
-                    <option value="Reporting">Reporting</option>
-                    <option value="Integrations">Integrations</option>
-                    <option value="Schedules & Maintenance">Schedules & Maintenance</option>
-                    <option value="Onboarding">Onboarding</option>
-                    <option value="General">General</option>
+                    <option value="Data / ETL">{t('workflowDetail.catDataEtl')}</option>
+                    <option value="Notifications">{t('workflowDetail.catNotifications')}</option>
+                    <option value="Approvals & Tasks">{t('workflowDetail.catApprovals')}</option>
+                    <option value="Reporting">{t('workflowDetail.catReporting')}</option>
+                    <option value="Integrations">{t('workflowDetail.catIntegrations')}</option>
+                    <option value="Schedules & Maintenance">{t('workflowDetail.catSchedules')}</option>
+                    <option value="Onboarding">{t('workflowDetail.catOnboarding')}</option>
+                    <option value="General">{t('workflowDetail.catGeneral')}</option>
                   </select>
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Tags (comma-separated)</label>
+                  <label className="form-label">{t('workflowDetail.tagsLabel')}</label>
                   <input
                     className="form-input"
                     type="text"
                     value={publishForm.tags}
                     onChange={(e) => setPublishForm({ ...publishForm, tags: e.target.value })}
-                    placeholder="e.g., etl, data, automated"
+                    placeholder={t('workflowDetail.tagsPlaceholder')}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Status</label>
+                  <label className="form-label">{t('workflowDetail.status')}</label>
                   <select
                     className="form-select"
                     value={publishForm.status}
                     onChange={(e) => setPublishForm({ ...publishForm, status: e.target.value })}
                   >
-                    <option value="published">Published (visible to all)</option>
-                    <option value="draft">Draft (only visible to you)</option>
+                    <option value="published">{t('workflowDetail.statusPublished')}</option>
+                    <option value="draft">{t('workflowDetail.statusDraft')}</option>
                   </select>
                 </div>
 
@@ -992,14 +993,14 @@ export const WorkflowDetail: React.FC = () => {
                     onClick={() => publishToMarketplaceMutation.mutate()}
                     disabled={publishToMarketplaceMutation.isPending}
                   >
-                    {publishToMarketplaceMutation.isPending ? 'Publishing...' : 'Publish to Marketplace'}
+                    {publishToMarketplaceMutation.isPending ? t('workflowDetail.publishing') : t('workflowDetail.publishMarketplaceButton').replace('⊕ ', '')}
                   </button>
                   <button
                     className="btn btn-secondary"
                     onClick={() => setShowPublishModal(false)}
                     disabled={publishToMarketplaceMutation.isPending}
                   >
-                    Cancel
+                    {t('workflowDetail.cancel')}
                   </button>
                 </div>
               </>
@@ -1007,8 +1008,8 @@ export const WorkflowDetail: React.FC = () => {
 
             {publishSuccess && (
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-                <Link to="/marketplace" className="btn btn-primary">View Marketplace</Link>
-                <button className="btn btn-secondary" onClick={() => setShowPublishModal(false)}>Close</button>
+                <Link to="/marketplace" className="btn btn-primary">{t('workflowDetail.viewMarketplace')}</Link>
+                <button className="btn btn-secondary" onClick={() => setShowPublishModal(false)}>{t('workflowDetail.close')}</button>
               </div>
             )}
           </div>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { adminApi, cmdbApi, dateTargetsApi, servicesApi } from '../services/api'
 import { ScheduleManager } from '../components/ScheduleManager'
+import { useTranslation } from '../i18n'
 
 interface Stats {
   total_runs: number
@@ -26,6 +27,7 @@ interface Run {
 }
 
 export const AdminDashboard: React.FC = () => {
+  const { t } = useTranslation()
   const [days, setDays] = useState(30)
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [showSchedules, setShowSchedules] = useState(false)
@@ -71,24 +73,24 @@ export const AdminDashboard: React.FC = () => {
   }
 
   if (statsLoading || runsLoading) {
-    return <div className="loading">Loading dashboard data...</div>
+    return <div className="loading">{t('adminDashboard.loadingDashboard')}</div>
   }
 
   return (
     <div>
       <div className="card-header">
-        <h2>Dashboard</h2>
+        <h2>{t('adminDashboard.title')}</h2>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <label>Time Range:</label>
+          <label>{t('adminDashboard.timeRange')}</label>
           <select 
             className="form-select" 
             style={{ width: 'auto' }}
             value={days}
             onChange={(e) => setDays(parseInt(e.target.value))}
           >
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={90}>Last 90 days</option>
+            <option value={7}>{t('adminDashboard.last7')}</option>
+            <option value={30}>{t('adminDashboard.last30')}</option>
+            <option value={90}>{t('adminDashboard.last90')}</option>
           </select>
         </div>
       </div>
@@ -96,38 +98,38 @@ export const AdminDashboard: React.FC = () => {
       <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-value">{stats?.total_runs || 0}</div>
-          <div className="stat-label">Total Runs</div>
+          <div className="stat-label">{t('adminDashboard.totalRuns')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ color: '#27ae60' }}>{stats?.completed_runs || 0}</div>
-          <div className="stat-label">Completed</div>
+          <div className="stat-label">{t('adminDashboard.completed')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ color: '#e74c3c' }}>{stats?.failed_runs || 0}</div>
-          <div className="stat-label">Failed</div>
+          <div className="stat-label">{t('adminDashboard.failed')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: '1.5rem' }}>
             {stats?.average_duration_seconds ? `${(stats.average_duration_seconds / 60).toFixed(1)}m` : '-'}
           </div>
-          <div className="stat-label">Avg Duration</div>
+          <div className="stat-label">{t('adminDashboard.avgDuration')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: '1rem' }}>
-            {stats?.last_run_at ? new Date(stats.last_run_at).toLocaleString() : 'N/A'}
+            {stats?.last_run_at ? new Date(stats.last_run_at).toLocaleString() : t('adminDashboard.na')}
           </div>
-          <div className="stat-label">Last Run</div>
+          <div className="stat-label">{t('adminDashboard.lastRun')}</div>
         </div>
       </div>
 
       <div className="card" style={{ marginTop: '2rem' }}>
         <div className="card-header">
-          <h3 className="card-title">Schedules</h3>
+          <h3 className="card-title">{t('adminDashboard.schedules')}</h3>
           <button
             className={`btn btn-sm ${showSchedules ? 'btn-secondary' : 'btn-primary'}`}
             onClick={() => setShowSchedules(!showSchedules)}
           >
-            {showSchedules ? 'Hide Schedules' : 'View Schedules'}
+            {showSchedules ? t('adminDashboard.hideSchedules') : t('adminDashboard.viewSchedules')}
           </button>
         </div>
 
@@ -136,13 +138,13 @@ export const AdminDashboard: React.FC = () => {
 
       <div className="card" style={{ marginTop: '2rem' }}>
         <div className="card-header">
-          <h3 className="card-title">Recent Runs</h3>
+          <h3 className="card-title">{t('adminDashboard.recentRuns')}</h3>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <button
               className={`btn btn-sm ${showRecentRuns ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => setShowRecentRuns(!showRecentRuns)}
             >
-              {showRecentRuns ? 'Hide Runs' : 'View Runs'}
+              {showRecentRuns ? t('adminDashboard.hideRuns') : t('adminDashboard.viewRuns')}
             </button>
             {showRecentRuns && (
               <>
@@ -150,25 +152,25 @@ export const AdminDashboard: React.FC = () => {
                   className={`btn btn-sm ${!statusFilter ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setStatusFilter('')}
                 >
-                  All
+                  {t('adminDashboard.all')}
                 </button>
                 <button 
                   className={`btn btn-sm ${statusFilter === 'completed' ? 'btn-success' : 'btn-secondary'}`}
                   onClick={() => setStatusFilter('completed')}
                 >
-                  Completed
+                  {t('adminDashboard.completed')}
                 </button>
                 <button 
                   className={`btn btn-sm ${statusFilter === 'failed' ? 'btn-danger' : 'btn-secondary'}`}
                   onClick={() => setStatusFilter('failed')}
                 >
-                  Failed
+                  {t('adminDashboard.failed')}
                 </button>
                 <button 
                   className={`btn btn-sm ${statusFilter === 'running' ? 'btn-info' : 'btn-secondary'}`}
                   onClick={() => setStatusFilter('running')}
                 >
-                  Running
+                  {t('adminDashboard.running')}
                 </button>
               </>
             )}
@@ -179,22 +181,22 @@ export const AdminDashboard: React.FC = () => {
           <table className="table">
             <thead>
               <tr>
-                 <th>ID</th>
-                 <th>Workflow</th>
-                 <th>Status</th>
-                 <th>Triggered By</th>
-                 <th>Started</th>
-                 <th>Completed</th>
-                 <th>Duration</th>
-                 <th>Error</th>
-                 <th>Actions</th>
+                 <th>{t('adminDashboard.colId')}</th>
+                 <th>{t('adminDashboard.colWorkflow')}</th>
+                 <th>{t('adminDashboard.colStatus')}</th>
+                 <th>{t('adminDashboard.colTriggeredBy')}</th>
+                 <th>{t('adminDashboard.colStarted')}</th>
+                 <th>{t('adminDashboard.completed')}</th>
+                 <th>{t('adminDashboard.colDuration')}</th>
+                 <th>{t('adminDashboard.colError')}</th>
+                 <th>{t('adminDashboard.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {runs?.map((run: Run) => (
                   <tr key={run.id}>
                     <td><Link to={`/runs/${run.id}`}>#{run.id}</Link></td>
-                    <td>{run.workflow_name || (run.workflow_id != null ? `#${run.workflow_id}` : 'Unknown')}</td>
+                    <td>{run.workflow_name || (run.workflow_id != null ? `#${run.workflow_id}` : t('adminDashboard.unknown'))}</td>
                     <td>
                       <span className={`badge ${getStatusBadgeClass(run.status)}`}>
                         {run.status}
@@ -214,7 +216,7 @@ export const AdminDashboard: React.FC = () => {
                       {run.error_message || '-'}
                     </td>
                     <td>
-                      <Link to={`/runs/${run.id}`} className="btn btn-sm btn-primary">View</Link>
+                      <Link to={`/runs/${run.id}`} className="btn btn-sm btn-primary">{t('adminDashboard.view')}</Link>
                     </td>
                   </tr>
                 ))}
@@ -245,6 +247,7 @@ export const AdminDashboard: React.FC = () => {
 }
 
 const SystemLogsViewer: React.FC = () => {
+  const { t } = useTranslation()
   const [showLogs, setShowLogs] = useState(false)
   const [logs, setLogs] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -298,12 +301,12 @@ const SystemLogsViewer: React.FC = () => {
   return (
     <div className="card" style={{ marginTop: '2rem' }}>
       <div className="card-header">
-        <h3 className="card-title">System Logs</h3>
+        <h3 className="card-title">{t('adminDashboard.systemLogs')}</h3>
         <button
           className={`btn btn-sm ${showLogs ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShowLogs(!showLogs)}
         >
-          {showLogs ? 'Hide Logs' : 'View Logs'}
+          {showLogs ? t('adminDashboard.hideLogs') : t('adminDashboard.viewLogs')}
         </button>
       </div>
 
@@ -313,7 +316,7 @@ const SystemLogsViewer: React.FC = () => {
             <input
               type="text"
               className="form-input"
-              placeholder="Search logs..."
+              placeholder={t('adminDashboard.searchLogsPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               style={{ maxWidth: '250px' }}
@@ -324,12 +327,12 @@ const SystemLogsViewer: React.FC = () => {
               onChange={(e) => setLevelFilter(e.target.value)}
               style={{ maxWidth: '150px' }}
             >
-              <option value="">All Levels</option>
-              <option value="debug">Debug</option>
-              <option value="info">Info</option>
-              <option value="warning">Warning</option>
-              <option value="error">Error</option>
-              <option value="critical">Critical</option>
+              <option value="">{t('adminDashboard.allLevels')}</option>
+              <option value="debug">{t('adminDashboard.levelDebug')}</option>
+              <option value="info">{t('adminDashboard.levelInfo')}</option>
+              <option value="warning">{t('adminDashboard.levelWarning')}</option>
+              <option value="error">{t('adminDashboard.levelError')}</option>
+              <option value="critical">{t('adminDashboard.levelCritical')}</option>
             </select>
             <select
               className="form-select"
@@ -337,16 +340,16 @@ const SystemLogsViewer: React.FC = () => {
               onChange={(e) => setLines(Number(e.target.value))}
               style={{ maxWidth: '120px' }}
             >
-              <option value={100}>100 lines</option>
-              <option value={500}>500 lines</option>
-              <option value={1000}>1000 lines</option>
-              <option value={5000}>5000 lines</option>
+              <option value={100}>{t('adminDashboard.lines100')}</option>
+              <option value={500}>{t('adminDashboard.lines500')}</option>
+              <option value={1000}>{t('adminDashboard.lines1000')}</option>
+              <option value={5000}>{t('adminDashboard.lines5000')}</option>
             </select>
             <button className="btn btn-sm btn-primary" onClick={fetchLogs} disabled={loading}>
-              {loading ? 'Loading...' : 'Refresh'}
+              {loading ? t('adminDashboard.loading') : t('adminDashboard.refresh')}
             </button>
             <button className="btn btn-sm btn-secondary" onClick={handleExport}>
-              Export
+              {t('adminDashboard.export')}
             </button>
           </div>
 
@@ -366,7 +369,7 @@ const SystemLogsViewer: React.FC = () => {
             }}
           >
             {filteredLogs.length === 0 && !loading ? (
-              <span style={{ color: '#888' }}>No logs found</span>
+              <span style={{ color: '#888' }}>{t('adminDashboard.noLogs')}</span>
             ) : (
               filteredLogs.map((line, i) => {
                 let color = '#e0e0e0'
@@ -397,6 +400,7 @@ interface CMDBStats {
 }
 
 const CMDBDashboardWidget: React.FC = () => {
+  const { t } = useTranslation()
   const [showCMDB, setShowCMDB] = useState(false)
   const [days, setDays] = useState(30)
 
@@ -412,53 +416,53 @@ const CMDBDashboardWidget: React.FC = () => {
   return (
     <div className="card" style={{ marginTop: '2rem' }}>
       <div className="card-header">
-        <h3 className="card-title">CMDB Overview</h3>
+        <h3 className="card-title">{t('adminDashboard.cmdbOverview')}</h3>
         <button
           className={`btn btn-sm ${showCMDB ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShowCMDB(!showCMDB)}
         >
-          {showCMDB ? 'Hide CMDB' : 'View CMDB'}
+          {showCMDB ? t('adminDashboard.hideCmdb') : t('adminDashboard.viewCmdb')}
         </button>
       </div>
 
       {showCMDB && (
         <>
           <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
-            <label>Changes in last:</label>
+            <label>{t('adminDashboard.changesInLast')}</label>
             <select
               className="form-select"
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
               style={{ width: 'auto' }}
             >
-              <option value={7}>7 days</option>
-              <option value={30}>30 days</option>
-              <option value={90}>90 days</option>
+              <option value={7}>{t('adminDashboard.days7')}</option>
+              <option value={30}>{t('adminDashboard.days30')}</option>
+              <option value={90}>{t('adminDashboard.days90')}</option>
             </select>
           </div>
 
           {isLoading ? (
-            <div className="loading">Loading CMDB stats...</div>
+            <div className="loading">{t('adminDashboard.loadingCmdbStats')}</div>
           ) : stats ? (
             <>
               <div className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-value">{stats.total_types}</div>
-                  <div className="stat-label">CI Types</div>
+                  <div className="stat-label">{t('adminDashboard.ciTypes')}</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-value">{stats.total_items}</div>
-                  <div className="stat-label">Total Items</div>
+                  <div className="stat-label">{t('adminDashboard.totalItems')}</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-value" style={{ color: '#17a2b8' }}>{stats.recent_changes}</div>
-                  <div className="stat-label">Recent Changes</div>
+                  <div className="stat-label">{t('adminDashboard.recentChanges')}</div>
                 </div>
               </div>
 
               {Object.keys(stats.items_by_status).length > 0 && (
                 <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-                  <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Items by Status</h4>
+                  <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.itemsByStatus')}</h4>
                   <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                     {Object.entries(stats.items_by_status).map(([status, count]) => {
                       const colors: Record<string, string> = {
@@ -485,19 +489,19 @@ const CMDBDashboardWidget: React.FC = () => {
 
               {stats.items_by_type.length > 0 && (
                 <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-                  <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Items by Type</h4>
+                  <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.itemsByType')}</h4>
                   <table className="table" style={{ fontSize: '0.85rem' }}>
                     <thead>
                       <tr>
-                        <th>Type</th>
-                        <th style={{ textAlign: 'right' }}>Items</th>
+                        <th>{t('adminDashboard.colType')}</th>
+                        <th style={{ textAlign: 'right' }}>{t('adminDashboard.colItems')}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {stats.items_by_type.map((t) => (
-                        <tr key={t.type_id}>
-                          <td>{t.icon ? t.icon + ' ' : ''}{t.type_name}</td>
-                          <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{t.count}</td>
+                      {stats.items_by_type.map((item) => (
+                        <tr key={item.type_id}>
+                          <td>{item.icon ? item.icon + ' ' : ''}{item.type_name}</td>
+                          <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{item.count}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -527,6 +531,7 @@ interface SLAStats {
 }
 
 const SLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
+  const { t } = useTranslation()
   const [showSLA, setShowSLA] = useState(false)
 
   const { data: slaStats, isLoading } = useQuery({
@@ -547,61 +552,61 @@ const SLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
   return (
     <div className="card" style={{ marginTop: '2rem' }}>
       <div className="card-header">
-        <h3 className="card-title">SLA Monitoring</h3>
+        <h3 className="card-title">{t('adminDashboard.slaMonitoring')}</h3>
         <button
           className={`btn btn-sm ${showSLA ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShowSLA(!showSLA)}
         >
-          {showSLA ? 'Hide SLA' : 'View SLA'}
+          {showSLA ? t('adminDashboard.hideSla') : t('adminDashboard.viewSla')}
         </button>
       </div>
 
       {showSLA && (
         <>
           {isLoading ? (
-            <div className="loading">Loading SLA stats...</div>
+            <div className="loading">{t('adminDashboard.loadingSlaStats')}</div>
           ) : slaStats ? (
             <>
               {slaStats.total_runs_with_sla === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-                  No SLA-tracked runs in the selected period. Configure SLA targets on services and submit requests with priority to start tracking.
+                  {t('adminDashboard.noSlaRuns')}
                 </div>
               ) : (
                 <>
                   <div className="stats-grid">
                     <div className="stat-card">
                       <div className="stat-value">{slaStats.total_runs_with_sla}</div>
-                      <div className="stat-label">Runs with SLA</div>
+                      <div className="stat-label">{t('adminDashboard.runsWithSla')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: complianceColor(slaStats.response_compliance_pct), fontSize: '1.8rem' }}>
                         {slaStats.response_compliance_pct}%
                       </div>
-                      <div className="stat-label">Response Compliance</div>
+                      <div className="stat-label">{t('adminDashboard.responseCompliance')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: complianceColor(slaStats.resolution_compliance_pct), fontSize: '1.8rem' }}>
                         {slaStats.resolution_compliance_pct}%
                       </div>
-                      <div className="stat-label">Resolution Compliance</div>
+                      <div className="stat-label">{t('adminDashboard.resolutionCompliance')}</div>
                     </div>
                   </div>
 
                   <div className="grid grid-2" style={{ marginTop: '1rem' }}>
                     {/* Response breakdown */}
                     <div className="card" style={{ padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Response SLA</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.responseSla')}</h4>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Met</span>
+                          <span>{t('adminDashboard.met')}</span>
                           <strong style={{ color: '#28a745' }}>{slaStats.response_met_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Breached</span>
+                          <span>{t('adminDashboard.breached')}</span>
                           <strong style={{ color: '#dc3545' }}>{slaStats.response_breached_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Pending</span>
+                          <span>{t('adminDashboard.pending')}</span>
                           <strong style={{ color: '#ffc107' }}>{slaStats.response_pending_count}</strong>
                         </div>
                       </div>
@@ -609,18 +614,18 @@ const SLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
 
                     {/* Resolution breakdown */}
                     <div className="card" style={{ padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Resolution SLA</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.resolutionSla')}</h4>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Met</span>
+                          <span>{t('adminDashboard.met')}</span>
                           <strong style={{ color: '#28a745' }}>{slaStats.resolution_met_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Breached</span>
+                          <span>{t('adminDashboard.breached')}</span>
                           <strong style={{ color: '#dc3545' }}>{slaStats.resolution_breached_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Pending</span>
+                          <span>{t('adminDashboard.pending')}</span>
                           <strong style={{ color: '#ffc107' }}>{slaStats.resolution_pending_count}</strong>
                         </div>
                       </div>
@@ -630,12 +635,12 @@ const SLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
                   {/* Top breach services */}
                   {slaStats.top_breach_services.length > 0 && (
                     <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Top Services by Breach Count</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.topServicesByBreach')}</h4>
                       <table className="table" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
                         <thead>
                           <tr>
-                            <th>Service</th>
-                            <th style={{ textAlign: 'right' }}>Breaches</th>
+                            <th>{t('adminDashboard.colService')}</th>
+                            <th style={{ textAlign: 'right' }}>{t('adminDashboard.colBreaches')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -674,6 +679,7 @@ interface OLAStats {
 }
 
 const OLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
+  const { t } = useTranslation()
   const [showOLA, setShowOLA] = useState(false)
 
   const { data: olaStats, isLoading } = useQuery({
@@ -694,78 +700,78 @@ const OLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
   return (
     <div className="card" style={{ marginTop: '2rem' }}>
       <div className="card-header">
-        <h3 className="card-title">OLA Monitoring (Tasks)</h3>
+        <h3 className="card-title">{t('adminDashboard.olaMonitoring')}</h3>
         <button
           className={`btn btn-sm ${showOLA ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShowOLA(!showOLA)}
         >
-          {showOLA ? 'Hide OLA' : 'View OLA'}
+          {showOLA ? t('adminDashboard.hideOla') : t('adminDashboard.viewOla')}
         </button>
       </div>
 
       {showOLA && (
         <>
           {isLoading ? (
-            <div className="loading">Loading OLA stats...</div>
+            <div className="loading">{t('adminDashboard.loadingOlaStats')}</div>
           ) : olaStats ? (
             <>
               {olaStats.total_tasks_with_ola === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-                  No OLA-tracked tasks in the selected period. Configure OLA targets on groups and assign tasks with priority to start tracking.
+                  {t('adminDashboard.noOlaTasks')}
                 </div>
               ) : (
                 <>
                   <div className="stats-grid">
                     <div className="stat-card">
                       <div className="stat-value">{olaStats.total_tasks_with_ola}</div>
-                      <div className="stat-label">Tasks with OLA</div>
+                      <div className="stat-label">{t('adminDashboard.tasksWithOla')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: complianceColor(olaStats.pickup_compliance_pct), fontSize: '1.8rem' }}>
                         {olaStats.pickup_compliance_pct}%
                       </div>
-                      <div className="stat-label">Pickup Compliance</div>
+                      <div className="stat-label">{t('adminDashboard.pickupCompliance')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: complianceColor(olaStats.closure_compliance_pct), fontSize: '1.8rem' }}>
                         {olaStats.closure_compliance_pct}%
                       </div>
-                      <div className="stat-label">Closure Compliance</div>
+                      <div className="stat-label">{t('adminDashboard.closureCompliance')}</div>
                     </div>
                   </div>
 
                   <div className="grid grid-2" style={{ marginTop: '1rem' }}>
                     <div className="card" style={{ padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Pickup OLA</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.pickupOla')}</h4>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Met</span>
+                          <span>{t('adminDashboard.met')}</span>
                           <strong style={{ color: '#28a745' }}>{olaStats.pickup_met_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Breached</span>
+                          <span>{t('adminDashboard.breached')}</span>
                           <strong style={{ color: '#dc3545' }}>{olaStats.pickup_breached_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Pending</span>
+                          <span>{t('adminDashboard.pending')}</span>
                           <strong style={{ color: '#ffc107' }}>{olaStats.pickup_pending_count}</strong>
                         </div>
                       </div>
                     </div>
 
                     <div className="card" style={{ padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Closure OLA</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.closureOla')}</h4>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Met</span>
+                          <span>{t('adminDashboard.met')}</span>
                           <strong style={{ color: '#28a745' }}>{olaStats.closure_met_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Breached</span>
+                          <span>{t('adminDashboard.breached')}</span>
                           <strong style={{ color: '#dc3545' }}>{olaStats.closure_breached_count}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Pending</span>
+                          <span>{t('adminDashboard.pending')}</span>
                           <strong style={{ color: '#ffc107' }}>{olaStats.closure_pending_count}</strong>
                         </div>
                       </div>
@@ -774,12 +780,12 @@ const OLADashboardWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
 
                   {olaStats.top_breach_groups.length > 0 && (
                     <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Top Groups by Breach Count</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.topGroupsByBreach')}</h4>
                       <table className="table" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
                         <thead>
                           <tr>
-                            <th>Group</th>
-                            <th style={{ textAlign: 'right' }}>Breaches</th>
+                            <th>{t('adminDashboard.colGroup')}</th>
+                            <th style={{ textAlign: 'right' }}>{t('adminDashboard.colBreaches')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -822,6 +828,7 @@ interface DateTarget {
 }
 
 const DateTargetWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
+  const { t } = useTranslation()
   const [showTargets, setShowTargets] = useState(false)
 
   const complianceColor = (pct: number) => {
@@ -851,44 +858,43 @@ const DateTargetWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
   return (
     <div className="card" style={{ marginTop: '2rem' }}>
       <div className="card-header">
-        <h3 className="card-title">Date Targets</h3>
+        <h3 className="card-title">{t('adminDashboard.dateTargets')}</h3>
         <button
           className={`btn btn-sm ${showTargets ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShowTargets(!showTargets)}
         >
-          {showTargets ? 'Hide' : 'View'}
+          {showTargets ? t('adminDashboard.hide') : t('adminDashboard.view')}
         </button>
       </div>
 
       {showTargets && (
         <>
           {isLoading ? (
-            <div className="loading">Loading date target stats...</div>
+            <div className="loading">{t('adminDashboard.loadingDateTargetStats')}</div>
           ) : stats ? (
             <>
               {stats.total === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-                  No date targets in the selected period. Targets are created by workflow steps
-                  configured with a <code>date_target_key</code> (e.g. the change-management demo).
+                  {t('adminDashboard.noDateTargets')}
                 </div>
               ) : (
                 <>
                   <div className="stats-grid">
                     <div className="stat-card">
                       <div className="stat-value">{stats.total}</div>
-                      <div className="stat-label">Total ({stats.period_days}d)</div>
+                      <div className="stat-label">{t('adminDashboard.totalPeriod', { days: stats.period_days })}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: '#28a745' }}>{stats.met}</div>
-                      <div className="stat-label">Met</div>
+                      <div className="stat-label">{t('adminDashboard.met')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{ color: '#dc3545' }}>{stats.breached}</div>
-                      <div className="stat-label">Breached</div>
+                      <div className="stat-label">{t('adminDashboard.breached')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value">{stats.pending}</div>
-                      <div className="stat-label">Pending</div>
+                      <div className="stat-label">{t('adminDashboard.pending')}</div>
                     </div>
                     <div className="stat-card">
                       <div className="stat-value" style={{
@@ -897,28 +903,28 @@ const DateTargetWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
                       }}>
                         {stats.compliance_pct == null ? '—' : `${stats.compliance_pct}%`}
                       </div>
-                      <div className="stat-label">Compliance</div>
+                      <div className="stat-label">{t('adminDashboard.compliance')}</div>
                     </div>
                   </div>
 
                   {breached && breached.length > 0 && (
                     <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>Breached Targets (all time)</h4>
+                      <h4 style={{ margin: '0 0 0.75rem 0', fontSize: '0.95rem' }}>{t('adminDashboard.breachedTargetsAllTime')}</h4>
                       <table className="table" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
                         <thead>
                           <tr>
-                            <th>Target Key</th>
-                            <th>Due</th>
-                            <th style={{ textAlign: 'right' }}>Run</th>
+                            <th>{t('adminDashboard.colTargetKey')}</th>
+                            <th>{t('adminDashboard.colDue')}</th>
+                            <th style={{ textAlign: 'right' }}>{t('adminDashboard.colRun')}</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {breached.map((t) => (
-                            <tr key={t.id}>
-                              <td>{t.target_key}</td>
-                              <td>{t.target_datetime ? new Date(t.target_datetime).toLocaleString() : '—'}</td>
+                          {breached.map((item) => (
+                            <tr key={item.id}>
+                              <td>{item.target_key}</td>
+                              <td>{item.target_datetime ? new Date(item.target_datetime).toLocaleString() : '—'}</td>
                               <td style={{ textAlign: 'right' }}>
-                                <Link to={`/runs/${t.workflow_run_id}`}>View run #{t.workflow_run_id}</Link>
+                                <Link to={`/runs/${item.workflow_run_id}`}>{t('adminDashboard.viewRun', { id: item.workflow_run_id })}</Link>
                               </td>
                             </tr>
                           ))}
@@ -938,6 +944,7 @@ const DateTargetWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
 
 // D4: Hygiene Report Widget
 const HygieneReportWidget: React.FC = () => {
+  const { t } = useTranslation()
   const [show, setShow] = useState(false)
   
   const { data, isLoading } = useQuery({
@@ -959,24 +966,24 @@ const HygieneReportWidget: React.FC = () => {
   return (
     <div className="card" style={{ marginTop: '1rem' }}>
       <div className="card-header">
-        <h3 className="card-title">Data Hygiene Report</h3>
+        <h3 className="card-title">{t('adminDashboard.dataHygieneReport')}</h3>
         <button
           className={`btn btn-sm ${show ? 'btn-secondary' : 'btn-primary'}`}
           onClick={() => setShow(!show)}
         >
-          {show ? 'Hide' : 'View'}
+          {show ? t('adminDashboard.hide') : t('adminDashboard.view')}
         </button>
       </div>
 
       {show && (
         <>
           {isLoading ? (
-            <div className="loading">Loading hygiene report...</div>
+            <div className="loading">{t('adminDashboard.loadingHygiene')}</div>
           ) : (
             <div style={{ padding: '1rem' }}>
               {near_duplicates.length > 0 && (
                 <div style={{ marginBottom: '1rem' }}>
-                  <h4 style={{ color: '#e74c3c', margin: '0 0 0.5rem' }}>⚠️ Near-Duplicate Names ({near_duplicates.length})</h4>
+                  <h4 style={{ color: '#e74c3c', margin: '0 0 0.5rem' }}>{t('adminDashboard.nearDuplicateNames', { count: near_duplicates.length })}</h4>
                   <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
                     {near_duplicates.map((dup: any, i: number) => (
                       <li key={i} style={{ marginBottom: '0.25rem' }}>
@@ -989,7 +996,7 @@ const HygieneReportWidget: React.FC = () => {
 
               {unreferenced_forms.length > 0 && (
                 <div style={{ marginBottom: '1rem' }}>
-                  <h4 style={{ color: '#f39c12', margin: '0 0 0.5rem' }}>📋 Unreferenced Forms ({unreferenced_forms.length})</h4>
+                  <h4 style={{ color: '#f39c12', margin: '0 0 0.5rem' }}>{t('adminDashboard.unreferencedForms', { count: unreferenced_forms.length })}</h4>
                   <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
                     {unreferenced_forms.map((form: any, i: number) => (
                       <li key={i} style={{ marginBottom: '0.25rem' }}>
@@ -1002,7 +1009,7 @@ const HygieneReportWidget: React.FC = () => {
 
               {broken_references.length > 0 && (
                 <div style={{ marginBottom: '1rem' }}>
-                  <h4 style={{ color: '#e74c3c', margin: '0 0 0.5rem' }}>🔗 Broken References ({broken_references.length})</h4>
+                  <h4 style={{ color: '#e74c3c', margin: '0 0 0.5rem' }}>{t('adminDashboard.brokenReferences', { count: broken_references.length })}</h4>
                   <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
                     {broken_references.map((issue: any, i: number) => (
                       <li key={i} style={{ marginBottom: '0.25rem' }}>
@@ -1015,7 +1022,7 @@ const HygieneReportWidget: React.FC = () => {
 
               {near_duplicates.length === 0 && unreferenced_forms.length === 0 && broken_references.length === 0 && (
                 <div style={{ padding: '1rem', backgroundColor: '#d4edda', borderRadius: '4px' }}>
-                  ✅ No hygiene issues found.
+                  {t('adminDashboard.noHygieneIssues')}
                 </div>
               )}
             </div>

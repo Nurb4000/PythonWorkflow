@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface Group {
   id: number
@@ -14,6 +15,7 @@ interface Group {
 }
 
 export const GroupsPage: React.FC = () => {
+  const { t } = useTranslation()
   const [showCreateGroup, setShowCreateGroup] = useState(false)
   const [newGroup, setNewGroup] = useState({ name: '', description: '', group_type: 'internal' })
   const [editingGroup, setEditingGroup] = useState<Group | null>(null)
@@ -61,7 +63,7 @@ export const GroupsPage: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create group')
+      setError(err.response?.data?.detail || t('groups.createFailed'))
     }
   })
 
@@ -74,7 +76,7 @@ export const GroupsPage: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update group')
+      setError(err.response?.data?.detail || t('groups.updateFailed'))
     }
   })
 
@@ -84,12 +86,12 @@ export const GroupsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['groups'], refetchType: 'all' })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to deactivate group')
+      setError(err.response?.data?.detail || t('groups.deactivateFailed'))
     }
   })
 
   if (groupsLoading) {
-    return <div className="loading">Loading groups...</div>
+    return <div className="loading">{t('groups.loading')}</div>
   }
 
   const openEditGroup = (group: Group) => {
@@ -152,29 +154,29 @@ export const GroupsPage: React.FC = () => {
     <div>
       {error && <div className="error" style={{ marginBottom: '1rem' }}>{error}</div>}
       <div className="card-header">
-        <h2>Groups</h2>
+        <h2>{t('groups.title')}</h2>
         <button className="btn btn-success" onClick={() => setShowCreateGroup(!showCreateGroup)}>
-          {showCreateGroup ? 'Cancel' : '+ New Group'}
+          {showCreateGroup ? t('groups.cancel') : t('groups.newGroup')}
         </button>
       </div>
 
       {showCreateGroup && (
         <div className="card">
-          <h3 className="card-title">Create Group</h3>
+          <h3 className="card-title">{t('groups.createGroup')}</h3>
           <form onSubmit={(e) => {
             e.preventDefault()
             createGroupMutation.mutate(newGroup)
           }}>
             <div className="form-group">
-              <label className="form-label">Group Name</label>
+              <label className="form-label">{t('groups.groupName')}</label>
               <input type="text" className="form-input" value={newGroup.name} onChange={(e) => setNewGroup({...newGroup, name: e.target.value})} required />
             </div>
             <div className="form-group">
-              <label className="form-label">Description</label>
+              <label className="form-label">{t('groups.description')}</label>
               <textarea className="form-textarea" value={newGroup.description} onChange={(e) => setNewGroup({...newGroup, description: e.target.value})} />
             </div>
             <button type="submit" className="btn btn-success" disabled={createGroupMutation.isPending}>
-              {createGroupMutation.isPending ? 'Creating...' : 'Create Group'}
+              {createGroupMutation.isPending ? t('groups.creating') : t('groups.createGroup')}
             </button>
           </form>
         </div>
@@ -184,38 +186,38 @@ export const GroupsPage: React.FC = () => {
       <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-            <label className="form-label">Search</label>
+            <label className="form-label">{t('groups.search')}</label>
             <input
               type="text"
               className="form-input"
-              placeholder="Search by name or description..."
+              placeholder={t('groups.searchPlaceholder')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '130px' }}>
-            <label className="form-label">Status</label>
+            <label className="form-label">{t('groups.status')}</label>
             <select
               className="form-select"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="">All</option>
+              <option value="active">{t('groups.active')}</option>
+              <option value="inactive">{t('groups.inactive')}</option>
+              <option value="">{t('groups.all')}</option>
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '130px' }}>
-            <label className="form-label">Type</label>
+            <label className="form-label">{t('groups.type')}</label>
             <select
               className="form-select"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
             >
-              <option value="">All Types</option>
-              <option value="internal">Internal</option>
-              <option value="ldap">LDAP</option>
-              <option value="custom">Custom</option>
+              <option value="">{t('groups.allTypes')}</option>
+              <option value="internal">{t('groups.internal')}</option>
+              <option value="ldap">{t('groups.ldap')}</option>
+              <option value="custom">{t('groups.custom')}</option>
             </select>
           </div>
           {(searchInput || statusFilter !== 'active' || typeFilter) && (
@@ -224,7 +226,7 @@ export const GroupsPage: React.FC = () => {
               onClick={() => { setSearchInput(''); setSearchTerm(''); setStatusFilter('active'); setTypeFilter('') }}
               style={{ marginBottom: 0 }}
             >
-              Clear
+              {t('groups.clear')}
             </button>
           )}
         </div>
@@ -232,16 +234,16 @@ export const GroupsPage: React.FC = () => {
 
       {/* Groups Table */}
       <div className="card">
-        <h3 className="card-title" style={{ margin: 0 }}>Groups ({filteredGroups.length})</h3>
+        <h3 className="card-title" style={{ margin: 0 }}>{t('groups.groupsCount', { count: filteredGroups.length })}</h3>
         <table className="table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Description</th>
-              <th>Type</th>
-              <th>Users</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th>{t('groups.colName')}</th>
+              <th>{t('groups.colDescription')}</th>
+              <th>{t('groups.colType')}</th>
+              <th>{t('groups.colUsers')}</th>
+              <th>{t('groups.colStatus')}</th>
+              <th>{t('groups.colActions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -250,10 +252,10 @@ export const GroupsPage: React.FC = () => {
                 <td><strong>{group.name}</strong></td>
                 <td>{group.description}</td>
                 <td>{group.group_type}</td>
-                <td>{group.user_count} users</td>
+                <td>{t('groups.userCount', { count: group.user_count })}</td>
                 <td>
                   <span className={`badge ${group.is_active ? 'badge-success' : 'badge-danger'}`}>
-                    {group.is_active ? 'Active' : 'Disabled'}
+                    {group.is_active ? t('groups.active') : t('groups.disabled')}
                   </span>
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
@@ -262,13 +264,13 @@ export const GroupsPage: React.FC = () => {
                     style={{ marginRight: '0.3rem' }}
                     onClick={() => openEditGroup(group)}
                   >
-                    Edit
+                    {t('groups.edit')}
                   </button>
                   <button
                     className="btn btn-sm btn-warning"
                     onClick={() => deleteGroupMutation.mutate(group.id)}
                   >
-                    Deactivate
+                    {t('groups.deactivate')}
                   </button>
                 </td>
               </tr>
@@ -277,7 +279,7 @@ export const GroupsPage: React.FC = () => {
         </table>
         {filteredGroups.length === 0 && (
           <div style={{ textAlign: 'center', padding: '2rem', color: '#7f8c8d' }}>
-            No groups match your filters.
+            {t('groups.noMatch')}
           </div>
         )}
       </div>
@@ -303,7 +305,7 @@ export const GroupsPage: React.FC = () => {
             maxWidth: '500px',
             width: '90%'
           }}>
-            <h3 style={{ marginTop: 0 }}>Edit Group: {editingGroup.name}</h3>
+            <h3 style={{ marginTop: 0 }}>{t('groups.editGroupTitle', { name: editingGroup.name })}</h3>
             <form onSubmit={(e) => {
               e.preventDefault()
               // Build custom_data with OLA targets
@@ -330,15 +332,15 @@ export const GroupsPage: React.FC = () => {
               closeEditGroup()
             }}>
               <div className="form-group" style={{ marginBottom: '1rem' }}>
-                <label className="form-label">Group Name</label>
+                <label className="form-label">{t('groups.groupName')}</label>
                 <input type="text" className="form-input" value={editGroupForm.name} onChange={(e) => setEditGroupForm({...editGroupForm, name: e.target.value})} required />
               </div>
               <div className="form-group" style={{ marginBottom: '1rem' }}>
-                <label className="form-label">Description</label>
+                <label className="form-label">{t('groups.description')}</label>
                 <textarea className="form-textarea" value={editGroupForm.description} onChange={(e) => setEditGroupForm({...editGroupForm, description: e.target.value})} rows={3} />
               </div>
               <div className="form-group" style={{ marginBottom: '1rem' }}>
-                <label className="form-label">Type</label>
+                <label className="form-label">{t('groups.type')}</label>
                 <select className="form-select" value={editGroupForm.group_type} onChange={(e) => setEditGroupForm({...editGroupForm, group_type: e.target.value})}>
                   <option value="internal">internal</option>
                   <option value="ldap">ldap</option>
@@ -348,38 +350,38 @@ export const GroupsPage: React.FC = () => {
               <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={editGroupForm.is_active} onChange={(e) => setEditGroupForm({...editGroupForm, is_active: e.target.checked})} />
-                  Group Active (disable to hide from users)
+                  {t('groups.groupActive')}
                 </label>
               </div>
 
               {/* OLA Targets Editor */}
               <div style={{ padding: '1rem', border: '1px solid #dee2e6', borderRadius: '6px', marginBottom: '1rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-                  <h4 style={{ margin: 0, fontSize: '1rem' }}>OLA Targets (Internal)</h4>
+                  <h4 style={{ margin: 0, fontSize: '1rem' }}>{t('groups.olaTargets')}</h4>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
                       checked={olaEnabled}
                       onChange={e => setOlaEnabled(e.target.checked)}
                     />
-                    Enable OLA tracking
+                    {t('groups.enableOla')}
                   </label>
                 </div>
                 {olaEnabled && (
                   <div>
                     <p style={{ fontSize: '0.85rem', color: '#6c757d', margin: '0 0 0.75rem' }}>
-                      Set default pickup and closure time targets (in hours). Optionally override per priority below. Applied to human tasks assigned to this group.
+                      {t('groups.olaHint')}
                     </p>
                     <table className="table" style={{ marginBottom: '0.75rem' }}>
                       <thead>
                         <tr>
-                          <th>Target</th>
-                          <th>Default (hours)</th>
+                          <th>{t('groups.target')}</th>
+                          <th>{t('groups.defaultHours')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr>
-                          <td>Pickup</td>
+                          <td>{t('groups.pickup')}</td>
                           <td>
                             <input
                               type="number"
@@ -393,7 +395,7 @@ export const GroupsPage: React.FC = () => {
                           </td>
                         </tr>
                         <tr>
-                          <td>Closure</td>
+                          <td>{t('groups.closure')}</td>
                           <td>
                             <input
                               type="number"
@@ -409,21 +411,21 @@ export const GroupsPage: React.FC = () => {
                       </tbody>
                     </table>
                     <details>
-                      <summary style={{ cursor: 'pointer', fontSize: '0.85rem', color: '#6c757d' }}>Per-priority overrides (optional)</summary>
+                      <summary style={{ cursor: 'pointer', fontSize: '0.85rem', color: '#6c757d' }}>{t('groups.perPriority')}</summary>
                       <table className="table" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
                         <thead>
                           <tr>
-                            <th>Priority</th>
-                            <th>Pickup (hours)</th>
-                            <th>Closure (hours)</th>
+                            <th>{t('groups.priority')}</th>
+                            <th>{t('groups.pickupHours')}</th>
+                            <th>{t('groups.closureHours')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {([
-                            { id: '1', name: 'Critical', color: '#dc3545' },
-                            { id: '2', name: 'High', color: '#fd7e14' },
-                            { id: '3', name: 'Medium', color: '#ffc107' },
-                            { id: '4', name: 'Low', color: '#28a745' },
+                            { id: '1', name: t('groups.critical'), color: '#dc3545' },
+                            { id: '2', name: t('groups.high'), color: '#fd7e14' },
+                            { id: '3', name: t('groups.medium'), color: '#ffc107' },
+                            { id: '4', name: t('groups.low'), color: '#28a745' },
                           ] as const).map((lvl) => (
                             <tr key={lvl.id}>
                               <td>
@@ -440,7 +442,7 @@ export const GroupsPage: React.FC = () => {
                                   style={{ width: '100px' }}
                                   value={olaPickupHours[lvl.id]}
                                   onChange={e => setOlaPickupHours({ ...olaPickupHours, [lvl.id]: e.target.value })}
-                                  placeholder="use default"
+                                  placeholder={t('groups.useDefault')}
                                   min="0"
                                 />
                               </td>
@@ -451,7 +453,7 @@ export const GroupsPage: React.FC = () => {
                                   style={{ width: '100px' }}
                                   value={olaClosureHours[lvl.id]}
                                   onChange={e => setOlaClosureHours({ ...olaClosureHours, [lvl.id]: e.target.value })}
-                                  placeholder="use default"
+                                  placeholder={t('groups.useDefault')}
                                   min="0"
                                 />
                               </td>
@@ -466,9 +468,9 @@ export const GroupsPage: React.FC = () => {
 
               <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                 <button type="submit" className="btn btn-primary" disabled={updateGroupMutation.isPending}>
-                  {updateGroupMutation.isPending ? 'Saving...' : 'Save'}
+                  {updateGroupMutation.isPending ? t('groups.saving') : t('groups.save')}
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={closeEditGroup}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={closeEditGroup}>{t('groups.cancel')}</button>
               </div>
             </form>
           </div>

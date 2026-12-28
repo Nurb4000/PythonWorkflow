@@ -9,6 +9,7 @@ import React, { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { ReportCharts, ReportChartType } from '../components/ReportCharts'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -37,15 +38,16 @@ interface ReportResult {
 
 const COUNT_MODE = '__count__'
 
-const errorMessage = (error: unknown): string => {
+const errorMessage = (error: unknown, fallback: string): string => {
   if (axios.isAxiosError(error)) {
     const detail = (error.response?.data as { detail?: string } | undefined)?.detail
     return detail || error.message
   }
-  return 'Report execution failed.'
+  return fallback
 }
 
 export const ReportBuilder: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [editingReport, setEditingReport] = useState<ReportDefinition | null>(null)
   const [result, setResult] = useState<ReportResult | null>(null)
@@ -154,7 +156,7 @@ export const ReportBuilder: React.FC = () => {
     const value = countMode ? '' : (valueField || numericColumns[0])
     const grouped = new Map<string, number>()
     for (const row of result.rows) {
-      const key = String(row[label] ?? '(blank)')
+      const key = String(row[label] ?? t('reports.blank'))
       const measure = countMode ? 1 : Number(row[value])
       if (!countMode && !Number.isFinite(measure)) continue
       grouped.set(key, (grouped.get(key) || 0) + measure)
@@ -163,7 +165,7 @@ export const ReportBuilder: React.FC = () => {
       labels: Array.from(grouped.keys()),
       values: Array.from(grouped.values()),
     }
-  }, [result, resultColumns, labelField, valueField, numericColumns])
+  }, [result, resultColumns, labelField, valueField, numericColumns, t])
 
   const resetForm = () => {
     setEditingReport(null)
@@ -210,16 +212,16 @@ export const ReportBuilder: React.FC = () => {
   return (
     <div style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: 0 }}>Report Builder</h2>
+        <h2 style={{ margin: 0 }}>{t('reports.title')}</h2>
         <button className="btn btn-primary" onClick={resetForm}>
-          {editingReport ? 'Cancel' : '+ New Report'}
+          {editingReport ? t('reports.cancel') : t('reports.newReport')}
         </button>
       </div>
 
       {/* Report List */}
       {!editingReport && (
         <div style={{ marginBottom: '2rem' }}>
-          <h3 style={{ marginBottom: '1rem' }}>Existing Reports</h3>
+          <h3 style={{ marginBottom: '1rem' }}>{t('reports.existingReports')}</h3>
           {reports?.map(report => (
             <div key={report.id} className="card report-list-row" style={{ marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -232,14 +234,14 @@ export const ReportBuilder: React.FC = () => {
                   onClick={() => executeMutation.mutate(report.id)}
                   disabled={executeMutation.isPending}
                 >
-                  {executeMutation.isPending ? 'Running...' : 'Run'}
+                  {executeMutation.isPending ? t('reports.running') : t('reports.run')}
                 </button>
-                <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(report)}>Edit</button>
+                <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(report)}>{t('reports.edit')}</button>
                 <button className="btn btn-sm btn-danger" onClick={() => {
-                  if (confirm(`Delete report "${report.name}"?`)) {
+                  if (confirm(t('reports.deleteConfirm', { name: report.name }))) {
                     deleteMutation.mutate(report.id)
                   }
-                }}>Delete</button>
+                }}>{t('reports.delete')}</button>
               </div>
             </div>
           ))}
@@ -249,31 +251,31 @@ export const ReportBuilder: React.FC = () => {
       {/* F1: execution results + charts */}
       {!editingReport && executeMutation.isError && (
         <div className="report-error" role="alert">
-          {errorMessage(executeMutation.error)}
+          {errorMessage(executeMutation.error, t('reports.executionFailed'))}
         </div>
       )}
       {!editingReport && result && (
         <div className="card report-results" style={{ marginBottom: '2rem' }}>
           <div className="card-header">
-            <h3 className="card-title">{result.name} — results</h3>
-            <span className="stat-label">{result.total_rows} rows</span>
+            <h3 className="card-title">{t('reports.resultsTitle', { name: result.name })}</h3>
+            <span className="stat-label">{t('reports.rows', { count: result.total_rows })}</span>
           </div>
           <div style={{ padding: '1rem' }}>
             <div className="report-chart-controls">
               <label>
-                Chart
+                {t('reports.chart')}
                 <select
                   className="form-input"
                   value={chartType}
                   onChange={(e) => setChartType(e.target.value as ReportChartType)}
                 >
-                  <option value="bar">Bar</option>
-                  <option value="line">Line</option>
-                  <option value="donut">Donut</option>
+                  <option value="bar">{t('reports.chartBar')}</option>
+                  <option value="line">{t('reports.chartLine')}</option>
+                  <option value="donut">{t('reports.chartDonut')}</option>
                 </select>
               </label>
               <label>
-                Label
+                {t('reports.label')}
                 <select
                   className="form-input"
                   value={labelField || resultColumns[0] || ''}
@@ -285,17 +287,17 @@ export const ReportBuilder: React.FC = () => {
                 </select>
               </label>
               <label>
-                Value
+                {t('reports.value')}
                 <select
                   className="form-input"
                   value={valueField}
                   onChange={(e) => setValueField(e.target.value)}
                 >
-                  <option value="">Auto</option>
+                  <option value="">{t('reports.auto')}</option>
                   {numericColumns.map((column) => (
                     <option key={column} value={column}>{column}</option>
                   ))}
-                  <option value={COUNT_MODE}>Count rows</option>
+                  <option value={COUNT_MODE}>{t('reports.countRows')}</option>
                 </select>
               </label>
             </div>
@@ -304,11 +306,11 @@ export const ReportBuilder: React.FC = () => {
               type={chartType}
               labels={chartData.labels}
               values={chartData.values}
-              title={`${result.name}: ${labelField || resultColumns[0] || 'label'}`}
+              title={`${result.name}: ${labelField || resultColumns[0] || t('reports.chartTitleFallback')}`}
             />
 
             <details className="report-raw-rows">
-              <summary>View raw rows</summary>
+              <summary>{t('reports.viewRawRows')}</summary>
               <div className="table-responsive">
                 <table className="table">
                   <thead>
@@ -334,45 +336,45 @@ export const ReportBuilder: React.FC = () => {
       {editingReport && (
         <div className="card">
           <div className="card-header">
-            <h3 className="card-title">Edit Report: {editingReport.name}</h3>
+            <h3 className="card-title">{t('reports.editTitle', { name: editingReport.name })}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
             <div className="form-group">
-              <label className="form-label">Report Name</label>
+              <label className="form-label">{t('reports.reportName')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={formData.name}
                 onChange={(e) => setFormData({...formData, name: e.target.value})}
-                placeholder="e.g., Weekly Server Inventory"
+                placeholder={t('reports.reportNamePlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Description</label>
+              <label className="form-label">{t('reports.description')}</label>
               <textarea
                 className="form-textarea"
                 value={formData.description}
                 onChange={(e) => setFormData({...formData, description: e.target.value})}
                 rows={3}
-                placeholder="What does this report show?"
+                placeholder={t('reports.descriptionPlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Source View</label>
+              <label className="form-label">{t('reports.sourceView')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={formData.view_name}
                 onChange={(e) => setFormData({...formData, view_name: e.target.value})}
-                placeholder="e.g., v_ci_server"
+                placeholder={t('reports.sourceViewPlaceholder')}
               />
-              <small style={{ color: '#666' }}>SQL VIEW name (e.g., v_form_*, v_ci_*)</small>
+              <small style={{ color: '#666' }}>{t('reports.sourceViewHint')}</small>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Columns (JSON array)</label>
+              <label className="form-label">{t('reports.columnsLabel')}</label>
               <textarea
                 className="form-textarea"
                 value={JSON.stringify(formData.columns, null, 2)}
@@ -389,7 +391,7 @@ export const ReportBuilder: React.FC = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Filters (JSON array)</label>
+              <label className="form-label">{t('reports.filtersLabel')}</label>
               <textarea
                 className="form-textarea"
                 value={JSON.stringify(formData.filters, null, 2)}
@@ -407,31 +409,31 @@ export const ReportBuilder: React.FC = () => {
 
             <div className="grid grid-2">
               <div className="form-group">
-                <label className="form-label">Sort By</label>
+                <label className="form-label">{t('reports.sortBy')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.sort_by}
                   onChange={(e) => setFormData({...formData, sort_by: e.target.value})}
-                  placeholder="column_name"
+                  placeholder={t('reports.sortByPlaceholder')}
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Sort Order</label>
+                <label className="form-label">{t('reports.sortOrder')}</label>
                 <select
                   className="form-input"
                   value={formData.sort_order}
                   onChange={(e) => setFormData({...formData, sort_order: e.target.value})}
                 >
-                  <option value="asc">Ascending</option>
-                  <option value="desc">Descending</option>
+                  <option value="asc">{t('reports.ascending')}</option>
+                  <option value="desc">{t('reports.descending')}</option>
                 </select>
               </div>
             </div>
 
             <div className="grid grid-2">
               <div className="form-group">
-                <label className="form-label">Limit</label>
+                <label className="form-label">{t('reports.limit')}</label>
                 <input
                   type="number"
                   className="form-input"
@@ -442,7 +444,7 @@ export const ReportBuilder: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Export Format</label>
+                <label className="form-label">{t('reports.exportFormat')}</label>
                 <select
                   className="form-input"
                   value={formData.export_format}
@@ -456,13 +458,13 @@ export const ReportBuilder: React.FC = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Schedule Cron (optional)</label>
+              <label className="form-label">{t('reports.scheduleCron')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={formData.schedule_cron}
                 onChange={(e) => setFormData({...formData, schedule_cron: e.target.value})}
-                placeholder="e.g., 0 9 * * 1 (Monday at 9 AM)"
+                placeholder={t('reports.scheduleCronPlaceholder')}
               />
             </div>
 
@@ -473,15 +475,15 @@ export const ReportBuilder: React.FC = () => {
                   checked={formData.is_active}
                   onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
                 />
-                Active
+                {t('reports.active')}
               </label>
             </div>
 
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button className="btn btn-success" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
-                {createMutation.isPending || updateMutation.isPending ? 'Saving...' : 'Save Report'}
+                {createMutation.isPending || updateMutation.isPending ? t('reports.saving') : t('reports.saveReport')}
               </button>
-              <button className="btn btn-secondary" onClick={resetForm}>Cancel</button>
+              <button className="btn btn-secondary" onClick={resetForm}>{t('reports.cancel')}</button>
             </div>
           </div>
         </div>

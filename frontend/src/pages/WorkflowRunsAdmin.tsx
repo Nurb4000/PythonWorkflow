@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { adminApi, runApi, aiApi } from '../services/api'
 import { RunsTable, ColumnDef } from '../components/RunsTable'
+import { useTranslation } from '../i18n'
 
 interface Run {
   id: number
@@ -48,6 +49,7 @@ export const formatDuration = (startedAt: string, completedAt: string) => {
 }
 
 export const WorkflowRunsAdmin: React.FC = () => {
+  const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('active')
   const [workflowFilter, setWorkflowFilter] = useState<string>('')
   const [aiDiagnosing, setAiDiagnosing] = useState<number | null>(null)
@@ -79,7 +81,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
       })
       setAiDiagnosis(prev => ({ ...prev, [run.id]: res.data.result }))
     } catch (err: any) {
-      setAiDiagnosis(prev => ({ ...prev, [run.id]: { error: err.response?.data?.detail || 'AI diagnosis failed' } }))
+      setAiDiagnosis(prev => ({ ...prev, [run.id]: { error: err.response?.data?.detail || t('workflowRuns.aiDiagnosisFailed') } }))
     } finally {
       setAiDiagnosing(null)
     }
@@ -106,55 +108,55 @@ export const WorkflowRunsAdmin: React.FC = () => {
   const columns: ColumnDef[] = useMemo(() => [
     {
       key: 'id',
-      label: 'ID',
+      label: t('workflowRuns.columnId'),
       csv: r => String(r.id)
     },
     {
       key: 'workflow',
-      label: 'Workflow',
+      label: t('workflowRuns.columnWorkflow'),
       render: r => r.workflow_id
         ? <Link to={`/workflows/${r.workflow_id}`}>{r.workflow_name || `#${r.workflow_id}`}</Link>
-        : <span>{r.workflow_name || 'Unknown workflow'}</span>,
-      csv: r => r.workflow_name || (r.workflow_id ? `#${r.workflow_id}` : 'Unknown workflow')
+        : <span>{r.workflow_name || t('workflowRuns.unknownWorkflow')}</span>,
+      csv: r => r.workflow_name || (r.workflow_id ? `#${r.workflow_id}` : t('workflowRuns.unknownWorkflow'))
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('workflowRuns.columnStatus'),
       render: r => <span className={`badge ${getStatusBadgeClass(r.status)}`}>{r.status}</span>,
       csv: r => r.status
     },
     {
       key: 'triggered_by',
-      label: 'Triggered By',
+      label: t('workflowRuns.columnTriggeredBy'),
       csv: r => r.triggered_by || ''
     },
     {
       key: 'steps',
-      label: 'Steps',
+      label: t('workflowRuns.columnSteps'),
       render: r => `${r.steps_completed}/${r.steps_total}`,
       csv: r => `${r.steps_completed}/${r.steps_total}`
     },
     {
       key: 'started_at',
-      label: 'Started',
+      label: t('workflowRuns.columnStarted'),
       render: r => r.started_at ? new Date(r.started_at).toLocaleString() : '-',
       csv: r => r.started_at || ''
     },
     {
       key: 'completed_at',
-      label: 'Completed',
+      label: t('workflowRuns.columnCompleted'),
       render: r => r.completed_at ? new Date(r.completed_at).toLocaleString() : '-',
       csv: r => r.completed_at || ''
     },
     {
       key: 'duration',
-      label: 'Duration',
+      label: t('workflowRuns.columnDuration'),
       render: r => formatDuration(r.started_at, r.completed_at),
       csv: r => formatDuration(r.started_at, r.completed_at)
     },
     {
       key: 'error_message',
-      label: 'Error',
+      label: t('workflowRuns.columnError'),
       render: r => (
         <div style={{ maxWidth: '280px' }}>
           <span style={{
@@ -186,7 +188,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
               ) : (
                 <>
                   {aiDiagnosis[r.id].explanation && <div>{aiDiagnosis[r.id].explanation}</div>}
-                  {aiDiagnosis[r.id].suggested_fix && <div><strong>Fix:</strong> {aiDiagnosis[r.id].suggested_fix}</div>}
+                  {aiDiagnosis[r.id].suggested_fix && <div><strong>{t('workflowRuns.fix')}</strong> {aiDiagnosis[r.id].suggested_fix}</div>}
                 </>
               )}
             </div>
@@ -195,13 +197,13 @@ export const WorkflowRunsAdmin: React.FC = () => {
       ),
       csv: r => r.error_message || ''
     }
-  ], [])
+  ], [t])
 
   const actions = (run: Run) => (
     <div style={{ display: 'flex', gap: '0.35rem' }}>
-      <Link to={`/runs/${run.id}`} className="btn btn-sm btn-primary">View</Link>
+      <Link to={`/runs/${run.id}`} className="btn btn-sm btn-primary">{t('workflowRuns.view')}</Link>
       {run.workflow_id != null && (
-        <Link to={`/workflows/${run.workflow_id}/design`} className="btn btn-sm btn-secondary">Edit</Link>
+        <Link to={`/workflows/${run.workflow_id}/design`} className="btn btn-sm btn-secondary">{t('workflowRuns.edit')}</Link>
       )}
       {ACTIVE_STATUSES.includes(run.status) && run.workflow_id != null && (
         <button
@@ -209,20 +211,20 @@ export const WorkflowRunsAdmin: React.FC = () => {
           onClick={() => cancelMutation.mutate(run)}
           disabled={cancelMutation.isPending}
         >
-          Cancel
+          {t('workflowRuns.cancel')}
         </button>
       )}
     </div>
   )
 
   if (isLoading) {
-    return <div className="loading">Loading runs...</div>
+    return <div className="loading">{t('workflowRuns.loading')}</div>
   }
 
   return (
     <div>
       <div className="card-header">
-        <h2>Workflow Runs</h2>
+        <h2>{t('workflowRuns.title')}</h2>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <select
             className="form-select"
@@ -230,7 +232,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
             value={workflowFilter}
             onChange={(e) => setWorkflowFilter(e.target.value)}
           >
-            <option value="">All workflows</option>
+            <option value="">{t('workflowRuns.allWorkflows')}</option>
             {workflows.map(w => (
               <option key={w.id} value={w.id}>{w.name}</option>
             ))}
@@ -239,19 +241,19 @@ export const WorkflowRunsAdmin: React.FC = () => {
             className={`btn btn-sm ${tab === 'active' ? 'btn-info' : 'btn-secondary'}`}
             onClick={() => setTab('active')}
           >
-            Active
+            {t('workflowRuns.tabActive')}
           </button>
           <button
             className={`btn btn-sm ${tab === 'completed' ? 'btn-success' : 'btn-secondary'}`}
             onClick={() => setTab('completed')}
           >
-            Completed
+            {t('workflowRuns.tabCompleted')}
           </button>
           <button
             className={`btn btn-sm ${tab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setTab('all')}
           >
-            All
+            {t('workflowRuns.tabAll')}
           </button>
         </div>
       </div>
@@ -262,7 +264,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
           columns={columns}
           storageKey="admin-runs"
           actions={actions}
-          emptyMessage="No runs found in this view"
+          emptyMessage={t('workflowRuns.noRuns')}
         />
       </div>
     </div>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { portalApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
+import { useTranslation } from '../i18n'
 
 interface PortalWorkflow {
   id: number
@@ -33,6 +34,7 @@ interface KbArticle {
 
 export const Portal: React.FC = () => {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const [workflows, setWorkflows] = useState<PortalWorkflow[]>([])
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState<number | null>(null)
@@ -66,8 +68,8 @@ export const Portal: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 4000)
-    return () => clearTimeout(t)
+    const toastTimer = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(toastTimer)
   }, [toast])
 
   // KB search on portal query
@@ -97,10 +99,10 @@ export const Portal: React.FC = () => {
     setRunning(wf.id)
     try {
       const response = await portalApi.runWorkflow(wf.id, {})
-      setToast(`Started "${wf.name}" (run #${response.data.run_id})`)
+      setToast(t('portal.started', { name: wf.name, id: response.data.run_id }))
       await load()
     } catch (error: any) {
-      setToast(error?.response?.data?.detail || 'Failed to start workflow')
+      setToast(error?.response?.data?.detail || t('portal.startFailed'))
     } finally {
       setRunning(null)
       setEntryFormWorkflow(null)
@@ -111,11 +113,11 @@ export const Portal: React.FC = () => {
     if (!entryFormWorkflow) return
     try {
       const response = await portalApi.runWorkflow(entryFormWorkflow.id, data)
-      setToast(`Started "${entryFormWorkflow.name}" (run #${response.data.run_id})`)
+      setToast(t('portal.started', { name: entryFormWorkflow.name, id: response.data.run_id }))
       await load()
       setEntryFormWorkflow(null)
     } catch (error: any) {
-      setToast(error?.response?.data?.detail || 'Failed to start workflow')
+      setToast(error?.response?.data?.detail || t('portal.startFailed'))
     }
   }
 
@@ -129,7 +131,7 @@ export const Portal: React.FC = () => {
   }, [workflows, searchTerm])
 
   if (loading) {
-    return <div className="loading">Loading offerings...</div>
+    return <div className="loading">{t('portal.loading')}</div>
   }
 
   return (
@@ -181,12 +183,12 @@ export const Portal: React.FC = () => {
             {entryFormWorkflow.entry_form_id && (
               <FormRenderer
                 formId={entryFormWorkflow.entry_form_id}
-                submitLabel="Start Workflow"
+                submitLabel={t('portal.startWorkflow')}
                 onSubmitData={submitEntryForm}
               />
             )}
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-              <button className="btn btn-secondary" onClick={() => setEntryFormWorkflow(null)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => setEntryFormWorkflow(null)}>{t('portal.cancel')}</button>
             </div>
           </div>
         </div>
@@ -194,7 +196,7 @@ export const Portal: React.FC = () => {
 
       {workflows.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '3rem', opacity: 0.7 }}>
-          No workflows are currently available. Check back soon.
+          {t('portal.noWorkflows')}
         </div>
       ) : (
         <>
@@ -203,7 +205,7 @@ export const Portal: React.FC = () => {
               <input
                 className="form-input"
                 type="text"
-                placeholder="Search Offerings by name or description..."
+                placeholder={t('portal.searchPlaceholder')}
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 style={{ flex: 1, minWidth: 0 }}
@@ -211,7 +213,7 @@ export const Portal: React.FC = () => {
               <input
                 className="form-input"
                 type="text"
-                placeholder="Search for Helpful Knowledge Articles..."
+                placeholder={t('portal.kbSearchPlaceholder')}
                 value={kbSearchTerm}
                 onChange={e => setKbSearchTerm(e.target.value)}
                 style={{ flex: 1, minWidth: 0 }}
@@ -222,7 +224,7 @@ export const Portal: React.FC = () => {
           {/* KB Search Results */}
           {kbSearchTerm.trim().length >= 2 && kbSearchResults.length > 0 && (
             <div className="card" style={{ marginBottom: '1.5rem', maxWidth: '1400px' }}>
-              <h3 className="card-title">Helpful Articles</h3>
+              <h3 className="card-title">{t('portal.helpfulArticles')}</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                 {kbSearchResults.map(article => (
                   <div key={article.id} style={{
@@ -246,7 +248,7 @@ export const Portal: React.FC = () => {
           )}
           {filteredWorkflows.length === 0 && searchTerm.trim() ? (
             <div className="card" style={{ textAlign: 'center', padding: '2rem', opacity: 0.7, marginBottom: '2rem' }}>
-              No workflows match "{searchTerm}"
+              {t('portal.noMatch', { query: searchTerm })}
             </div>
           ) : (
             <div style={{ 
@@ -273,7 +275,7 @@ export const Portal: React.FC = () => {
                 <h3 className="card-title" style={{ margin: 0, flex: 1 }}>{wf.name}</h3>
               </div>
               <p style={{ margin: 0, opacity: 0.75, fontSize: '0.9rem', flex: 1 }}>
-                {wf.description || 'No description provided'}
+                {wf.description || t('portal.noDescription')}
               </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
                 {wf.portal_link_url ? (
@@ -284,7 +286,7 @@ export const Portal: React.FC = () => {
                     className="btn btn-sm btn-primary"
                     style={{ marginLeft: 'auto', textDecoration: 'none' }}
                   >
-                    Go To →
+                    {t('portal.goTo')}
                   </a>
                 ) : (
                   <button
@@ -293,7 +295,7 @@ export const Portal: React.FC = () => {
                     onClick={() => runWorkflow(wf)}
                     disabled={running !== null}
                   >
-                    {running === wf.id ? 'Submitting...' : 'Submit'}
+                    {running === wf.id ? t('portal.submitting') : t('portal.submit')}
                   </button>
                 )}
               </div>

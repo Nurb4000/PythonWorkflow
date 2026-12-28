@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, bulkApi, cmdbApi, formsApi, workflowApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 type BulkTab = 'workflows' | 'forms' | 'ci-types'
 
@@ -25,6 +26,7 @@ interface UserOption {
 
 export const BulkOperationsPage: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [tab, setTab] = useState<BulkTab>('workflows')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [search, setSearch] = useState('')
@@ -108,29 +110,42 @@ export const BulkOperationsPage: React.FC = () => {
 
   const runAction = useMutation({
     mutationFn: async (action: string) => {
-      if (selectedIds.length === 0) throw new Error('Select at least one item')
+      if (selectedIds.length === 0) throw new Error(t('bulk.errSelectItem'))
       if (action === 'deprecate-workflows') return bulkApi.deprecateWorkflows(selectedIds)
       if (action === 'reactivate-workflows') return bulkApi.reactivateWorkflows(selectedIds)
       if (action === 'reassign-owner') {
-        if (!newOwnerId) throw new Error('Choose a new owner first')
+        if (!newOwnerId) throw new Error(t('bulk.errChooseOwner'))
         return bulkApi.reassignWorkflowOwner(selectedIds, Number(newOwnerId))
       }
       if (action === 'deprecate-forms') return bulkApi.deprecateForms(selectedIds)
       if (action === 'reactivate-forms') return bulkApi.reactivateForms(selectedIds)
       if (action === 'deactivate-ci-types') return bulkApi.deactivateCiTypes(selectedIds)
       if (action === 'reactivate-ci-types') return bulkApi.reactivateCiTypes(selectedIds)
-      throw new Error('Unknown action')
+      throw new Error(t('bulk.errUnknownAction'))
     },
     onSuccess: (_res, action) => {
       flash(setError, '')
-      flash(setMessage, `Done: ${action.replace(/-/g, ' ')} (${selectedIds.length} item${selectedIds.length === 1 ? '' : 's'})`)
+      const actionKeyMap: Record<string, string> = {
+        'deprecate-workflows': 'bulk.actionDeprecateWorkflows',
+        'reactivate-workflows': 'bulk.actionReactivateWorkflows',
+        'reassign-owner': 'bulk.actionReassignOwner',
+        'deprecate-forms': 'bulk.actionDeprecateForms',
+        'reactivate-forms': 'bulk.actionReactivateForms',
+        'deactivate-ci-types': 'bulk.actionDeactivateCiTypes',
+        'reactivate-ci-types': 'bulk.actionReactivateCiTypes',
+      }
+      const actionLabel = actionKeyMap[action] ? t(actionKeyMap[action]) : action.replace(/-/g, ' ')
+      const doneMsg = selectedIds.length === 1
+        ? t('bulk.doneOne', { action: actionLabel })
+        : t('bulk.doneMany', { action: actionLabel, count: selectedIds.length })
+      flash(setMessage, doneMsg)
       setSelectedIds([])
       queryClient.invalidateQueries({ queryKey: ['bulk-workflows'] })
       queryClient.invalidateQueries({ queryKey: ['bulk-forms'] })
       queryClient.invalidateQueries({ queryKey: ['bulk-ci-types'] })
     },
     onError: (err: any) =>
-      flash(setError, err.response?.data?.detail || err.message || 'Bulk action failed'),
+      flash(setError, err.response?.data?.detail || err.message || t('bulk.errBulkFailed')),
   })
 
   const allVisibleSelected =
@@ -139,9 +154,9 @@ export const BulkOperationsPage: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Bulk Operations</h2>
+        <h2>{t('bulk.title')}</h2>
         <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-          Select multiple workflows, forms or CI types and apply an action at once.
+          {t('bulk.subtitle')}
         </p>
       </div>
 
@@ -150,61 +165,61 @@ export const BulkOperationsPage: React.FC = () => {
 
       <div className="card" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-          <button className={`btn ${tab === 'workflows' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('workflows')}>Workflows</button>
-          <button className={`btn ${tab === 'forms' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('forms')}>Forms</button>
-          <button className={`btn ${tab === 'ci-types' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('ci-types')}>CI Types</button>
+          <button className={`btn ${tab === 'workflows' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('workflows')}>{t('bulk.tabWorkflows')}</button>
+          <button className={`btn ${tab === 'forms' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('forms')}>{t('bulk.tabForms')}</button>
+          <button className={`btn ${tab === 'ci-types' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => switchTab('ci-types')}>{t('bulk.tabCiTypes')}</button>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <input
             className="form-input"
             style={{ maxWidth: '280px' }}
-            placeholder="Filter by name..."
+            placeholder={t('bulk.filterPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            aria-label="Filter items"
+            aria-label={t('bulk.filterAria')}
           />
-          <span style={{ color: 'var(--text-muted)' }}>{selectedIds.length} selected</span>
+          <span style={{ color: 'var(--text-muted)' }}>{t('bulk.selected', { count: selectedIds.length })}</span>
         </div>
       </div>
 
       <div className="card" style={{ marginBottom: '1rem' }}>
-        <h3 style={{ marginTop: 0 }}>Actions</h3>
+        <h3 style={{ marginTop: 0 }}>{t('bulk.actions')}</h3>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           {tab === 'workflows' && (
             <>
-              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deprecate-workflows')}>Deprecate selected</button>
-              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-workflows')}>Reactivate selected</button>
+              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deprecate-workflows')}>{t('bulk.deprecateSelected')}</button>
+              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-workflows')}>{t('bulk.reactivateSelected')}</button>
               <div className="form-group" style={{ marginBottom: 0, minWidth: '200px' }}>
-                <label htmlFor="bulk-new-owner">New owner</label>
+                <label htmlFor="bulk-new-owner">{t('bulk.newOwner')}</label>
                 <select id="bulk-new-owner" className="form-input" value={newOwnerId} onChange={(e) => setNewOwnerId(e.target.value)}>
-                  <option value="">Select a user</option>
+                  <option value="">{t('bulk.selectUser')}</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>{u.username}{u.full_name ? ` (${u.full_name})` : ''}</option>
                   ))}
                 </select>
               </div>
-              <button className="btn btn-primary" disabled={selectedIds.length === 0 || !newOwnerId || runAction.isPending} onClick={() => runAction.mutate('reassign-owner')}>Reassign owner</button>
+              <button className="btn btn-primary" disabled={selectedIds.length === 0 || !newOwnerId || runAction.isPending} onClick={() => runAction.mutate('reassign-owner')}>{t('bulk.reassignOwner')}</button>
             </>
           )}
           {tab === 'forms' && (
             <>
-              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deprecate-forms')}>Deprecate selected</button>
-              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-forms')}>Reactivate selected</button>
+              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deprecate-forms')}>{t('bulk.deprecateSelected')}</button>
+              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-forms')}>{t('bulk.reactivateSelected')}</button>
             </>
           )}
           {tab === 'ci-types' && (
             <>
-              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deactivate-ci-types')}>Deactivate selected</button>
-              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-ci-types')}>Reactivate selected</button>
+              <button className="btn btn-warning" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('deactivate-ci-types')}>{t('bulk.deactivateSelected')}</button>
+              <button className="btn btn-success" disabled={selectedIds.length === 0 || runAction.isPending} onClick={() => runAction.mutate('reactivate-ci-types')}>{t('bulk.reactivateSelected')}</button>
             </>
           )}
         </div>
       </div>
 
       {loading ? (
-        <div className="loading">Loading items...</div>
+        <div className="loading">{t('bulk.loading')}</div>
       ) : filtered.length === 0 ? (
-        <div className="card" style={{ color: 'var(--text-muted)' }}>No items found.</div>
+        <div className="card" style={{ color: 'var(--text-muted)' }}>{t('bulk.noItems')}</div>
       ) : (
         <div className="card" style={{ overflowX: 'auto' }}>
           <table className="table">
@@ -215,11 +230,11 @@ export const BulkOperationsPage: React.FC = () => {
                     type="checkbox"
                     checked={allVisibleSelected}
                     onChange={toggleAll}
-                    aria-label="Select all visible items"
+                    aria-label={t('bulk.selectAllAria')}
                   />
                 </th>
-                <th>Name</th>
-                <th>Status</th>
+                <th>{t('bulk.name')}</th>
+                <th>{t('bulk.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -230,17 +245,17 @@ export const BulkOperationsPage: React.FC = () => {
                       type="checkbox"
                       checked={selectedIds.includes(item.id)}
                       onChange={() => toggle(item.id)}
-                      aria-label={`Select ${item.name}`}
+                      aria-label={t('bulk.selectItemAria', { name: item.name })}
                     />
                   </td>
                   <td>{item.name}</td>
                   <td>
                     {item.is_deprecated ? (
-                      <span className="badge badge-warning">deprecated</span>
+                      <span className="badge badge-warning">{t('bulk.statusDeprecated')}</span>
                     ) : item.is_active === false ? (
-                      <span className="badge badge-neutral">inactive</span>
+                      <span className="badge badge-neutral">{t('bulk.statusInactive')}</span>
                     ) : (
-                      <span className="badge badge-success">active</span>
+                      <span className="badge badge-success">{t('bulk.statusActive')}</span>
                     )}
                   </td>
                 </tr>

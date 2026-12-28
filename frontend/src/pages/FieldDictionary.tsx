@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -27,6 +28,7 @@ interface FieldDef {
 }
 
 export const FieldDictionary: React.FC = () => {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
 
@@ -64,37 +66,37 @@ export const FieldDictionary: React.FC = () => {
 
   return (
     <div style={{ padding: '1.5rem' }}>
-      <h2 style={{ marginBottom: '1rem' }}>Data Dictionary</h2>
+      <h2 style={{ marginBottom: '1rem' }}>{t('fieldDictionary.title')}</h2>
       <p style={{ color: '#666', marginBottom: '1.5rem' }}>
-        Canonical field definitions shared across forms and CI types.
-        {fields.length > 0 && ` Showing ${fields.length} field(s).`}
+        {t('fieldDictionary.subtitle')}
+        {fields.length > 0 && ` ${t('fieldDictionary.showing', { count: fields.length })}`}
       </p>
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', alignItems: 'center' }}>
         <input
           type="text"
-          placeholder="Search fields..."
+          placeholder={t('fieldDictionary.searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ padding: '0.5rem', width: '300px' }}
         />
         <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={{ padding: '0.5rem' }}>
-          <option value="all">All Types</option>
-          <option value="string">String</option>
-          <option value="number">Number</option>
-          <option value="select">Select</option>
-          <option value="boolean">Boolean</option>
-          <option value="date">Date</option>
-          <option value="text">Text</option>
+          <option value="all">{t('fieldDictionary.allTypes')}</option>
+          <option value="string">{t('fieldDictionary.typeString')}</option>
+          <option value="number">{t('fieldDictionary.typeNumber')}</option>
+          <option value="select">{t('fieldDictionary.typeSelect')}</option>
+          <option value="boolean">{t('fieldDictionary.typeBoolean')}</option>
+          <option value="date">{t('fieldDictionary.typeDate')}</option>
+          <option value="text">{t('fieldDictionary.typeText')}</option>
         </select>
       </div>
 
       {isLoading ? (
-        <div>Loading...</div>
+        <div>{t('fieldDictionary.loading')}</div>
       ) : fields.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '3rem', color: '#666' }}>
-          No field definitions yet. Create some in <a href="/admin/fields">Field Manager</a>.
+          {t('fieldDictionary.empty')} <a href="/admin/fields">{t('fieldDictionary.fieldManager')}</a>.
         </div>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
@@ -119,14 +121,14 @@ export const FieldDictionary: React.FC = () => {
                       {field.field_type}
                     </span>
                     {field.is_deprecated && (
-                      <span style={{ fontSize: '0.75rem', color: '#e74c3c' }}>[Deprecated]</span>
+                      <span style={{ fontSize: '0.75rem', color: '#e74c3c' }}>{t('fieldDictionary.deprecated')}</span>
                     )}
                   </h3>
                   <div style={{ fontSize: '0.85rem', color: '#666' }}>
-                    Key: <code>{field.key}</code>
+                    {t('fieldDictionary.keyLabel')} <code>{field.key}</code>
                     {field.tags && field.tags.length > 0 && (
                       <span style={{ marginLeft: '1rem' }}>
-                        Tags: {field.tags.map(t => <span key={t} style={{ marginRight: '0.5rem', padding: '0.1rem 0.4rem', backgroundColor: '#ecf0f1', borderRadius: '3px' }}>{t}</span>)}
+                        {t('fieldDictionary.tags')} {field.tags.map(tag => <span key={tag} style={{ marginRight: '0.5rem', padding: '0.1rem 0.4rem', backgroundColor: '#ecf0f1', borderRadius: '3px' }}>{tag}</span>)}
                       </span>
                     )}
                   </div>
@@ -145,7 +147,7 @@ export const FieldDictionary: React.FC = () => {
 
               {field.options && field.options.length > 0 && (
                 <div style={{ marginTop: '0.5rem' }}>
-                  <strong style={{ fontSize: '0.85rem' }}>Options:</strong>
+                  <strong style={{ fontSize: '0.85rem' }}>{t('fieldDictionary.options')}</strong>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
                     {field.options.map((opt: any, i: number) => (
                       <span key={i} style={{
@@ -162,12 +164,12 @@ export const FieldDictionary: React.FC = () => {
               )}
 
               <div style={{ marginTop: '0.75rem', fontSize: '0.85rem', color: '#666' }}>
-                Usage: {field.usage_count || 0} reference(s)
+                {t('fieldDictionary.usage', { count: field.usage_count || 0 })}
                 {field.linked_forms && field.linked_forms.length > 0 && (
-                  <span> · Forms: {field.linked_forms.join(', ')}</span>
+                  <span>{t('fieldDictionary.forms', { list: field.linked_forms.join(', ') })}</span>
                 )}
                 {field.linked_ci_types && field.linked_ci_types.length > 0 && (
-                  <span> · CI Types: {field.linked_ci_types.join(', ')}</span>
+                  <span>{t('fieldDictionary.ciTypes', { list: field.linked_ci_types.join(', ') })}</span>
                 )}
               </div>
             </div>

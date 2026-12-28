@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
 import { CMDBRelationshipGraph } from './CMDBRelationshipGraph'
+import { useTranslation } from '../i18n'
 
 interface CIType {
   id: number
@@ -51,6 +52,7 @@ const STATUS_OPTIONS = ['active', 'maintenance', 'retired', 'decommissioned']
 
 export const CItemList: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('active')
   const [searchQuery, setSearchQuery] = useState('')
@@ -103,11 +105,11 @@ export const CItemList: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-types'] })
       setShowForm(false)
       resetForm()
-      setSuccess('CI created successfully')
+      setSuccess(t('cmdbItems.created'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create CI')
+      setError(err.response?.data?.detail || t('cmdbItems.createFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -119,11 +121,11 @@ export const CItemList: React.FC = () => {
       setShowForm(false)
       setEditingItem(null)
       resetForm()
-      setSuccess('CI updated successfully')
+      setSuccess(t('cmdbItems.updated'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update CI')
+      setError(err.response?.data?.detail || t('cmdbItems.updateFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -133,21 +135,21 @@ export const CItemList: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-items'] })
       queryClient.invalidateQueries({ queryKey: ['cmdb-types'] })
-      setSuccess('CI deleted')
+      setSuccess(t('cmdbItems.deleted'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to delete CI')
+      setError(err.response?.data?.detail || t('cmdbItems.deleteFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
 
-  const currentType = useMemo(() => types?.find(t => t.id === selectedTypeId), [types, selectedTypeId])
+  const currentType = useMemo(() => types?.find(ct => ct.id === selectedTypeId), [types, selectedTypeId])
 
   // For viewing/editing an item, resolve its type even if no filter is set
   const itemType = useMemo(() => {
     if (!editingItem || !types) return null
-    return types.find(t => t.id === editingItem.type_id) || null
+    return types.find(ct => ct.id === editingItem.type_id) || null
   }, [editingItem, types])
 
   const resetForm = () => {
@@ -160,7 +162,7 @@ export const CItemList: React.FC = () => {
 
   const handleCreate = () => {
     if (!selectedTypeId) {
-      setError('Select a CI type first')
+      setError(t('cmdbItems.selectTypeFirst'))
       setTimeout(() => setError(''), 3000)
       return
     }
@@ -193,7 +195,7 @@ export const CItemList: React.FC = () => {
 
   const handleSubmit = () => {
     if (!formName.trim()) {
-      setError('Name is required')
+      setError(t('cmdbItems.nameRequired'))
       return
     }
     if (editingItem) {
@@ -204,7 +206,7 @@ export const CItemList: React.FC = () => {
   }
 
   const handleDelete = (item: CIItem) => {
-    if (confirm(`Delete CI "${item.name}"?`)) {
+    if (confirm(t('cmdbItems.deleteConfirm', { name: item.name }))) {
       deleteMutation.mutate(item.id)
     }
   }
@@ -229,8 +231,8 @@ export const CItemList: React.FC = () => {
             onChange={e => setFormData(prev => ({ ...prev, [field.key]: e.target.value === 'true' }))}
             style={{ fontSize: '0.85rem' }}
           >
-            <option value="true">Yes</option>
-            <option value="false">No</option>
+            <option value="true">{t('cmdbItems.yes')}</option>
+            <option value="false">{t('cmdbItems.no')}</option>
           </select>
         )
       case 'date':
@@ -261,7 +263,7 @@ export const CItemList: React.FC = () => {
             onChange={e => setFormData(prev => ({ ...prev, [field.key]: e.target.value }))}
             style={{ fontSize: '0.85rem' }}
           >
-            <option value="">— select —</option>
+            <option value="">{t('cmdbItems.selectPlaceholder')}</option>
             {(field.options || []).map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
@@ -312,11 +314,11 @@ export const CItemList: React.FC = () => {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2>CMDB — Configuration Items</h2>
+        <h2>{t('cmdbItems.title')}</h2>
         {selectedTypeId && !showForm && (
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button className="btn btn-primary" onClick={handleCreate}>+ New Item</button>
-            <Link to={`/cmdb/items/bulk-import/${currentType?.key}`} className="btn btn-secondary">Bulk Import</Link>
+            <button className="btn btn-primary" onClick={handleCreate}>{t('cmdbItems.newItem')}</button>
+            <Link to={`/cmdb/items/bulk-import/${currentType?.key}`} className="btn btn-secondary">{t('cmdbItems.bulkImport')}</Link>
             <button className="btn btn-secondary" onClick={() => {
               cmdbApi.exportItems(selectedTypeId, 'csv').then(res => {
                 const url = window.URL.createObjectURL(new Blob([res.data]))
@@ -327,7 +329,7 @@ export const CItemList: React.FC = () => {
                 link.click()
                 link.remove()
               })
-            }}>Export CSV</button>
+            }}>{t('cmdbItems.exportCsv')}</button>
           </div>
         )}
       </div>
@@ -337,23 +339,23 @@ export const CItemList: React.FC = () => {
 
       {/* Type selector */}
       <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <h3 className="card-title">Filter</h3>
+        <h3 className="card-title">{t('cmdbItems.filter')}</h3>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ marginBottom: 0, flex: 1, minWidth: '200px' }}>
-            <label className="form-label">CI Type</label>
+            <label className="form-label">{t('cmdbItems.ciType')}</label>
             <select
               className="form-input"
               value={selectedTypeId ?? ''}
               onChange={e => setSelectedTypeId(e.target.value ? Number(e.target.value) : null)}
             >
-              <option value="">All Types</option>
-              {types?.filter(t => t.is_active !== false).map(t => (
-                <option key={t.id} value={t.id}>{t.icon ? t.icon + ' ' : ''}{t.name}</option>
+              <option value="">{t('cmdbItems.allTypes')}</option>
+              {types?.filter(ct => ct.is_active !== false).map(ct => (
+                <option key={ct.id} value={ct.id}>{ct.icon ? ct.icon + ' ' : ''}{ct.name}</option>
               ))}
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0, minWidth: '150px' }}>
-            <label className="form-label">Status</label>
+            <label className="form-label">{t('cmdbItems.status')}</label>
             <select
               className="form-input"
               value={statusFilter}
@@ -362,17 +364,17 @@ export const CItemList: React.FC = () => {
               {STATUS_OPTIONS.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
-              <option value="">All</option>
+              <option value="">{t('cmdbItems.all')}</option>
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0, flex: 2, minWidth: '200px' }}>
-            <label className="form-label">Search</label>
+            <label className="form-label">{t('cmdbItems.search')}</label>
             <input
               type="text"
               className="form-input"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search by name..."
+              placeholder={t('cmdbItems.searchPlaceholder')}
             />
           </div>
           {(selectedTypeId || statusFilter !== 'active' || searchQuery) && (
@@ -381,7 +383,7 @@ export const CItemList: React.FC = () => {
               onClick={() => { setSelectedTypeId(null); setStatusFilter('active'); setSearchQuery('') }}
               style={{ marginBottom: 0 }}
             >
-              Clear
+              {t('cmdbItems.clear')}
             </button>
           )}
         </div>
@@ -393,25 +395,25 @@ export const CItemList: React.FC = () => {
           <h3 className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>
               {viewMode === 'view'
-                ? `View: ${(itemType || currentType)!.name}`
+                ? t('cmdbItems.viewTitle', { name: (itemType || currentType)!.name })
                 : editingItem
-                  ? `Edit: ${(itemType || currentType)!.name}`
-                  : `New: ${(currentType!)!.name}`}
+                  ? t('cmdbItems.editTitle', { name: (itemType || currentType)!.name })
+                  : t('cmdbItems.newTitle', { name: (currentType!)!.name })}
             </span>
             {viewMode === 'view' && editingItem && (
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <Link to={`/cmdb/items/${editingItem.id}/relationships`} className="btn btn-sm btn-secondary">
-                  Relationships
+                  {t('cmdbItems.relationships')}
                 </Link>
                 <Link to={`/cmdb/items/${editingItem.id}/graph`} className="btn btn-sm btn-primary">
-                  Dependency Graph
+                  {t('cmdbItems.dependencyGraph')}
                 </Link>
               </div>
             )}
           </h3>
 
           <div className="form-group">
-            <label className="form-label">Name *</label>
+            <label className="form-label">{t('cmdbItems.nameLabel')}</label>
             {viewMode === 'view' ? (
               <div style={{ padding: '0.5rem', fontSize: '1rem', fontWeight: 500 }}>{formName}</div>
             ) : (
@@ -420,13 +422,13 @@ export const CItemList: React.FC = () => {
                 className="form-input"
                 value={formName}
                 onChange={e => setFormName(e.target.value)}
-                placeholder="e.g. web-prod-01"
+                placeholder={t('cmdbItems.namePlaceholder')}
               />
             )}
           </div>
 
           <div className="form-group">
-            <label className="form-label">Status</label>
+            <label className="form-label">{t('cmdbItems.status')}</label>
             {viewMode === 'view' ? (
               <div style={{ padding: '0.5rem 0' }}>{statusBadge(formStatus)}</div>
             ) : (
@@ -461,7 +463,7 @@ export const CItemList: React.FC = () => {
 
           {viewMode === 'view' && editingItem && (
             <div style={{ marginTop: '2rem' }}>
-              <h3 style={{ marginBottom: '1rem' }}>Dependency Graph</h3>
+              <h3 style={{ marginBottom: '1rem' }}>{t('cmdbItems.dependencyGraph')}</h3>
               <CMDBRelationshipGraph itemId={editingItem.id} />
             </div>
           )}
@@ -474,15 +476,15 @@ export const CItemList: React.FC = () => {
                   onClick={handleSubmit}
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
-                  {createMutation.isPending || updateMutation.isPending ? 'Saving...' : (editingItem ? 'Update' : 'Create')}
+                  {createMutation.isPending || updateMutation.isPending ? t('cmdbItems.saving') : (editingItem ? t('cmdbItems.update') : t('cmdbItems.create'))}
                 </button>
-                <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>Cancel</button>
+                <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>{t('cmdbItems.cancel')}</button>
               </>
             )}
             {viewMode === 'view' && editingItem && (
               <>
-                <button className="btn btn-primary" onClick={() => setViewMode('edit')}>Edit</button>
-                <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>Close</button>
+                <button className="btn btn-primary" onClick={() => setViewMode('edit')}>{t('cmdbItems.edit')}</button>
+                <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>{t('cmdbItems.close')}</button>
               </>
             )}
           </div>
@@ -493,19 +495,19 @@ export const CItemList: React.FC = () => {
       {editingItem && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <div className="card-header">
-            <h3 className="card-title">Change History</h3>
+            <h3 className="card-title">{t('cmdbItems.changeHistory')}</h3>
             <button
               className={`btn btn-sm ${showHistory ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => setShowHistory(!showHistory)}
             >
-              {showHistory ? 'Hide History' : 'View History'}
+              {showHistory ? t('cmdbItems.hideHistory') : t('cmdbItems.viewHistory')}
             </button>
           </div>
 
           {showHistory && (
             <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
               {historyLoading ? (
-                <div className="loading" style={{ padding: '1rem' }}>Loading history...</div>
+                <div className="loading" style={{ padding: '1rem' }}>{t('cmdbItems.loadingHistory')}</div>
               ) : history && history.length > 0 ? (
                 <div style={{ position: 'relative', paddingLeft: '1.5rem' }}>
                   <div style={{ position: 'absolute', left: '0.6rem', top: 0, bottom: 0, width: '2px', backgroundColor: '#dee2e6' }} />
@@ -518,7 +520,7 @@ export const CItemList: React.FC = () => {
                         border: '2px solid #fff',
                       }} />
                       <div style={{ fontSize: '0.8rem', color: '#6c757d' }}>
-                        {new Date(entry.changed_at).toLocaleString()} · By user #{entry.changed_by}
+                        {new Date(entry.changed_at).toLocaleString()} · {t('cmdbItems.byUser', { id: String(entry.changed_by ?? '—') })}
                         <span style={{
                           display: 'inline-block', marginLeft: '0.5rem', padding: '1px 6px',
                           borderRadius: '8px', fontSize: '0.7rem', textTransform: 'uppercase',
@@ -538,8 +540,8 @@ export const CItemList: React.FC = () => {
                           </span>
                         ) : (
                           <span>
-                            {entry.change_type === 'create' ? `CI created with ${Object.keys(entry.new_value || {}).length} fields` :
-                             entry.change_type === 'delete' ? 'CI deleted' : 'CI modified'}
+                            {entry.change_type === 'create' ? t('cmdbItems.ciCreatedFields', { count: Object.keys(entry.new_value || {}).length }) :
+                             entry.change_type === 'delete' ? t('cmdbItems.deleted') : t('cmdbItems.ciModified')}
                           </span>
                         )}
                       </div>
@@ -547,7 +549,7 @@ export const CItemList: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div style={{ padding: '1rem', textAlign: 'center', color: '#6c757d' }}>No change history recorded.</div>
+                <div style={{ padding: '1rem', textAlign: 'center', color: '#6c757d' }}>{t('cmdbItems.noHistory')}</div>
               )}
             </div>
           )}
@@ -556,7 +558,7 @@ export const CItemList: React.FC = () => {
 
       {/* Items list — hidden while viewing/editing an item */}
       {!editingItem && (loading ? (
-        <div className="loading">Loading items...</div>
+        <div className="loading">{t('cmdbItems.loadingItems')}</div>
       ) : (
         <div style={{ display: 'grid', gap: '0.75rem' }}>
           {items?.map(item => (
@@ -567,7 +569,7 @@ export const CItemList: React.FC = () => {
                     {item.name} {statusBadge(item.status)}
                   </h4>
                   <p style={{ margin: '0 0 0.5rem 0', color: '#6c757d', fontSize: '0.85rem' }}>
-                    Type: {item.type_name} ({item.type_key}) · ID: {item.id}
+                    {t('cmdbItems.itemMeta', { type: item.type_name, key: item.type_key, id: item.id })}
                   </p>
                   {item.ci_data && Object.keys(item.ci_data).length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -580,9 +582,9 @@ export const CItemList: React.FC = () => {
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button className="btn btn-sm btn-secondary" onClick={() => handleView(item)}>View</button>
-                  <button className="btn btn-sm btn-primary" onClick={() => handleEdit(item)}>Edit</button>
-                  <button className="btn btn-sm" style={{ color: '#dc3545' }} onClick={() => handleDelete(item)}>Delete</button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => handleView(item)}>{t('cmdbItems.view')}</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => handleEdit(item)}>{t('cmdbItems.edit')}</button>
+                  <button className="btn btn-sm" style={{ color: '#dc3545' }} onClick={() => handleDelete(item)}>{t('cmdbItems.delete')}</button>
                 </div>
               </div>
             </div>
@@ -592,9 +594,9 @@ export const CItemList: React.FC = () => {
 
       {!loading && !editingItem && items && items.length === 0 && (
         <div style={{ textAlign: 'center', padding: '3rem', color: '#6c757d' }}>
-          <p>No configuration items found.</p>
-          {selectedTypeId && <p>Select a type and click "+ New Item" to create one.</p>}
-          {!selectedTypeId && <p>Select a CI type from the filter above.</p>}
+          <p>{t('cmdbItems.emptyTitle')}</p>
+          {selectedTypeId && <p>{t('cmdbItems.emptyCreateHint')}</p>}
+          {!selectedTypeId && <p>{t('cmdbItems.emptyTypeHint')}</p>}
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ import React, { useState, useRef } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface CIType {
   id: number
@@ -24,6 +25,7 @@ interface ImportResult {
 export const CIBulkImport: React.FC = () => {
   const { id: typeKey } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
   
   const [selectedType, setSelectedType] = useState<CIType | null>(null)
@@ -51,7 +53,7 @@ export const CIBulkImport: React.FC = () => {
       setResult(res.data as ImportResult)
     },
     onError: (err: any) => {
-      setErrors([err.response?.data?.detail || 'Import failed'])
+      setErrors([err.response?.data?.detail || t('cmdbImport.importFailed')])
     },
   })
 
@@ -120,7 +122,7 @@ export const CIBulkImport: React.FC = () => {
     
     const lines = csvContent.trim().split('\n')
     if (lines.length < 2) {
-      setErrors(['CSV must have a header row and at least one data row'])
+      setErrors([t('cmdbImport.csvMustHaveRows')])
       return
     }
 
@@ -149,41 +151,41 @@ export const CIBulkImport: React.FC = () => {
     })
   }
 
-  if (!types) return <div className="loading">Loading CI types...</div>
+  if (!types) return <div className="loading">{t('cmdbImport.loadingTypes')}</div>
 
   return (
     <div style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: 0 }}>Bulk Import CI Items</h2>
-        <Link to="/cmdb/items" className="btn btn-secondary">← Back to CI Items</Link>
+        <h2 style={{ margin: 0 }}>{t('cmdbImport.title')}</h2>
+        <Link to="/cmdb/items" className="btn btn-secondary">{t('cmdbImport.backToItems')}</Link>
       </div>
 
       {/* Step 1: Select type */}
       <div className="card" style={{ marginBottom: '1.5rem' }}>
         <div className="card-header">
-          <h3 className="card-title">1. Select CI Type</h3>
+          <h3 className="card-title">{t('cmdbImport.stepSelectType')}</h3>
         </div>
         <div style={{ padding: '1rem' }}>
           <select
             className="form-input"
             value={typeKey || ''}
             onChange={(e) => {
-              const type = types.find(t => t.key === e.target.value)
+              const type = types.find(ciType => ciType.key === e.target.value)
               setSelectedType(type || null)
               setColumnMapping({})
               setUpsertKey('')
             }}
             style={{ maxWidth: '400px' }}
           >
-            <option value="">Select a type...</option>
-            {types.map(t => (
-              <option key={t.id} value={t.key}>{t.name} ({t.key})</option>
+            <option value="">{t('cmdbImport.selectTypePlaceholder')}</option>
+            {types.map(ciType => (
+              <option key={ciType.id} value={ciType.key}>{ciType.name} ({ciType.key})</option>
             ))}
           </select>
           
           {selectedType && (
             <div style={{ marginTop: '1rem' }}>
-              <h4 style={{ margin: '0 0 0.5rem' }}>Fields:</h4>
+              <h4 style={{ margin: '0 0 0.5rem' }}>{t('cmdbImport.fields')}</h4>
               <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
                 {selectedType.field_schema?.map(field => (
                   <li key={field.key}>
@@ -200,7 +202,7 @@ export const CIBulkImport: React.FC = () => {
       {selectedType && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <div className="card-header">
-            <h3 className="card-title">2. Upload CSV</h3>
+            <h3 className="card-title">{t('cmdbImport.stepUploadCsv')}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
             <input
@@ -211,27 +213,27 @@ export const CIBulkImport: React.FC = () => {
               style={{ display: 'none' }}
             />
             <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
-              Choose CSV File
+              {t('cmdbImport.chooseCsv')}
             </button>
             
             {file && (
               <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px' }}>
-                <div><strong>File:</strong> {file.name}</div>
-                <div><strong>Size:</strong> {(file.size / 1024).toFixed(2)} KB</div>
+                <div><strong>{t('cmdbImport.file')}</strong> {file.name}</div>
+                <div><strong>{t('cmdbImport.size')}</strong> {(file.size / 1024).toFixed(2)} KB</div>
               </div>
             )}
 
             {/* Column mapping */}
             {csvContent && (
               <div style={{ marginTop: '1.5rem' }}>
-                <h4>Column Mapping</h4>
+                <h4>{t('cmdbImport.columnMapping')}</h4>
                 <p style={{ color: '#666', fontSize: '0.9rem' }}>
-                  Map CSV columns to CI type fields. Leave unmapped columns unused.
+                  {t('cmdbImport.columnMappingHint')}
                 </p>
                 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
                   <div>
-                    <label className="form-label">CSV Headers</label>
+                    <label className="form-label">{t('cmdbImport.csvHeaders')}</label>
                     <select
                       className="form-input"
                       multiple
@@ -250,7 +252,7 @@ export const CIBulkImport: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="form-label">CI Type Fields</label>
+                    <label className="form-label">{t('cmdbImport.ciTypeFields')}</label>
                     <select
                       className="form-input"
                       multiple
@@ -266,20 +268,20 @@ export const CIBulkImport: React.FC = () => {
 
                 {/* Upsert key */}
                 <div style={{ marginTop: '1rem' }}>
-                  <label className="form-label">Upsert Key (optional)</label>
+                  <label className="form-label">{t('cmdbImport.upsertKeyLabel')}</label>
                   <select
                     className="form-input"
                     value={upsertKey}
                     onChange={(e) => handleUpsertKeyChange(e.target.value)}
                     style={{ maxWidth: '300px' }}
                   >
-                    <option value="">No upsert (create only)</option>
+                    <option value="">{t('cmdbImport.noUpsert')}</option>
                     {selectedType.field_schema?.map(field => (
                       <option key={field.key} value={field.key}>{field.label} ({field.key})</option>
                     ))}
                   </select>
                   <p style={{ color: '#666', fontSize: '0.85rem', marginTop: '0.25rem' }}>
-                    If set, records with matching values will be updated instead of created.
+                    {t('cmdbImport.upsertHint')}
                   </p>
                 </div>
               </div>
@@ -292,7 +294,7 @@ export const CIBulkImport: React.FC = () => {
       {selectedType && csvContent && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <div className="card-header">
-            <h3 className="card-title">3. Import</h3>
+            <h3 className="card-title">{t('cmdbImport.stepImport')}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
             <button
@@ -300,7 +302,7 @@ export const CIBulkImport: React.FC = () => {
               onClick={handleImport}
               disabled={importMutation.isPending}
             >
-              {importMutation.isPending ? 'Importing...' : 'Import CI Items'}
+              {importMutation.isPending ? t('cmdbImport.importing') : t('cmdbImport.importButton')}
             </button>
 
             {errors.length > 0 && (
@@ -311,15 +313,15 @@ export const CIBulkImport: React.FC = () => {
 
             {result && (
               <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#d4edda', borderRadius: '4px' }}>
-                <h4 style={{ margin: '0 0 0.5rem' }}>Import Complete</h4>
-                <div><strong>Created:</strong> {result.created}</div>
-                <div><strong>Updated:</strong> {result.updated}</div>
+                <h4 style={{ margin: '0 0 0.5rem' }}>{t('cmdbImport.importComplete')}</h4>
+                <div><strong>{t('cmdbImport.created')}</strong> {result.created}</div>
+                <div><strong>{t('cmdbImport.updated')}</strong> {result.updated}</div>
                 {result.errors.length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <strong style={{ color: '#dc3545' }}>Errors ({result.errors.length}):</strong>
+                    <strong style={{ color: '#dc3545' }}>{t('cmdbImport.errorsCount', { count: result.errors.length })}</strong>
                     <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.5rem' }}>
                       {result.errors.map((err, i) => (
-                        <li key={i}>Row {err.index}: {err.error}</li>
+                        <li key={i}>{t('cmdbImport.rowError', { index: err.index, error: err.error })}</li>
                       ))}
                     </ul>
                   </div>

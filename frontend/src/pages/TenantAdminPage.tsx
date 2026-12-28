@@ -5,6 +5,7 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, tenantApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface Tenant {
   id: number
@@ -33,6 +34,7 @@ interface UserOption {
 
 export const TenantAdminPage: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [includeInactive, setIncludeInactive] = useState(true)
   const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null)
   const [newName, setNewName] = useState('')
@@ -73,10 +75,10 @@ export const TenantAdminPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-tenants'] })
       setNewName('')
       setNewSlug('')
-      flash(setSuccess, 'Tenant created')
+      flash(setSuccess, t('tenantAdmin.created'))
       if (res.data?.id) setSelectedTenantId(res.data.id)
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to create tenant'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('tenantAdmin.createFailed')),
   })
 
   const updateMutation = useMutation({
@@ -86,9 +88,9 @@ export const TenantAdminPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-tenants'] })
       setEditingTenant(null)
       setEditName('')
-      flash(setSuccess, 'Tenant updated')
+      flash(setSuccess, t('tenantAdmin.updated'))
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to update tenant'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('tenantAdmin.updateFailed')),
   })
 
   const addMemberMutation = useMutation({
@@ -97,9 +99,9 @@ export const TenantAdminPage: React.FC = () => {
     onSuccess: (_res, vars) => {
       queryClient.invalidateQueries({ queryKey: ['tenant-members', vars.tenantId] })
       setSelectedUserId('')
-      flash(setSuccess, 'Member added')
+      flash(setSuccess, t('tenantAdmin.memberAdded'))
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to add member'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('tenantAdmin.addMemberFailed')),
   })
 
   const removeMemberMutation = useMutation({
@@ -107,15 +109,15 @@ export const TenantAdminPage: React.FC = () => {
       tenantApi.removeMember(tenantId, userId),
     onSuccess: (_res, vars) => {
       queryClient.invalidateQueries({ queryKey: ['tenant-members', vars.tenantId] })
-      flash(setSuccess, 'Member removed')
+      flash(setSuccess, t('tenantAdmin.memberRemoved'))
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to remove member'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('tenantAdmin.removeMemberFailed')),
   })
 
   const submitCreate = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newName.trim()) {
-      flash(setError, 'Tenant name is required')
+      flash(setError, t('tenantAdmin.nameRequired'))
       return
     }
     createMutation.mutate({ name: newName.trim(), slug: newSlug.trim() || undefined })
@@ -130,9 +132,9 @@ export const TenantAdminPage: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Tenants</h2>
+        <h2>{t('tenantAdmin.title')}</h2>
         <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-          Create organizations, deactivate them, and manage which users belong to each tenant.
+          {t('tenantAdmin.subtitle')}
         </p>
       </div>
 
@@ -140,91 +142,91 @@ export const TenantAdminPage: React.FC = () => {
       {success && <div className="alert alert-success" style={{ marginBottom: '1rem' }}>{success}</div>}
 
       <div className="card" style={{ marginBottom: '1rem' }}>
-        <h3>New Tenant</h3>
+        <h3>{t('tenantAdmin.newTenant')}</h3>
         <form onSubmit={submitCreate} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="form-group" style={{ minWidth: '220px' }}>
-            <label htmlFor="tenant-name">Name *</label>
+            <label htmlFor="tenant-name">{t('tenantAdmin.nameLabel')}</label>
             <input
               id="tenant-name"
               className="form-input"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Acme Corp"
+              placeholder={t('tenantAdmin.namePlaceholder')}
               required
             />
           </div>
           <div className="form-group" style={{ minWidth: '220px' }}>
-            <label htmlFor="tenant-slug">Slug (optional)</label>
+            <label htmlFor="tenant-slug">{t('tenantAdmin.slugLabel')}</label>
             <input
               id="tenant-slug"
               className="form-input"
               value={newSlug}
               onChange={(e) => setNewSlug(e.target.value)}
-              placeholder="auto-generated from name"
+              placeholder={t('tenantAdmin.slugPlaceholder')}
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
-            {createMutation.isPending ? 'Creating...' : 'Create Tenant'}
+            {createMutation.isPending ? t('tenantAdmin.creating') : t('tenantAdmin.createTenant')}
           </button>
         </form>
       </div>
 
       <div className="card" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <h3 style={{ margin: 0 }}>Tenants</h3>
+          <h3 style={{ margin: 0 }}>{t('tenantAdmin.title')}</h3>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <input type="checkbox" checked={includeInactive} onChange={(e) => setIncludeInactive(e.target.checked)} />
-            Show inactive
+            {t('tenantAdmin.showInactive')}
           </label>
         </div>
         {isLoading ? (
-          <div className="loading">Loading tenants...</div>
+          <div className="loading">{t('tenantAdmin.loading')}</div>
         ) : tenants.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)' }}>No tenants found.</div>
+          <div style={{ color: 'var(--text-muted)' }}>{t('tenantAdmin.noTenants')}</div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Slug</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{t('tenantAdmin.colName')}</th>
+                  <th>{t('tenantAdmin.colSlug')}</th>
+                  <th>{t('tenantAdmin.colStatus')}</th>
+                  <th>{t('tenantAdmin.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {tenants.map((t) => (
-                  <tr key={t.id}>
+                {tenants.map((tenant) => (
+                  <tr key={tenant.id}>
                     <td>
                       <button
                         className="btn btn-sm btn-secondary"
-                        onClick={() => setSelectedTenantId(t.id)}
+                        onClick={() => setSelectedTenantId(tenant.id)}
                         style={{ marginRight: '0.5rem' }}
                       >
-                        {selectedTenantId === t.id ? 'Selected' : 'Members'}
+                        {selectedTenantId === tenant.id ? t('tenantAdmin.selected') : t('tenantAdmin.members')}
                       </button>
-                      {t.name}
+                      {tenant.name}
                     </td>
-                    <td><code>{t.slug}</code></td>
+                    <td><code>{tenant.slug}</code></td>
                     <td>
-                      <span className={`badge ${t.is_active ? 'badge-success' : 'badge-neutral'}`}>
-                        {t.is_active ? 'active' : 'inactive'}
+                      <span className={`badge ${tenant.is_active ? 'badge-success' : 'badge-neutral'}`}>
+                        {tenant.is_active ? t('tenantAdmin.active') : t('tenantAdmin.inactive')}
                       </span>
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                         <button
                           className="btn btn-sm btn-secondary"
-                          onClick={() => { setEditingTenant(t); setEditName(t.name) }}
+                          onClick={() => { setEditingTenant(tenant); setEditName(tenant.name) }}
                         >
-                          Rename
+                          {t('tenantAdmin.rename')}
                         </button>
                         <button
                           className="btn btn-sm btn-warning"
                           disabled={updateMutation.isPending}
-                          onClick={() => updateMutation.mutate({ id: t.id, data: { is_active: !t.is_active } })}
+                          onClick={() => updateMutation.mutate({ id: tenant.id, data: { is_active: !tenant.is_active } })}
                         >
-                          {t.is_active ? 'Deactivate' : 'Activate'}
+                          {tenant.is_active ? t('tenantAdmin.deactivate') : t('tenantAdmin.activate')}
                         </button>
                       </div>
                     </td>
@@ -238,10 +240,10 @@ export const TenantAdminPage: React.FC = () => {
 
       {editingTenant && (
         <div className="card" style={{ marginBottom: '1rem' }}>
-          <h3>Rename Tenant: {editingTenant.name}</h3>
+          <h3>{t('tenantAdmin.renameTitle', { name: editingTenant.name })}</h3>
           <form onSubmit={submitEdit} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div className="form-group" style={{ minWidth: '240px' }}>
-              <label htmlFor="tenant-edit-name">New name</label>
+              <label htmlFor="tenant-edit-name">{t('tenantAdmin.newName')}</label>
               <input
                 id="tenant-edit-name"
                 className="form-input"
@@ -250,8 +252,8 @@ export const TenantAdminPage: React.FC = () => {
                 required
               />
             </div>
-            <button type="submit" className="btn btn-primary" disabled={updateMutation.isPending}>Save</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditingTenant(null)}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={updateMutation.isPending}>{t('tenantAdmin.save')}</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditingTenant(null)}>{t('tenantAdmin.cancel')}</button>
           </form>
         </div>
       )}
@@ -259,18 +261,18 @@ export const TenantAdminPage: React.FC = () => {
       {selectedTenantId !== null && (
         <div className="card">
           <h3>
-            Members of {tenants.find((t) => t.id === selectedTenantId)?.name || `Tenant #${selectedTenantId}`}
+            {t('tenantAdmin.membersOf', { name: tenants.find((tenant) => tenant.id === selectedTenantId)?.name || t('tenantAdmin.tenantFallback', { id: selectedTenantId }) })}
           </h3>
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '1rem' }}>
             <div className="form-group" style={{ minWidth: '240px' }}>
-              <label htmlFor="tenant-add-user">Add user</label>
+              <label htmlFor="tenant-add-user">{t('tenantAdmin.addUser')}</label>
               <select
                 id="tenant-add-user"
                 className="form-input"
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
               >
-                <option value="">Select a user</option>
+                <option value="">{t('tenantAdmin.selectUser')}</option>
                 {users
                   .filter((u) => !members.some((m) => m.id === u.id))
                   .map((u) => (
@@ -285,26 +287,25 @@ export const TenantAdminPage: React.FC = () => {
               disabled={!selectedUserId || addMemberMutation.isPending}
               onClick={() => addMemberMutation.mutate({ tenantId: selectedTenantId, userId: Number(selectedUserId) })}
             >
-              Add Member
+              {t('tenantAdmin.addMember')}
             </button>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            Removing a user only drops an extra membership. A user's default tenant is still set on
-            the user record and is not changed here.
+            {t('tenantAdmin.membersHint')}
           </p>
           {membersLoading ? (
-            <div className="loading">Loading members...</div>
+            <div className="loading">{t('tenantAdmin.loadingMembers')}</div>
           ) : members.length === 0 ? (
-            <div style={{ color: 'var(--text-muted)' }}>No members yet.</div>
+            <div style={{ color: 'var(--text-muted)' }}>{t('tenantAdmin.noMembers')}</div>
           ) : (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Username</th>
-                  <th>Full name</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{t('tenantAdmin.colUsername')}</th>
+                  <th>{t('tenantAdmin.colFullName')}</th>
+                  <th>{t('tenantAdmin.colRole')}</th>
+                  <th>{t('tenantAdmin.colStatus')}</th>
+                  <th>{t('tenantAdmin.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -315,7 +316,7 @@ export const TenantAdminPage: React.FC = () => {
                     <td>{m.role}</td>
                     <td>
                       <span className={`badge ${m.is_active ? 'badge-success' : 'badge-neutral'}`}>
-                        {m.is_active ? 'active' : 'inactive'}
+                        {m.is_active ? t('tenantAdmin.active') : t('tenantAdmin.inactive')}
                       </span>
                     </td>
                     <td>
@@ -323,12 +324,12 @@ export const TenantAdminPage: React.FC = () => {
                         className="btn btn-sm btn-danger"
                         disabled={removeMemberMutation.isPending}
                         onClick={() => {
-                          if (confirm(`Remove ${m.username} from this tenant?`)) {
+                          if (confirm(t('tenantAdmin.removeConfirm', { username: m.username }))) {
                             removeMemberMutation.mutate({ tenantId: selectedTenantId, userId: m.id })
                           }
                         }}
                       >
-                        Remove
+                        {t('tenantAdmin.remove')}
                       </button>
                     </td>
                   </tr>

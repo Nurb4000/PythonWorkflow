@@ -10,6 +10,7 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface Relationship {
   id: number
@@ -40,6 +41,7 @@ const RELATIONSHIP_TYPES = [
 ]
 
 export const CIRelationships: React.FC = () => {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const itemId = parseInt(id!)
   const queryClient = useQueryClient()
@@ -75,19 +77,19 @@ export const CIRelationships: React.FC = () => {
     },
   })
 
-  if (!itemId) return <div className="error">No CI item ID provided</div>
+  if (!itemId) return <div className="error">{t('cmdbRelationships.noItemId')}</div>
 
   return (
     <div style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
-          <h2 style={{ margin: 0 }}>Relationships</h2>
+          <h2 style={{ margin: 0 }}>{t('cmdbRelationships.title')}</h2>
           <p style={{ color: '#666', margin: '0.25rem 0 0' }}>
-            <Link to={`/cmdb/items/${itemId}`}>← Back to CI Item</Link>
+            <Link to={`/cmdb/items/${itemId}`}>{t('cmdbRelationships.backToItem')}</Link>
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowCreateForm(!showCreateForm)}>
-          {showCreateForm ? 'Cancel' : '+ Add Relationship'}
+          {showCreateForm ? t('cmdbRelationships.cancel') : t('cmdbRelationships.addRelationship')}
         </button>
       </div>
 
@@ -95,11 +97,11 @@ export const CIRelationships: React.FC = () => {
       {showCreateForm && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <div className="card-header">
-            <h3 className="card-title">New Relationship</h3>
+            <h3 className="card-title">{t('cmdbRelationships.newRelationship')}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
             <div className="form-group">
-              <label className="form-label">Relationship Type</label>
+              <label className="form-label">{t('cmdbRelationships.relationshipType')}</label>
               <select
                 className="form-input"
                 value={newRelType}
@@ -112,23 +114,23 @@ export const CIRelationships: React.FC = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Target CI Item ID</label>
+              <label className="form-label">{t('cmdbRelationships.targetItemId')}</label>
               <input
                 type="number"
                 className="form-input"
                 value={newTargetId}
                 onChange={(e) => setNewTargetId(e.target.value)}
-                placeholder="e.g. 42"
+                placeholder={t('cmdbRelationships.targetIdPlaceholder')}
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Properties (JSON, optional)</label>
+              <label className="form-label">{t('cmdbRelationships.propertiesLabel')}</label>
               <textarea
                 className="form-textarea"
                 value={newProperties}
                 onChange={(e) => setNewProperties(e.target.value)}
-                placeholder='{"weight": "heavy", "note": "production server"}'
+                placeholder={t('cmdbRelationships.propertiesPlaceholder')}
                 rows={3}
               />
             </div>
@@ -146,7 +148,7 @@ export const CIRelationships: React.FC = () => {
               }}
               disabled={createMutation.isPending || !newTargetId}
             >
-              {createMutation.isPending ? 'Creating...' : 'Create Relationship'}
+              {createMutation.isPending ? t('cmdbRelationships.creating') : t('cmdbRelationships.createRelationship')}
             </button>
           </div>
         </div>
@@ -154,7 +156,7 @@ export const CIRelationships: React.FC = () => {
 
       {/* Relationships list */}
       {isLoading ? (
-        <div className="loading">Loading relationships...</div>
+        <div className="loading">{t('cmdbRelationships.loading')}</div>
       ) : relationships && relationships.length > 0 ? (
         <div style={{ display: 'grid', gap: '0.75rem' }}>
           {relationships.map(rel => (
@@ -170,20 +172,20 @@ export const CIRelationships: React.FC = () => {
                   </div>
                   {rel.properties && Object.keys(rel.properties).length > 0 && (
                     <div style={{ fontSize: '0.85rem', color: '#666' }}>
-                      Properties: {JSON.stringify(rel.properties)}
+                      {t('cmdbRelationships.propertiesValue', { value: JSON.stringify(rel.properties) })}
                     </div>
                   )}
                 </div>
                 <button
                   className="btn btn-sm btn-danger"
                   onClick={() => {
-                    if (confirm('Delete this relationship?')) {
+                    if (confirm(t('cmdbRelationships.deleteConfirm'))) {
                       deleteMutation.mutate(rel.id)
                     }
                   }}
                   disabled={deleteMutation.isPending}
                 >
-                  Delete
+                  {t('cmdbRelationships.delete')}
                 </button>
               </div>
             </div>
@@ -191,7 +193,7 @@ export const CIRelationships: React.FC = () => {
         </div>
       ) : (
         <div style={{ textAlign: 'center', padding: '2rem', color: '#666' }}>
-          No relationships for this CI item yet.
+          {t('cmdbRelationships.empty')}
         </div>
       )}
     </div>

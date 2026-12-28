@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { taskApi, dateTargetsApi } from '../services/api'
 import { TaskDashboard, TaskColumnDef } from '../components/TaskDashboard'
 import { DateTargetBadge, DateTargetInfo, describeTarget, pickRunTarget } from '../components/DateTargetBadge'
+import { useTranslation } from '../i18n'
 
 interface Task {
   id: number
@@ -41,6 +42,7 @@ const getStatusBadgeClass = (status: string) => {
 }
 
 export const AdminTaskDashboard: React.FC = () => {
+  const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('active')
   const queryClient = useQueryClient()
 
@@ -68,10 +70,10 @@ export const AdminTaskDashboard: React.FC = () => {
 
   const targetsByRun = useMemo(() => {
     const map = new Map<number, DateTargetInfo[]>()
-    for (const t of dateTargets || []) {
-      const list = map.get(t.workflow_run_id)
-      if (list) list.push(t)
-      else map.set(t.workflow_run_id, [t])
+    for (const target of dateTargets || []) {
+      const list = map.get(target.workflow_run_id)
+      if (list) list.push(target)
+      else map.set(target.workflow_run_id, [target])
     }
     return map
   }, [dateTargets])
@@ -96,97 +98,97 @@ export const AdminTaskDashboard: React.FC = () => {
   const columns: TaskColumnDef[] = useMemo(() => [
     {
       key: 'id',
-      label: 'ID',
+      label: t('adminTasks.colId'),
       csv: r => String(r.id)
     },
     {
       key: 'title',
-      label: 'Title',
+      label: t('adminTasks.colTitle'),
       render: r => <Link to={`/tasks/${r.id}`}>{r.title}</Link>,
       csv: r => r.title
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('adminTasks.colStatus'),
       render: r => <span className={`badge ${getStatusBadgeClass(r.status)}`}>{r.status}</span>,
       csv: r => r.status
     },
     {
       key: 'form',
-      label: 'Form',
-      render: r => r.form_id ? <span className="badge badge-info">Form</span> : '-',
+      label: t('adminTasks.colForm'),
+      render: r => r.form_id ? <span className="badge badge-info">{t('adminTasks.formBadge')}</span> : '-',
       csv: r => r.form_id ? 'Yes' : 'No'
     },
     {
       key: 'assigned_user',
-      label: 'Assigned To',
+      label: t('adminTasks.colAssignedTo'),
       render: r => r.assigned_user?.full_name || r.assigned_user?.username || '-',
       csv: r => r.assigned_user?.full_name || r.assigned_user?.username || ''
     },
     {
       key: 'assigned_group',
-      label: 'Group',
+      label: t('adminTasks.colGroup'),
       render: r => r.assigned_group?.name || '-',
       csv: r => r.assigned_group?.name || ''
     },
     {
       key: 'workflow_run_id',
-      label: 'Workflow Run',
+      label: t('adminTasks.colWorkflowRun'),
       render: r => r.workflow_run_id ? <Link to={`/runs/${r.workflow_run_id}`}>#{r.workflow_run_id}</Link> : '-',
       csv: r => r.workflow_run_id ? `#${r.workflow_run_id}` : ''
     },
     {
       key: 'date_target',
-      label: 'Date Target',
+      label: t('adminTasks.colDateTarget'),
       render: r => <DateTargetBadge target={pickRunTarget(targetsByRun.get(r.workflow_run_id))} />,
       csv: r => describeTarget(pickRunTarget(targetsByRun.get(r.workflow_run_id)))
     },
     {
       key: 'created_at',
-      label: 'Created',
+      label: t('adminTasks.colCreated'),
       render: r => new Date(r.created_at).toLocaleString(),
       csv: r => r.created_at || ''
     },
     {
       key: 'completed_at',
-      label: 'Completed',
+      label: t('adminTasks.colCompleted'),
       render: r => r.completed_at ? new Date(r.completed_at).toLocaleString() : '-',
       csv: r => r.completed_at || ''
     },
     {
       key: 'sla_response',
-      label: 'SLA Response',
+      label: t('adminTasks.colSlaResponse'),
       render: r => {
-        if (r.sla_response_met === null || r.sla_response_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.sla_response_met === null || r.sla_response_met === undefined) return <span className="badge badge-warning">{t('adminTasks.pending')}</span>
         return r.sla_response_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{t('adminTasks.met')}</span>
+          : <span className="badge badge-danger">{t('adminTasks.breached')}</span>
       },
       csv: r => r.sla_response_met === null ? 'Pending' : r.sla_response_met ? 'Met' : 'Breached'
     },
     {
       key: 'sla_resolution',
-      label: 'SLA Resolution',
+      label: t('adminTasks.colSlaResolution'),
       render: r => {
-        if (r.sla_resolution_met === null || r.sla_resolution_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.sla_resolution_met === null || r.sla_resolution_met === undefined) return <span className="badge badge-warning">{t('adminTasks.pending')}</span>
         return r.sla_resolution_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{t('adminTasks.met')}</span>
+          : <span className="badge badge-danger">{t('adminTasks.breached')}</span>
       },
       csv: r => r.sla_resolution_met === null ? 'Pending' : r.sla_resolution_met ? 'Met' : 'Breached'
     }
-  ], [targetsByRun])
+  ], [targetsByRun, t])
 
   const actions = (task: Task) => (
     <div style={{ display: 'flex', gap: '0.35rem' }}>
-      <Link to={`/tasks/${task.id}`} className="btn btn-sm btn-secondary">View</Link>
+      <Link to={`/tasks/${task.id}`} className="btn btn-sm btn-secondary">{t('adminTasks.view')}</Link>
       {task.status === 'open' && !task.form_id && (
         <button
           className="btn btn-sm btn-info"
           onClick={() => completeMutation.mutate(task.id)}
           disabled={completeMutation.isPending}
         >
-          Complete
+          {t('adminTasks.complete')}
         </button>
       )}
       {task.status === 'completed' && (
@@ -195,32 +197,32 @@ export const AdminTaskDashboard: React.FC = () => {
           onClick={() => closeMutation.mutate(task.id)}
           disabled={closeMutation.isPending}
         >
-          Close
+          {t('adminTasks.close')}
         </button>
       )}
     </div>
   )
 
   if (isLoading) {
-    return <div className="loading">Loading tasks...</div>
+    return <div className="loading">{t('adminTasks.loading')}</div>
   }
 
   if (taskError) {
-    return <div className="error">Failed to load tasks: {(taskError as Error).message}</div>
+    return <div className="error">{t('adminTasks.loadFailed', { message: (taskError as Error).message })}</div>
   }
 
   return (
     <div>
       <div className="card-header">
-        <h2>Admin Task Dashboard</h2>
+        <h2>{t('adminTasks.title')}</h2>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {(['active', 'open', 'review', 'owned', 'completed', 'closed', 'all'] as Tab[]).map(t => (
+          {(['active', 'open', 'review', 'owned', 'completed', 'closed', 'all'] as Tab[]).map(tabKey => (
             <button
-              key={t}
-              className={`btn btn-sm ${tab === t ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setTab(t)}
+              key={tabKey}
+              className={`btn btn-sm ${tab === tabKey ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setTab(tabKey)}
             >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {t(`adminTasks.tab${tabKey.charAt(0).toUpperCase()}${tabKey.slice(1)}`)}
             </button>
           ))}
         </div>
@@ -232,7 +234,7 @@ export const AdminTaskDashboard: React.FC = () => {
           columns={columns}
           storageKey="admin-tasks"
           actions={actions}
-          emptyMessage="No tasks found"
+          emptyMessage={t('adminTasks.empty')}
         />
       </div>
     </div>

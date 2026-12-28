@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -23,10 +24,12 @@ interface Role {
 }
 
 export const UserRoleManager: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null)
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
 
   const { data: usersData } = useQuery({
     queryKey: ['users'],
@@ -64,11 +67,13 @@ export const UserRoleManager: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
-      setMessage('Roles updated successfully')
+      setIsError(false)
+      setMessage(t('userRoles.updated'))
       setTimeout(() => setMessage(''), 3000)
     },
     onError: (err: any) => {
-      setMessage(err.response?.data?.detail || 'Failed to update roles')
+      setIsError(true)
+      setMessage(err.response?.data?.detail || t('userRoles.updateFailed'))
       setTimeout(() => setMessage(''), 5000)
     }
   })
@@ -90,15 +95,15 @@ export const UserRoleManager: React.FC = () => {
 
   return (
     <div style={{ padding: '1.5rem' }}>
-      <h2 style={{ marginBottom: '1.5rem' }}>User Role Management</h2>
+      <h2 style={{ marginBottom: '1.5rem' }}>{t('userRoles.title')}</h2>
 
       {message && (
         <div style={{
           padding: '0.75rem',
           borderRadius: '4px',
           marginBottom: '1rem',
-          backgroundColor: message.includes('Failed') ? '#f8d7da' : '#d4edda',
-          color: message.includes('Failed') ? '#721c24' : '#155724'
+          backgroundColor: isError ? '#f8d7da' : '#d4edda',
+          color: isError ? '#721c24' : '#155724'
         }}>
           {message}
         </div>
@@ -107,7 +112,7 @@ export const UserRoleManager: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
         {/* User List */}
         <div>
-          <h3 style={{ marginBottom: '1rem' }}>Users</h3>
+          <h3 style={{ marginBottom: '1rem' }}>{t('userRoles.users')}</h3>
           <div style={{ maxHeight: '500px', overflow: 'auto' }}>
             {usersData?.map(user => (
               <div
@@ -128,7 +133,7 @@ export const UserRoleManager: React.FC = () => {
                 <div style={{ fontWeight: 600 }}>{user.full_name || user.username}</div>
                 <div style={{ fontSize: '0.85rem', color: '#666' }}>{user.email}</div>
                 <div style={{ fontSize: '0.75rem', color: '#999' }}>
-                  Roles: {(user.roles || []).join(', ') || 'None'}
+                  {t('userRoles.rolesLabel', { roles: (user.roles || []).join(', ') || t('userRoles.none') })}
                 </div>
               </div>
             ))}
@@ -138,14 +143,14 @@ export const UserRoleManager: React.FC = () => {
         {/* Role Assignment */}
         <div>
           <h3 style={{ marginBottom: '1rem' }}>
-            {selectedUserId ? `Assign Roles to User #${selectedUserId}` : 'Select a user'}
+            {selectedUserId ? t('userRoles.assignTo', { id: selectedUserId }) : t('userRoles.selectUser')}
           </h3>
 
           {selectedUserId && (
             <>
               <div style={{ marginBottom: '1rem' }}>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 600 }}>
-                  Available Roles:
+                  {t('userRoles.availableRoles')}
                 </label>
                 {allRoles.map(role => (
                   <label key={role} style={{ display: 'block', marginBottom: '0.25rem' }}>
@@ -163,7 +168,7 @@ export const UserRoleManager: React.FC = () => {
               {rolesData && rolesData.length > 0 && (
                 <div style={{ marginBottom: '1rem' }}>
                   <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 600 }}>
-                    Custom Roles:
+                    {t('userRoles.customRoles')}
                   </label>
                   {rolesData.map(role => (
                     <label key={role.id} style={{ display: 'block', marginBottom: '0.25rem' }}>
@@ -184,7 +189,7 @@ export const UserRoleManager: React.FC = () => {
                 onClick={handleSave}
                 disabled={updateRolesMutation.isPending || selectedRoles.length === 0}
               >
-                {updateRolesMutation.isPending ? 'Saving...' : 'Save Roles'}
+                {updateRolesMutation.isPending ? t('userRoles.saving') : t('userRoles.save')}
               </button>
             </>
           )}

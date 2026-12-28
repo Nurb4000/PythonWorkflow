@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { cmdbApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface FieldSchemaEntry {
   key: string
@@ -26,16 +27,16 @@ interface CIType {
   updated_at: string
 }
 
-const FIELD_TYPES = [
-  { value: 'string', label: 'Text (Short)' },
-  { value: 'text', label: 'Text (Long)' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'date', label: 'Date' },
-  { value: 'datetime', label: 'Date & Time' },
-  { value: 'select', label: 'Dropdown (Select)' },
-  { value: 'email', label: 'Email' },
-  { value: 'url', label: 'URL' },
+const FIELD_TYPES: { value: string; labelKey: string }[] = [
+  { value: 'string', labelKey: 'cmdbTypes.typeString' },
+  { value: 'text', labelKey: 'cmdbTypes.typeText' },
+  { value: 'number', labelKey: 'cmdbTypes.typeNumber' },
+  { value: 'boolean', labelKey: 'cmdbTypes.typeBoolean' },
+  { value: 'date', labelKey: 'cmdbTypes.typeDate' },
+  { value: 'datetime', labelKey: 'cmdbTypes.typeDatetime' },
+  { value: 'select', labelKey: 'cmdbTypes.typeSelect' },
+  { value: 'email', labelKey: 'cmdbTypes.typeEmail' },
+  { value: 'url', labelKey: 'cmdbTypes.typeUrl' },
 ]
 
 const emptyField: FieldSchemaEntry = {
@@ -48,6 +49,7 @@ const emptyField: FieldSchemaEntry = {
 
 export const CITypeManager: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const [showForm, setShowForm] = useState(false)
@@ -79,11 +81,11 @@ export const CITypeManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-types'] })
       setShowForm(false)
       resetForm()
-      setSuccess('CI type created successfully')
+      setSuccess(t('cmdbTypes.createdSuccess'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create CI type')
+      setError(err.response?.data?.detail || t('cmdbTypes.createFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -95,11 +97,11 @@ export const CITypeManager: React.FC = () => {
       setShowForm(false)
       setEditingId(null)
       resetForm()
-      setSuccess('CI type updated successfully')
+      setSuccess(t('cmdbTypes.updatedSuccess'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update CI type')
+      setError(err.response?.data?.detail || t('cmdbTypes.updateFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -111,13 +113,13 @@ export const CITypeManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-items'] })
       setViewingId(v => (v === id ? null : v))
       const msg = data?.items_deactivated > 0
-        ? `CI type deactivated. ${data.items_deactivated} item(s) set to retired.`
-        : 'CI type deactivated'
+        ? t('cmdbTypes.deactivatedWithItems', { count: data.items_deactivated })
+        : t('cmdbTypes.deactivated')
       setSuccess(msg)
       setTimeout(() => setSuccess(''), 5000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to deactivate CI type')
+      setError(err.response?.data?.detail || t('cmdbTypes.deactivateFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -126,11 +128,11 @@ export const CITypeManager: React.FC = () => {
     mutationFn: (id: number) => cmdbApi.updateType(id, { is_active: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-types'] })
-      setSuccess('CI type reactivated')
+      setSuccess(t('cmdbTypes.reactivated'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to reactivate CI type')
+      setError(err.response?.data?.detail || t('cmdbTypes.reactivateFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -148,11 +150,11 @@ export const CITypeManager: React.FC = () => {
     mutationFn: (key: string) => cmdbApi.applyTemplate(key),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cmdb-types'] })
-      setSuccess('Template applied successfully')
+      setSuccess(t('cmdbTypes.templateApplied'))
       setTimeout(() => setSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to apply template')
+      setError(err.response?.data?.detail || t('cmdbTypes.templateFailed'))
       setTimeout(() => setError(''), 5000)
     },
   })
@@ -195,7 +197,7 @@ export const CITypeManager: React.FC = () => {
 
   const handleSubmit = () => {
     if (!formData.name.trim()) {
-      setError('Name is required')
+      setError(t('cmdbTypes.nameRequired'))
       return
     }
     const payload = {
@@ -221,9 +223,9 @@ export const CITypeManager: React.FC = () => {
 
   const handleDelete = (type: CIType) => {
     if (!isAdmin) return
-    let msg = `Deactivate CI type "${type.name}"?`
+    let msg = t('cmdbTypes.deactivateConfirm', { name: type.name })
     if (type.item_count > 0) {
-      msg += `\n\nThis type has ${type.item_count} item(s). They will also be set to "retired" status.`
+      msg += '\n\n' + t('cmdbTypes.deactivateConfirmItems', { count: type.item_count })
     }
     if (confirm(msg)) {
       deleteMutation.mutate(type.id)
@@ -276,44 +278,43 @@ export const CITypeManager: React.FC = () => {
 
   const filteredTypes = useMemo(() => {
     if (!types) return []
-    if (activeFilter === 'active') return types.filter(t => t.is_active !== false)
-    if (activeFilter === 'inactive') return types.filter(t => t.is_active === false)
+    if (activeFilter === 'active') return types.filter(ty => ty.is_active !== false)
+    if (activeFilter === 'inactive') return types.filter(ty => ty.is_active === false)
     return types
   }, [types, activeFilter])
 
-  const viewType = useMemo(() => types?.find(t => t.id === viewingId) || null, [types, viewingId])
+  const viewType = useMemo(() => types?.find(ty => ty.id === viewingId) || null, [types, viewingId])
 
-  if (isLoading) return <div className="loading">Loading CI types...</div>
+  if (isLoading) return <div className="loading">{t('cmdbTypes.loadingTypes')}</div>
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
-          <h2>CMDB — CI Types</h2>
+          <h2>{t('cmdbTypes.title')}</h2>
           <p style={{ color: '#7f8c8d', fontSize: '0.9rem', margin: '0.25rem 0 0' }}>
-            Define data schemas for configuration items. These fields are distinct from
-            Form Designer fields and Custom Fields (admin/fields).
+            {t('cmdbTypes.subtitle')}
           </p>
         </div>
         {isAdmin && !showForm && !viewingId && (
           <button className="btn btn-primary" onClick={handleCreate}>
-            + New CI Type
+            {t('cmdbTypes.newType')}
           </button>
         )}
       </div>
 
       {/* Active/All filter */}
       <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>Show:</span>
+        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>{t('cmdbTypes.show')}</span>
         <select
           className="form-select"
           value={activeFilter}
           onChange={e => setActiveFilter(e.target.value as any)}
           style={{ width: 'auto', minWidth: '180px', fontSize: '0.9rem' }}
         >
-          <option value="active">Active ({types?.filter(t => t.is_active !== false).length || 0})</option>
-          <option value="inactive">Inactive ({types?.filter(t => t.is_active === false).length || 0})</option>
-          <option value="all">All ({types?.length || 0})</option>
+          <option value="active">{t('cmdbTypes.filterActive', { count: types?.filter(ty => ty.is_active !== false).length || 0 })}</option>
+          <option value="inactive">{t('cmdbTypes.filterInactive', { count: types?.filter(ty => ty.is_active === false).length || 0 })}</option>
+          <option value="all">{t('cmdbTypes.filterAll', { count: types?.length || 0 })}</option>
         </select>
       </div>
 
@@ -322,27 +323,27 @@ export const CITypeManager: React.FC = () => {
 
       {!isAdmin && (
         <div style={{ marginBottom: '1rem', padding: '0.5rem', borderRadius: '4px', backgroundColor: '#fff3cd', color: '#856404', fontSize: '0.9rem' }}>
-          Only admins can create or modify CI types. Contact your administrator to manage types.
+          {t('cmdbTypes.adminOnly')}
         </div>
       )}
 
       {showForm && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h3 className="card-title">{editingId ? 'Edit CI Type' : 'New CI Type'}</h3>
+          <h3 className="card-title">{editingId ? t('cmdbTypes.editType') : t('cmdbTypes.newTypeTitle')}</h3>
 
           <div className="form-group">
-            <label className="form-label">Name *</label>
+            <label className="form-label">{t('cmdbTypes.nameLabel')}</label>
             <input
               type="text"
               className="form-input"
               value={formData.name}
               onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
-              placeholder="e.g. Server, Network Device, Application"
+              placeholder={t('cmdbTypes.namePlaceholder')}
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Description</label>
+            <label className="form-label">{t('cmdbTypes.descriptionLabel')}</label>
             <textarea
               className="form-input"
               value={formData.description}
@@ -352,21 +353,21 @@ export const CITypeManager: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Icon (emoji or short label)</label>
+            <label className="form-label">{t('cmdbTypes.iconLabel')}</label>
             <input
               type="text"
               className="form-input"
               value={formData.icon}
               onChange={e => setFormData(prev => ({ ...prev, icon: e.target.value }))}
-              placeholder="e.g. 🖥️ or server"
+              placeholder={t('cmdbTypes.iconPlaceholder')}
               style={{ maxWidth: '200px' }}
             />
           </div>
 
           <div style={{ marginTop: '1rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <h4 style={{ margin: 0 }}>Field Schema</h4>
-              <button className="btn btn-sm btn-secondary" onClick={addField}>+ Add Field</button>
+              <h4 style={{ margin: 0 }}>{t('cmdbTypes.fieldSchema')}</h4>
+              <button className="btn btn-sm btn-secondary" onClick={addField}>{t('cmdbTypes.addField')}</button>
             </div>
 
             {formData.field_schema.map((field, idx) => (
@@ -378,34 +379,34 @@ export const CITypeManager: React.FC = () => {
                   className="btn btn-sm"
                   style={{ position: 'absolute', top: '4px', right: '4px', color: '#dc3545' }}
                   onClick={() => removeField(idx)}
-                  title="Remove field"
+                  title={t('cmdbTypes.removeField')}
                 >✕</button>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'end' }}>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Key *</label>
+                    <label className="form-label" style={{ fontSize: '0.8rem' }}>{t('cmdbTypes.keyLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={field.key}
                       onChange={e => updateField(idx, { key: e.target.value.replace(/\s+/g, '_').toLowerCase() })}
-                      placeholder="hostname"
+                      placeholder={t('cmdbTypes.keyPlaceholder')}
                       style={{ fontSize: '0.85rem' }}
                     />
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Label *</label>
+                    <label className="form-label" style={{ fontSize: '0.8rem' }}>{t('cmdbTypes.labelLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={field.label}
                       onChange={e => updateField(idx, { label: e.target.value })}
-                      placeholder="Hostname"
+                      placeholder={t('cmdbTypes.labelPlaceholder')}
                       style={{ fontSize: '0.85rem' }}
                     />
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Type</label>
+                    <label className="form-label" style={{ fontSize: '0.8rem' }}>{t('cmdbTypes.typeLabel')}</label>
                     <select
                       className="form-input"
                       value={field.type}
@@ -413,7 +414,7 @@ export const CITypeManager: React.FC = () => {
                       style={{ fontSize: '0.85rem' }}
                     >
                       {FIELD_TYPES.map(ft => (
-                        <option key={ft.value} value={ft.value}>{ft.label}</option>
+                        <option key={ft.value} value={ft.value}>{t(ft.labelKey)}</option>
                       ))}
                     </select>
                   </div>
@@ -423,24 +424,24 @@ export const CITypeManager: React.FC = () => {
                       checked={field.required}
                       onChange={e => updateField(idx, { required: e.target.checked })}
                     />
-                    Required
+                    {t('cmdbTypes.required')}
                   </label>
                 </div>
 
                 {field.type === 'select' && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Options</label>
+                    <label className="form-label" style={{ fontSize: '0.8rem' }}>{t('cmdbTypes.optionsLabel')}</label>
                     <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.25rem' }}>
                       <input
                         type="text"
                         className="form-input"
                         value={optionInput[idx] || ''}
                         onChange={e => setOptionInput(prev => ({ ...prev, [idx]: e.target.value }))}
-                        placeholder="Add option..."
+                        placeholder={t('cmdbTypes.addOptionPlaceholder')}
                         style={{ fontSize: '0.85rem', flex: 1 }}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOption(idx) } }}
                       />
-                      <button className="btn btn-sm btn-secondary" onClick={() => addOption(idx)}>Add</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => addOption(idx)}>{t('cmdbTypes.add')}</button>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
                       {(field.options || []).map((opt, oi) => (
@@ -459,13 +460,13 @@ export const CITypeManager: React.FC = () => {
 
                 {field.type === 'string' && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <label className="form-label" style={{ fontSize: '0.8rem' }}>Validation (optional)</label>
+                    <label className="form-label" style={{ fontSize: '0.8rem' }}>{t('cmdbTypes.validationLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={field.validation || ''}
                       onChange={e => updateField(idx, { validation: e.target.value })}
-                      placeholder="e.g. ipv4, email, hostname"
+                      placeholder={t('cmdbTypes.validationPlaceholder')}
                       style={{ fontSize: '0.85rem', maxWidth: '300px' }}
                     />
                   </div>
@@ -474,7 +475,7 @@ export const CITypeManager: React.FC = () => {
             ))}
 
             {formData.field_schema.length === 0 && (
-              <p style={{ color: '#6c757d', fontSize: '0.9rem' }}>No fields defined yet. Click "+ Add Field" to start building the schema.</p>
+              <p style={{ color: '#6c757d', fontSize: '0.9rem' }}>{t('cmdbTypes.noFieldsHint')}</p>
             )}
           </div>
 
@@ -484,9 +485,9 @@ export const CITypeManager: React.FC = () => {
               onClick={handleSubmit}
               disabled={createMutation.isPending || updateMutation.isPending}
             >
-              {createMutation.isPending || updateMutation.isPending ? 'Saving...' : (editingId ? 'Update' : 'Create')}
+              {createMutation.isPending || updateMutation.isPending ? t('cmdbTypes.saving') : (editingId ? t('cmdbTypes.update') : t('cmdbTypes.create'))}
             </button>
-            <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>Cancel</button>
+            <button className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm() }}>{t('cmdbTypes.cancel')}</button>
           </div>
         </div>
       )}
@@ -494,32 +495,32 @@ export const CITypeManager: React.FC = () => {
       {/* Read-only view */}
       {!showForm && viewType && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h3 className="card-title">View CI Type</h3>
+          <h3 className="card-title">{t('cmdbTypes.viewType')}</h3>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
             {viewType.icon && <span style={{ fontSize: '1.4rem' }}>{viewType.icon}</span>}
             <h4 style={{ margin: 0 }}>{viewType.name}</h4>
-            {!viewType.is_active && <span style={{ fontSize: '0.8rem', color: '#dc3545' }}>(inactive)</span>}
+            {!viewType.is_active && <span style={{ fontSize: '0.8rem', color: '#dc3545' }}>{t('cmdbTypes.inactive')}</span>}
           </div>
           <p style={{ color: '#6c757d', fontSize: '0.9rem', margin: '0.25rem 0 0.75rem 0' }}>
-            key: <code>{viewType.key}</code> · {viewType.item_count} item(s)
-            {' '}· created {new Date(viewType.created_at).toLocaleDateString()}
-            {' '}· updated {new Date(viewType.updated_at).toLocaleDateString()}
+            {t('cmdbTypes.keyPrefix')} <code>{viewType.key}</code> · {t('cmdbTypes.itemCount', { count: viewType.item_count })}
+            {' '}· {t('cmdbTypes.createdOn', { date: new Date(viewType.created_at).toLocaleDateString() })}
+            {' '}· {t('cmdbTypes.updatedOn', { date: new Date(viewType.updated_at).toLocaleDateString() })}
           </p>
           {viewType.description && <p style={{ marginTop: 0 }}>{viewType.description}</p>}
 
-          <h4 style={{ marginBottom: '0.5rem' }}>Field Schema ({viewType.field_schema?.length || 0})</h4>
+          <h4 style={{ marginBottom: '0.5rem' }}>{t('cmdbTypes.fieldSchemaCount', { count: viewType.field_schema?.length || 0 })}</h4>
           {(viewType.field_schema?.length || 0) > 0 ? (
             <table className="table" style={{ fontSize: '0.85rem' }}>
               <thead>
-                <tr><th>Label</th><th>Key</th><th>Type</th><th>Required</th><th>Options</th><th>Validation</th><th>Help Text</th></tr>
+                <tr><th>{t('cmdbTypes.colLabel')}</th><th>{t('cmdbTypes.colKey')}</th><th>{t('cmdbTypes.colType')}</th><th>{t('cmdbTypes.colRequired')}</th><th>{t('cmdbTypes.colOptions')}</th><th>{t('cmdbTypes.colValidation')}</th><th>{t('cmdbTypes.colHelpText')}</th></tr>
               </thead>
               <tbody>
                 {viewType.field_schema.map((f, i) => (
                   <tr key={i}>
                     <td>{f.label}</td>
                     <td><code>{f.key}</code></td>
-                    <td>{FIELD_TYPES.find(ft => ft.value === f.type)?.label || f.type}</td>
-                    <td>{f.required ? 'Yes' : ''}</td>
+                    <td>{(() => { const ft = FIELD_TYPES.find(x => x.value === f.type); return ft ? t(ft.labelKey) : f.type })()}</td>
+                    <td>{f.required ? t('cmdbTypes.yes') : ''}</td>
                     <td>{(f.options || []).join(', ') || '—'}</td>
                     <td>{f.validation || '—'}</td>
                     <td>{f.help_text || '—'}</td>
@@ -528,12 +529,12 @@ export const CITypeManager: React.FC = () => {
               </tbody>
             </table>
           ) : (
-            <p style={{ color: '#6c757d', fontSize: '0.9rem' }}>No fields defined.</p>
+            <p style={{ color: '#6c757d', fontSize: '0.9rem' }}>{t('cmdbTypes.noFieldsDefined')}</p>
           )}
 
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-            {isAdmin && <button className="btn btn-primary" onClick={() => handleEdit(viewType)}>Edit</button>}
-            <button className="btn btn-secondary" onClick={() => setViewingId(null)}>Close</button>
+            {isAdmin && <button className="btn btn-primary" onClick={() => handleEdit(viewType)}>{t('cmdbTypes.edit')}</button>}
+            <button className="btn btn-secondary" onClick={() => setViewingId(null)}>{t('cmdbTypes.close')}</button>
           </div>
         </div>
       )}
@@ -542,21 +543,21 @@ export const CITypeManager: React.FC = () => {
       {!showForm && !viewingId && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
         <div className="card-header">
-          <h3 className="card-title">Pre-built Templates</h3>
+          <h3 className="card-title">{t('cmdbTypes.prebuiltTemplates')}</h3>
           <button
             className={`btn btn-sm ${showTemplates ? 'btn-secondary' : 'btn-primary'}`}
             onClick={() => setShowTemplates(!showTemplates)}
           >
-            {showTemplates ? 'Hide Templates' : 'Show Templates'}
+            {showTemplates ? t('cmdbTypes.hideTemplates') : t('cmdbTypes.showTemplates')}
           </button>
         </div>
 
         {showTemplates && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.75rem', marginTop: '0.75rem' }}>
             {templatesLoading ? (
-              <div className="loading">Loading templates...</div>
+              <div className="loading">{t('cmdbTypes.loadingTemplates')}</div>
             ) : templates?.map((template: any) => {
-              const exists = types?.some(t => t.key === template.key)
+              const exists = types?.some(ty => ty.key === template.key)
               return (
                 <div key={template.key} style={{
                   border: '1px solid #dee2e6', borderRadius: '8px', padding: '1rem',
@@ -569,7 +570,7 @@ export const CITypeManager: React.FC = () => {
                     {exists && <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#6c757d' }}>(exists)</span>}
                   </h4>
                   <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.85rem', color: '#6c757d' }}>
-                    {template.description} · {template.field_schema?.length || 0} fields
+                    {template.description} · {t('cmdbTypes.templateFields', { count: template.field_schema?.length || 0 })}
                   </p>
                   {isAdmin && (
                     <button
@@ -577,7 +578,7 @@ export const CITypeManager: React.FC = () => {
                       onClick={() => applyTemplateMutation.mutate(template.key)}
                       disabled={exists || applyTemplateMutation.isPending}
                     >
-                      {exists ? 'Already Exists' : applyTemplateMutation.isPending ? 'Applying...' : 'Apply Template'}
+                      {exists ? t('cmdbTypes.alreadyExists') : applyTemplateMutation.isPending ? t('cmdbTypes.applying') : t('cmdbTypes.applyTemplate')}
                     </button>
                   )}
                 </div>
@@ -597,10 +598,10 @@ export const CITypeManager: React.FC = () => {
                 <h3 style={{ margin: '0 0 0.25rem 0' }}>
                   {type.icon && <span style={{ marginRight: '0.5rem' }}>{type.icon}</span>}
                   {type.name}
-                  {!type.is_active && <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: '#dc3545' }}>(inactive)</span>}
+                  {!type.is_active && <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: '#dc3545' }}>{t('cmdbTypes.inactive')}</span>}
                 </h3>
                 <p style={{ margin: '0 0 0.5rem 0', color: '#6c757d', fontSize: '0.9rem' }}>
-                  key: <code>{type.key}</code> · {type.item_count} item(s)
+                  {t('cmdbTypes.keyPrefix')} <code>{type.key}</code> · {t('cmdbTypes.itemCount', { count: type.item_count })}
                   {type.description && ` · ${type.description}`}
                 </p>
                 {type.field_schema && type.field_schema.length > 0 && (
@@ -623,25 +624,25 @@ export const CITypeManager: React.FC = () => {
                     <button
                       className="btn btn-sm btn-success"
                       onClick={() => {
-                        if (confirm(`Reactivate CI type "${type.name}"?`)) {
+                        if (confirm(t('cmdbTypes.reactivateConfirm', { name: type.name }))) {
                           reactivateMutation.mutate(type.id)
                         }
                       }}
                       disabled={reactivateMutation.isPending}
                     >
-                      Reactivate
+                      {t('cmdbTypes.reactivate')}
                     </button>
                   ) : (
                     <>
-                      <button className="btn btn-sm btn-secondary" onClick={() => handleView(type)}>View</button>
-                      <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(type)}>Edit</button>
-                      <button className="btn btn-sm" style={{ color: '#dc3545' }} onClick={() => handleDelete(type)}>Deactivate</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => handleView(type)}>{t('cmdbTypes.view')}</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(type)}>{t('cmdbTypes.edit')}</button>
+                      <button className="btn btn-sm" style={{ color: '#dc3545' }} onClick={() => handleDelete(type)}>{t('cmdbTypes.deactivate')}</button>
                     </>
                   )}
                 </div>
               ) : (
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button className="btn btn-sm btn-secondary" onClick={() => handleView(type)}>View</button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => handleView(type)}>{t('cmdbTypes.view')}</button>
                 </div>
               )}
             </div>
@@ -653,12 +654,12 @@ export const CITypeManager: React.FC = () => {
       {filteredTypes.length === 0 && !showForm && !viewingId && (
         <div style={{ textAlign: 'center', padding: '3rem', color: '#6c757d' }}>
           {activeFilter === 'active' && types && types.length > 0
-            ? <p>No active CI types. Switch to "All" or "Inactive" to see them.</p>
+            ? <p>{t('cmdbTypes.noActiveTypes')}</p>
             : activeFilter === 'inactive' && types && types.length > 0
-              ? <p>No inactive CI types.</p>
+              ? <p>{t('cmdbTypes.noInactiveTypes')}</p>
               : <>
-                  <p>No CI types defined yet.</p>
-                  {isAdmin && <p>Click "+ New CI Type" to create your first type (e.g. Server, Network Device, Application).</p>}
+                  <p>{t('cmdbTypes.noTypes')}</p>
+                  {isAdmin && <p>{t('cmdbTypes.noTypesHint')}</p>}
                 </>}
         </div>
       )}

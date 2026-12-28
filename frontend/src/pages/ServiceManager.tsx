@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { servicesApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface ServiceItem {
   id: number
@@ -37,6 +38,7 @@ interface CategoryItem {
 export const ServiceManager: React.FC = () => {
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const { t } = useTranslation()
   const isAdmin = user?.role === 'admin'
 
   // Tab state: services, categories, or kb-articles
@@ -110,11 +112,11 @@ export const ServiceManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['services'] })
       setSvcShowForm(false)
       resetSvcForm()
-      setSvcSuccess('Service created successfully')
+      setSvcSuccess(t('services.created'))
       setTimeout(() => setSvcSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setSvcError(err.response?.data?.detail || 'Failed to create service')
+      setSvcError(err.response?.data?.detail || t('services.createFailed'))
       setTimeout(() => setSvcError(''), 5000)
     },
   })
@@ -126,11 +128,11 @@ export const ServiceManager: React.FC = () => {
       setSvcShowForm(false)
       setSvcEditingId(null)
       resetSvcForm()
-      setSvcSuccess('Service updated successfully')
+      setSvcSuccess(t('services.updated'))
       setTimeout(() => setSvcSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setSvcError(err.response?.data?.detail || 'Failed to update service')
+      setSvcError(err.response?.data?.detail || t('services.updateFailed'))
       setTimeout(() => setSvcError(''), 5000)
     },
   })
@@ -139,11 +141,11 @@ export const ServiceManager: React.FC = () => {
     mutationFn: (id: number) => servicesApi.deleteService(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['services'] })
-      setSvcSuccess('Service deactivated')
+      setSvcSuccess(t('services.deactivated'))
       setTimeout(() => setSvcSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setSvcError(err.response?.data?.detail || 'Failed to deactivate service')
+      setSvcError(err.response?.data?.detail || t('services.deactivateFailed'))
       setTimeout(() => setSvcError(''), 5000)
     },
   })
@@ -162,11 +164,11 @@ export const ServiceManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['services'] })
       setCatShowForm(false)
       resetCatForm()
-      setCatSuccess('Category created successfully')
+      setCatSuccess(t('services.catCreated'))
       setTimeout(() => setCatSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setCatError(err.response?.data?.detail || 'Failed to create category')
+      setCatError(err.response?.data?.detail || t('services.catCreateFailed'))
       setTimeout(() => setCatError(''), 5000)
     },
   })
@@ -179,11 +181,11 @@ export const ServiceManager: React.FC = () => {
       setCatShowForm(false)
       setCatEditingId(null)
       resetCatForm()
-      setCatSuccess('Category updated successfully')
+      setCatSuccess(t('services.catUpdated'))
       setTimeout(() => setCatSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setCatError(err.response?.data?.detail || 'Failed to update category')
+      setCatError(err.response?.data?.detail || t('services.catUpdateFailed'))
       setTimeout(() => setCatError(''), 5000)
     },
   })
@@ -192,11 +194,11 @@ export const ServiceManager: React.FC = () => {
     mutationFn: (id: number) => servicesApi.deleteCategory(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
-      setCatSuccess('Category deactivated')
+      setCatSuccess(t('services.catDeactivated'))
       setTimeout(() => setCatSuccess(''), 3000)
     },
     onError: (err: any) => {
-      setCatError(err.response?.data?.detail || 'Failed to deactivate category')
+      setCatError(err.response?.data?.detail || t('services.catDeactivateFailed'))
       setTimeout(() => setCatError(''), 5000)
     },
   })
@@ -347,13 +349,13 @@ export const ServiceManager: React.FC = () => {
 
   // --- Render ---
   if (!isAdmin) {
-    return <div className="error">Access denied. Admin role required.</div>
+    return <div className="error">{t('services.accessDenied')}</div>
   }
 
   return (
     <div>
       <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2>Service Management</h2>
+        <h2>{t('services.title')}</h2>
       </div>
 
       {/* Tabs */}
@@ -369,7 +371,7 @@ export const ServiceManager: React.FC = () => {
           }}
           onClick={() => setActiveTab('services')}
         >
-          Services ({services?.length || 0})
+          {t('services.tabServices', { count: services?.length || 0 })}
         </button>
         <button
           className="btn"
@@ -382,7 +384,7 @@ export const ServiceManager: React.FC = () => {
           }}
           onClick={() => setActiveTab('categories')}
         >
-          Categories ({categories?.length || 0})
+          {t('services.tabCategories', { count: categories?.length || 0 })}
         </button>
       </div>
 
@@ -399,7 +401,7 @@ export const ServiceManager: React.FC = () => {
               className="btn btn-primary"
               onClick={() => { resetSvcForm(); setSvcEditingId(null); setSvcShowForm(!svcShowForm) }}
             >
-              {svcShowForm ? 'Cancel' : '+ New Service'}
+              {svcShowForm ? t('services.cancel') : t('services.newService')}
             </button>
           </div>
 
@@ -407,25 +409,25 @@ export const ServiceManager: React.FC = () => {
           <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-                <label className="form-label">Search</label>
+                <label className="form-label">{t('services.search')}</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Search by name, key, or description..."
+                  placeholder={t('services.searchPlaceholder')}
                   value={svcSearch}
                   onChange={e => setSvcSearch(e.target.value)}
                 />
               </div>
               <div className="form-group" style={{ marginBottom: 0, minWidth: '130px' }}>
-                <label className="form-label">Status</label>
+                <label className="form-label">{t('services.status')}</label>
                 <select
                   className="form-select"
                   value={svcStatusFilter}
                   onChange={e => setSvcStatusFilter(e.target.value)}
                 >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="">All</option>
+                  <option value="active">{t('services.active')}</option>
+                  <option value="inactive">{t('services.inactive')}</option>
+                  <option value="">{t('services.all')}</option>
                 </select>
               </div>
               {(svcSearch || svcStatusFilter !== 'active') && (
@@ -434,7 +436,7 @@ export const ServiceManager: React.FC = () => {
                   onClick={() => { setSvcSearch(''); setSvcStatusFilter('active') }}
                   style={{ marginBottom: 0 }}
                 >
-                  Clear
+                  {t('services.clear')}
                 </button>
               )}
             </div>
@@ -443,11 +445,11 @@ export const ServiceManager: React.FC = () => {
           {/* Service Create/Edit Form */}
           {svcShowForm && (
             <div className="card" style={{ marginBottom: '1.5rem' }}>
-              <h3 className="card-title">{svcEditingId ? 'Edit Service' : 'New Service'}</h3>
+              <h3 className="card-title">{svcEditingId ? t('services.editService') : t('services.newService')}</h3>
               <form onSubmit={handleSvcSubmit}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem' }}>
                   <div className="form-group">
-                    <label className="form-label">Name *</label>
+                    <label className="form-label">{t('services.nameLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
@@ -457,28 +459,28 @@ export const ServiceManager: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Key (auto-slugified if empty)</label>
+                    <label className="form-label">{t('services.keyLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={svcFormData.key}
                       onChange={e => setSvcFormData({ ...svcFormData, key: e.target.value })}
-                      placeholder="e.g. email-service"
+                      placeholder={t('services.keyPlaceholderService')}
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Icon (emoji)</label>
+                    <label className="form-label">{t('services.iconLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={svcFormData.icon}
                       onChange={e => setSvcFormData({ ...svcFormData, icon: e.target.value })}
-                      placeholder="e.g. 📧"
+                      placeholder={t('services.iconPlaceholderService')}
                       maxLength={10}
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Sort Order</label>
+                    <label className="form-label">{t('services.sortOrder')}</label>
                     <input
                       type="number"
                       className="form-input"
@@ -487,39 +489,39 @@ export const ServiceManager: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Category</label>
+                    <label className="form-label">{t('services.category')}</label>
                     <select
                       className="form-select"
                       value={svcFormData.category_id}
                       onChange={e => setSvcFormData({ ...svcFormData, category_id: e.target.value })}
                     >
-                      <option value="">— None —</option>
+                      <option value="">{t('services.none')}</option>
                       {(categories || []).map(cat => (
                         <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
                       ))}
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Owner</label>
+                    <label className="form-label">{t('services.owner')}</label>
                     <select
                       className="form-select"
                       value={svcFormData.owner_id}
                       onChange={e => setSvcFormData({ ...svcFormData, owner_id: e.target.value })}
                     >
-                      <option value="">— None —</option>
+                      <option value="">{t('services.none')}</option>
                       {(users || []).map(u => (
                         <option key={u.id} value={u.id}>{u.full_name || u.username}</option>
                       ))}
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Support Group</label>
+                    <label className="form-label">{t('services.supportGroup')}</label>
                     <select
                       className="form-select"
                       value={svcFormData.support_group_id}
                       onChange={e => setSvcFormData({ ...svcFormData, support_group_id: e.target.value })}
                     >
-                      <option value="">— None —</option>
+                      <option value="">{t('services.none')}</option>
                       {(groups || []).map(g => (
                         <option key={g.id} value={g.id}>{g.name}</option>
                       ))}
@@ -527,7 +529,7 @@ export const ServiceManager: React.FC = () => {
                   </div>
                 </div>
                 <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label className="form-label">Description</label>
+                  <label className="form-label">{t('services.description')}</label>
                   <textarea
                     className="form-textarea"
                     value={svcFormData.description}
@@ -539,31 +541,31 @@ export const ServiceManager: React.FC = () => {
                 {/* SLA Targets Editor (Phase 3) */}
                 <div style={{ marginTop: '1.5rem', padding: '1rem', border: '1px solid #dee2e6', borderRadius: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-                    <h4 style={{ margin: 0, fontSize: '1rem' }}>SLA Targets</h4>
+                    <h4 style={{ margin: 0, fontSize: '1rem' }}>{t('services.slaTargets')}</h4>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                       <input
                         type="checkbox"
                         checked={slaEnabled}
                         onChange={e => setSlaEnabled(e.target.checked)}
                       />
-                      Enable SLA tracking
+                      {t('services.enableSla')}
                     </label>
                   </div>
                   {slaEnabled && (
                     <div>
                       <p style={{ fontSize: '0.85rem', color: '#6c757d', margin: '0 0 0.75rem' }}>
-                        Set default response and resolution time targets (in hours). Optionally override per priority below. Leave blank for no target.
+                        {t('services.slaHint')}
                       </p>
                       <table className="table" style={{ marginBottom: '0.75rem' }}>
                         <thead>
                           <tr>
-                            <th>Target</th>
-                            <th>Default (hours)</th>
+                            <th>{t('services.target')}</th>
+                            <th>{t('services.defaultHours')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           <tr>
-                            <td>Response</td>
+                            <td>{t('services.response')}</td>
                             <td>
                               <input
                                 type="number"
@@ -577,7 +579,7 @@ export const ServiceManager: React.FC = () => {
                             </td>
                           </tr>
                           <tr>
-                            <td>Resolution</td>
+                            <td>{t('services.resolution')}</td>
                             <td>
                               <input
                                 type="number"
@@ -593,21 +595,21 @@ export const ServiceManager: React.FC = () => {
                         </tbody>
                       </table>
                       <details>
-                        <summary style={{ cursor: 'pointer', fontSize: '0.85rem', color: '#6c757d' }}>Per-priority overrides (optional)</summary>
+                        <summary style={{ cursor: 'pointer', fontSize: '0.85rem', color: '#6c757d' }}>{t('services.perPriorityOverrides')}</summary>
                         <table className="table" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
                           <thead>
                             <tr>
-                              <th>Priority</th>
-                              <th>Response (hours)</th>
-                              <th>Resolution (hours)</th>
+                              <th>{t('services.priority')}</th>
+                              <th>{t('services.responseHours')}</th>
+                              <th>{t('services.resolutionHours')}</th>
                             </tr>
                           </thead>
                           <tbody>
                              {([
-                               { id: '1', name: 'Critical', color: '#dc3545' },
-                               { id: '2', name: 'High', color: '#fd7e14' },
-                               { id: '3', name: 'Medium', color: '#ffc107' },
-                               { id: '4', name: 'Low', color: '#28a745' },
+                               { id: '1', name: t('services.critical'), color: '#dc3545' },
+                               { id: '2', name: t('services.high'), color: '#fd7e14' },
+                               { id: '3', name: t('services.medium'), color: '#ffc107' },
+                               { id: '4', name: t('services.low'), color: '#28a745' },
                              ] as const).map((lvl) => (
                               <tr key={lvl.id}>
                                 <td>
@@ -624,7 +626,7 @@ export const ServiceManager: React.FC = () => {
                                     style={{ width: '100px' }}
                                     value={slaResponseHours[lvl.id]}
                                     onChange={e => setSlaResponseHours({ ...slaResponseHours, [lvl.id]: e.target.value })}
-                                    placeholder="use default"
+                                    placeholder={t('services.useDefault')}
                                     min="0"
                                   />
                                 </td>
@@ -635,7 +637,7 @@ export const ServiceManager: React.FC = () => {
                                     style={{ width: '100px' }}
                                     value={slaResolutionHours[lvl.id]}
                                     onChange={e => setSlaResolutionHours({ ...slaResolutionHours, [lvl.id]: e.target.value })}
-                                    placeholder="use default"
+                                    placeholder={t('services.useDefault')}
                                     min="0"
                                   />
                                 </td>
@@ -650,10 +652,10 @@ export const ServiceManager: React.FC = () => {
 
                 <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                   <button type="submit" className="btn btn-success" disabled={svcCreateMutation.isPending || svcUpdateMutation.isPending}>
-                    {svcEditingId ? 'Update Service' : 'Create Service'}
+                    {svcEditingId ? t('services.updateService') : t('services.createService')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setSvcShowForm(false); resetSvcForm(); setSvcEditingId(null) }}>
-                    Cancel
+                    {t('services.cancel')}
                   </button>
                 </div>
               </form>
@@ -663,7 +665,7 @@ export const ServiceManager: React.FC = () => {
           {/* Services Table — hidden when editing */}
           {!svcShowForm && (
             <div className="card">
-              {svcLoading ? <div className="loading">Loading services...</div> : (() => {
+              {svcLoading ? <div className="loading">{t('services.loadingServices')}</div> : (() => {
                 const filtered = (services || []).filter(svc => {
                   if (svcStatusFilter === 'active' && !svc.is_active) return false
                   if (svcStatusFilter === 'inactive' && svc.is_active) return false
@@ -679,25 +681,25 @@ export const ServiceManager: React.FC = () => {
                 })
                 return (
                   <>
-                    <h3 className="card-title">Services ({filtered.length})</h3>
+                    <h3 className="card-title">{t('services.tabServices', { count: filtered.length })}</h3>
                     <table className="table">
                       <thead>
                         <tr>
-                          <th>Icon</th>
-                          <th>Name</th>
-                          <th>Key</th>
-                          <th>Category</th>
-                          <th>Owner</th>
-                          <th>Support Group</th>
-                          <th>Sort Order</th>
-                          <th>Workflows</th>
-                          <th>Status</th>
-                          <th>Actions</th>
+                          <th>{t('services.colIcon')}</th>
+                          <th>{t('services.colName')}</th>
+                          <th>{t('services.colKey')}</th>
+                          <th>{t('services.colCategory')}</th>
+                          <th>{t('services.colOwner')}</th>
+                          <th>{t('services.colSupportGroup')}</th>
+                          <th>{t('services.colSortOrder')}</th>
+                          <th>{t('services.colWorkflows')}</th>
+                          <th>{t('services.colStatus')}</th>
+                          <th>{t('services.colActions')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filtered.length === 0 && (
-                          <tr><td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>No services match your filters.</td></tr>
+                          <tr><td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>{t('services.noServicesMatch')}</td></tr>
                         )}
                         {filtered.map(svc => (
                           <tr key={svc.id}>
@@ -711,17 +713,17 @@ export const ServiceManager: React.FC = () => {
                             <td><span className="badge badge-info">{svc.workflow_count}</span></td>
                             <td>
                               <span className={`badge ${svc.is_active ? 'badge-success' : 'badge-danger'}`}>
-                                {svc.is_active ? 'Active' : 'Inactive'}
+                                {svc.is_active ? t('services.active') : t('services.inactive')}
                               </span>
                             </td>
                             <td>
                               <div style={{ display: 'flex', gap: '0.3rem' }}>
-                                <button className="btn btn-sm btn-primary" onClick={() => editService(svc)}>Edit</button>
+                                <button className="btn btn-sm btn-primary" onClick={() => editService(svc)}>{t('services.edit')}</button>
                                 <button
                                   className={`btn btn-sm ${svc.is_active ? 'btn-danger' : 'btn-success'}`}
                                   onClick={() => toggleServiceActive(svc)}
                                 >
-                                  {svc.is_active ? 'Deactivate' : 'Reactivate'}
+                                  {svc.is_active ? t('services.deactivate') : t('services.reactivate')}
                                 </button>
                               </div>
                             </td>
@@ -745,18 +747,18 @@ export const ServiceManager: React.FC = () => {
               className="btn btn-primary"
               onClick={() => { resetCatForm(); setCatEditingId(null); setCatShowForm(!catShowForm) }}
             >
-              {catShowForm ? 'Cancel' : '+ New Category'}
+              {catShowForm ? t('services.cancel') : t('services.newCategory')}
             </button>
           </div>
 
           {/* Category Create/Edit Form */}
           {catShowForm && (
             <div className="card" style={{ marginBottom: '1.5rem' }}>
-              <h3 className="card-title">{catEditingId ? 'Edit Category' : 'New Category'}</h3>
+              <h3 className="card-title">{catEditingId ? t('services.editCategory') : t('services.newCategory')}</h3>
               <form onSubmit={handleCatSubmit}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem' }}>
                   <div className="form-group">
-                    <label className="form-label">Name *</label>
+                    <label className="form-label">{t('services.nameLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
@@ -766,28 +768,28 @@ export const ServiceManager: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Key (auto-slugified if empty)</label>
+                    <label className="form-label">{t('services.keyLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={catFormData.key}
                       onChange={e => setCatFormData({ ...catFormData, key: e.target.value })}
-                      placeholder="e.g. it-infrastructure"
+                      placeholder={t('services.keyPlaceholderCategory')}
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Icon (emoji)</label>
+                    <label className="form-label">{t('services.iconLabel')}</label>
                     <input
                       type="text"
                       className="form-input"
                       value={catFormData.icon}
                       onChange={e => setCatFormData({ ...catFormData, icon: e.target.value })}
-                      placeholder="e.g. 🖥️"
+                      placeholder={t('services.iconPlaceholderCategory')}
                       maxLength={10}
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Sort Order</label>
+                    <label className="form-label">{t('services.sortOrder')}</label>
                     <input
                       type="number"
                       className="form-input"
@@ -797,7 +799,7 @@ export const ServiceManager: React.FC = () => {
                   </div>
                 </div>
                 <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label className="form-label">Description</label>
+                  <label className="form-label">{t('services.description')}</label>
                   <textarea
                     className="form-textarea"
                     value={catFormData.description}
@@ -807,10 +809,10 @@ export const ServiceManager: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                   <button type="submit" className="btn btn-success" disabled={catCreateMutation.isPending || catUpdateMutation.isPending}>
-                    {catEditingId ? 'Update Category' : 'Create Category'}
+                    {catEditingId ? t('services.updateCategory') : t('services.createCategory')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setCatShowForm(false); resetCatForm(); setCatEditingId(null) }}>
-                    Cancel
+                    {t('services.cancel')}
                   </button>
                 </div>
               </form>
@@ -819,22 +821,22 @@ export const ServiceManager: React.FC = () => {
 
           {/* Categories Table */}
           <div className="card">
-            <h3 className="card-title">Categories ({categories?.length || 0})</h3>
-            {catLoading ? <div className="loading">Loading categories...</div> : (
+            <h3 className="card-title">{t('services.tabCategories', { count: categories?.length || 0 })}</h3>
+            {catLoading ? <div className="loading">{t('services.loadingCategories')}</div> : (
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Icon</th>
-                    <th>Name</th>
-                    <th>Key</th>
-                    <th>Services</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th>{t('services.colIcon')}</th>
+                    <th>{t('services.colName')}</th>
+                    <th>{t('services.colKey')}</th>
+                    <th>{t('services.colServices')}</th>
+                    <th>{t('services.colStatus')}</th>
+                    <th>{t('services.colActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(!categories || categories.length === 0) && (
-                    <tr><td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>No categories yet.</td></tr>
+                    <tr><td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>{t('services.noCategories')}</td></tr>
                   )}
                   {categories?.map(cat => (
                     <tr key={cat.id}>
@@ -844,17 +846,17 @@ export const ServiceManager: React.FC = () => {
                       <td><span className="badge badge-info">{cat.service_count}</span></td>
                       <td>
                         <span className={`badge ${cat.is_active ? 'badge-success' : 'badge-danger'}`}>
-                          {cat.is_active ? 'Active' : 'Inactive'}
+                          {cat.is_active ? t('services.active') : t('services.inactive')}
                         </span>
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: '0.3rem' }}>
-                          <button className="btn btn-sm btn-primary" onClick={() => editCategory(cat)}>Edit</button>
+                          <button className="btn btn-sm btn-primary" onClick={() => editCategory(cat)}>{t('services.edit')}</button>
                           <button
                             className={`btn btn-sm ${cat.is_active ? 'btn-danger' : 'btn-success'}`}
                             onClick={() => toggleCategoryActive(cat)}
                           >
-                            {cat.is_active ? 'Deactivate' : 'Reactivate'}
+                            {cat.is_active ? t('services.deactivate') : t('services.reactivate')}
                           </button>
                         </div>
                       </td>

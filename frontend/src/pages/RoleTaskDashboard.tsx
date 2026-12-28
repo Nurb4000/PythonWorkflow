@@ -5,6 +5,7 @@ import { taskApi, dateTargetsApi } from '../services/api'
 import { TaskDashboard, TaskColumnDef } from '../components/TaskDashboard'
 import { DateTargetBadge, DateTargetInfo, describeTarget, pickRunTarget } from '../components/DateTargetBadge'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface Task {
   id: number
@@ -51,6 +52,7 @@ interface RoleTaskDashboardProps {
 
 export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, title }) => {
   const { user } = useAuth()
+  const { t: tr } = useTranslation()
   const [tab, setTab] = useState<Tab>('active')
   const queryClient = useQueryClient()
 
@@ -130,55 +132,55 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
     },
     {
       key: 'title',
-      label: 'Title',
+      label: tr('roleTasks.colTitle'),
       render: r => <Link to={`/tasks/${r.id}`}>{r.title}</Link>,
       csv: r => r.title
     },
     {
       key: 'status',
-      label: 'Status',
+      label: tr('roleTasks.colStatus'),
       render: r => <span className={`badge ${getStatusBadgeClass(r.status)}`}>{r.status}</span>,
       csv: r => r.status
     },
     {
       key: 'form',
-      label: 'Form',
-      render: r => r.form_id ? <span className="badge badge-info">Form</span> : '-',
-      csv: r => r.form_id ? 'Yes' : 'No'
+      label: tr('roleTasks.colForm'),
+      render: r => r.form_id ? <span className="badge badge-info">{tr('roleTasks.formBadge')}</span> : '-',
+      csv: r => r.form_id ? tr('roleTasks.csvYes') : tr('roleTasks.csvNo')
     },
     {
       key: 'assigned_user',
-      label: 'Assigned To',
+      label: tr('roleTasks.colAssignedTo'),
       render: r => r.assigned_user?.full_name || r.assigned_user?.username || '-',
       csv: r => r.assigned_user?.full_name || r.assigned_user?.username || ''
     },
     {
       key: 'assigned_group',
-      label: 'Group',
+      label: tr('roleTasks.colGroup'),
       render: r => r.assigned_group?.name || '-',
       csv: r => r.assigned_group?.name || ''
     },
     {
       key: 'workflow_run_id',
-      label: 'Workflow Run',
+      label: tr('roleTasks.colWorkflowRun'),
       render: r => r.workflow_run_id ? <Link to={`/runs/${r.workflow_run_id}`}>#{r.workflow_run_id}</Link> : '-',
       csv: r => r.workflow_run_id ? `#${r.workflow_run_id}` : ''
     },
     {
       key: 'date_target',
-      label: 'Date Target',
+      label: tr('roleTasks.colDateTarget'),
       render: r => <DateTargetBadge target={pickRunTarget(targetsByRun.get(r.workflow_run_id))} />,
       csv: r => describeTarget(pickRunTarget(targetsByRun.get(r.workflow_run_id)))
     },
     {
       key: 'created_at',
-      label: 'Created',
+      label: tr('roleTasks.colCreated'),
       render: r => new Date(r.created_at).toLocaleString(),
       csv: r => r.created_at || ''
     },
     {
       key: 'priority',
-      label: 'Priority',
+      label: tr('roleTasks.colPriority'),
       render: r => r.priority !== null && r.priority !== undefined
         ? <span className="badge" style={{ backgroundColor: ['#dc3545', '#fd7e14', '#ffc107', '#28a745'][r.priority - 1] || '#6c757d', color: r.priority <= 2 ? 'white' : 'inherit' }}>
             P{r.priority}
@@ -188,60 +190,60 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
     },
     {
       key: 'ola_pickup',
-      label: 'OLA Pickup',
+      label: tr('roleTasks.colOlaPickup'),
       render: r => {
-        if (r.ola_pickup_met === null || r.ola_pickup_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.ola_pickup_met === null || r.ola_pickup_met === undefined) return <span className="badge badge-warning">{tr('roleTasks.statusPending')}</span>
         return r.ola_pickup_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{tr('roleTasks.statusMet')}</span>
+          : <span className="badge badge-danger">{tr('roleTasks.statusBreached')}</span>
       },
-      csv: r => r.ola_pickup_met === null ? 'Pending' : r.ola_pickup_met ? 'Met' : 'Breached'
+      csv: r => r.ola_pickup_met === null ? tr('roleTasks.statusPending') : r.ola_pickup_met ? tr('roleTasks.statusMet') : tr('roleTasks.statusBreached')
     },
     {
       key: 'ola_closure',
-      label: 'OLA Closure',
+      label: tr('roleTasks.colOlaClosure'),
       render: r => {
-        if (r.ola_closure_met === null || r.ola_closure_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.ola_closure_met === null || r.ola_closure_met === undefined) return <span className="badge badge-warning">{tr('roleTasks.statusPending')}</span>
         return r.ola_closure_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{tr('roleTasks.statusMet')}</span>
+          : <span className="badge badge-danger">{tr('roleTasks.statusBreached')}</span>
       },
-      csv: r => r.ola_closure_met === null ? 'Pending' : r.ola_closure_met ? 'Met' : 'Breached'
+      csv: r => r.ola_closure_met === null ? tr('roleTasks.statusPending') : r.ola_closure_met ? tr('roleTasks.statusMet') : tr('roleTasks.statusBreached')
     },
     {
       key: 'sla_response',
-      label: 'SLA Response',
+      label: tr('roleTasks.colSlaResponse'),
       render: r => {
-        if (r.sla_response_met === null || r.sla_response_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.sla_response_met === null || r.sla_response_met === undefined) return <span className="badge badge-warning">{tr('roleTasks.statusPending')}</span>
         return r.sla_response_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{tr('roleTasks.statusMet')}</span>
+          : <span className="badge badge-danger">{tr('roleTasks.statusBreached')}</span>
       },
-      csv: r => r.sla_response_met === null ? 'Pending' : r.sla_response_met ? 'Met' : 'Breached'
+      csv: r => r.sla_response_met === null ? tr('roleTasks.statusPending') : r.sla_response_met ? tr('roleTasks.statusMet') : tr('roleTasks.statusBreached')
     },
     {
       key: 'sla_resolution',
-      label: 'SLA Resolution',
+      label: tr('roleTasks.colSlaResolution'),
       render: r => {
-        if (r.sla_resolution_met === null || r.sla_resolution_met === undefined) return <span className="badge badge-warning">Pending</span>
+        if (r.sla_resolution_met === null || r.sla_resolution_met === undefined) return <span className="badge badge-warning">{tr('roleTasks.statusPending')}</span>
         return r.sla_resolution_met
-          ? <span className="badge badge-success">Met</span>
-          : <span className="badge badge-danger">Breached</span>
+          ? <span className="badge badge-success">{tr('roleTasks.statusMet')}</span>
+          : <span className="badge badge-danger">{tr('roleTasks.statusBreached')}</span>
       },
-      csv: r => r.sla_resolution_met === null ? 'Pending' : r.sla_resolution_met ? 'Met' : 'Breached'
+      csv: r => r.sla_resolution_met === null ? tr('roleTasks.statusPending') : r.sla_resolution_met ? tr('roleTasks.statusMet') : tr('roleTasks.statusBreached')
     }
-  ], [targetsByRun])
+  ], [targetsByRun, tr])
 
   const actions = (task: Task) => (
     <div style={{ display: 'flex', gap: '0.35rem' }}>
-      <Link to={`/tasks/${task.id}`} className="btn btn-sm btn-secondary">View</Link>
+      <Link to={`/tasks/${task.id}`} className="btn btn-sm btn-secondary">{tr('roleTasks.actionView')}</Link>
       {task.status === 'open' && role !== 'user' && (
         <button
           className="btn btn-sm btn-info"
           onClick={() => takeMutation.mutate(task.id)}
           disabled={takeMutation.isPending}
         >
-          Take
+          {tr('roleTasks.actionTake')}
         </button>
       )}
       {task.status === 'owned' && !task.form_id && (
@@ -250,18 +252,18 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
           onClick={() => completeMutation.mutate(task.id)}
           disabled={completeMutation.isPending}
         >
-          Complete
+          {tr('roleTasks.actionComplete')}
         </button>
       )}
     </div>
   )
 
   if (isLoading) {
-    return <div className="loading">Loading tasks...</div>
+    return <div className="loading">{tr('roleTasks.loading')}</div>
   }
 
   if (taskError) {
-    return <div className="error">Failed to load tasks: {(taskError as Error).message}</div>
+    return <div className="error">{tr('roleTasks.loadFailed', { message: (taskError as Error).message })}</div>
   }
 
   return (
@@ -269,13 +271,13 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
       <div className="card-header">
         <h2>{title}</h2>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {(['active', 'open', 'review', 'owned', 'completed', 'closed', 'all'] as Tab[]).map(t => (
+          {(['active', 'open', 'review', 'owned', 'completed', 'closed', 'all'] as Tab[]).map(tabKey => (
             <button
-              key={t}
-              className={`btn btn-sm ${tab === t ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setTab(t)}
+              key={tabKey}
+              className={`btn btn-sm ${tab === tabKey ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setTab(tabKey)}
             >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              {tr(`roleTasks.tab${tabKey.charAt(0).toUpperCase() + tabKey.slice(1)}`)}
             </button>
           ))}
         </div>
@@ -287,7 +289,7 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
           columns={columns}
           storageKey={`${role}-tasks`}
           actions={actions}
-          emptyMessage={`No ${role} tasks found`}
+          emptyMessage={tr('roleTasks.empty', { role })}
         />
       </div>
     </div>

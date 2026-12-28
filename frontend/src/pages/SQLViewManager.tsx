@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { sqlViewApi, aiApi, dataQueryApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface SQLView {
   id: number
@@ -15,6 +16,7 @@ interface SQLView {
 
 export const SQLViewManager: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [formData, setFormData] = useState({ name: '', description: '', definition_sql: '' })
@@ -34,7 +36,7 @@ export const SQLViewManager: React.FC = () => {
     queryKey: ['data-query-tables'],
     queryFn: async () => {
       const res = await dataQueryApi.listTables()
-      return res.data as Array<{ table: string; display_name: string; columns: Array<{ name: string; type: string }> }>
+      return (res.data.tables || res.data) as Array<{ table: string; display_name: string; columns: Array<{ name: string; type: string }> }>
     },
   })
 
@@ -51,11 +53,11 @@ export const SQLViewManager: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sql-views'] })
       resetForm()
-      setSuccessMessage('View created successfully')
+      setSuccessMessage(t('sqlViews.created'))
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create view')
+      setError(err.response?.data?.detail || t('sqlViews.createFailed'))
     }
   })
 
@@ -64,11 +66,11 @@ export const SQLViewManager: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sql-views'] })
       resetForm()
-      setSuccessMessage('View updated successfully')
+      setSuccessMessage(t('sqlViews.updated'))
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update view')
+      setError(err.response?.data?.detail || t('sqlViews.updateFailed'))
     }
   })
 
@@ -76,11 +78,11 @@ export const SQLViewManager: React.FC = () => {
     mutationFn: (id: number) => sqlViewApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sql-views'] })
-      setSuccessMessage('View deleted successfully')
+      setSuccessMessage(t('sqlViews.deleted'))
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to delete view')
+      setError(err.response?.data?.detail || t('sqlViews.deleteFailed'))
     }
   })
 
@@ -90,7 +92,7 @@ export const SQLViewManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['sql-views'] })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to toggle view status')
+      setError(err.response?.data?.detail || t('sqlViews.toggleFailed'))
     }
   })
 
@@ -116,11 +118,11 @@ export const SQLViewManager: React.FC = () => {
     setError('')
 
     if (!formData.name.trim()) {
-      setError('View name is required')
+      setError(t('sqlViews.nameRequired'))
       return
     }
     if (!formData.definition_sql.trim()) {
-      setError('SQL definition is required')
+      setError(t('sqlViews.sqlRequired'))
       return
     }
 
@@ -146,17 +148,17 @@ export const SQLViewManager: React.FC = () => {
       let res: any
       if (aiMode === 'generate') {
         if (!aiPrompt.trim()) {
-          setAiError('Please describe what you want the view to do.')
+          setAiError(t('sqlViews.aiDescribeRequired'))
           return
         }
         res = await aiApi.assistQuery({
           action: 'generate',
           description: aiPrompt,
-          available_columns: tables?.map(t => ({ table: t.table, columns: t.columns.map(c => c.name) })).flat().map(c => c),
+          available_columns: tables?.map(tbl => ({ table: tbl.table, columns: tbl.columns.map(c => c.name) })).flat().map(c => c),
         })
       } else if (aiMode === 'explain') {
         if (!formData.definition_sql.trim()) {
-          setAiError('Enter SQL to explain first.')
+          setAiError(t('sqlViews.aiExplainRequired'))
           return
         }
         res = await aiApi.assistQuery({
@@ -165,7 +167,7 @@ export const SQLViewManager: React.FC = () => {
         })
       } else if (aiMode === 'fix') {
         if (!formData.definition_sql.trim()) {
-          setAiError('Enter SQL to fix first.')
+          setAiError(t('sqlViews.aiFixRequired'))
           return
         }
         res = await aiApi.assistQuery({
@@ -181,17 +183,17 @@ export const SQLViewManager: React.FC = () => {
           // Wrap in CREATE VIEW if needed
           const sql = result.sql.trim().toUpperCase().startsWith('CREATE VIEW') ? result.sql : `CREATE VIEW ${formData.name || 'my_view'} AS\n${result.sql}`
           setFormData(prev => ({ ...prev, definition_sql: sql }))
-          setAiResponse(result.explanation || 'SQL generated successfully.')
+          setAiResponse(result.explanation || t('sqlViews.aiGenerated'))
         } else if (aiMode === 'fix' && result.fixed_sql) {
           const fixed = result.fixed_sql.trim().toUpperCase().startsWith('CREATE VIEW') ? result.fixed_sql : `CREATE VIEW ${formData.name || 'my_view'} AS\n${result.fixed_sql}`
           setFormData(prev => ({ ...prev, definition_sql: fixed }))
-          setAiResponse(result.explanation || 'SQL fixed successfully.')
+          setAiResponse(result.explanation || t('sqlViews.aiFixed'))
         } else {
           setAiResponse(result.explanation || result.sql || JSON.stringify(result))
         }
       }
     } catch (err: any) {
-      setAiError(err.response?.data?.detail || 'AI assist failed')
+      setAiError(err.response?.data?.detail || t('sqlViews.aiFailed'))
     } finally {
       setAiLoading(false)
     }
@@ -204,7 +206,7 @@ export const SQLViewManager: React.FC = () => {
     setAiError('')
   }
 
-  if (isLoading) return <div className="loading">Loading views...</div>
+  if (isLoading) return <div className="loading">{t('sqlViews.loading')}</div>
 
   return (
     <div>
@@ -212,50 +214,49 @@ export const SQLViewManager: React.FC = () => {
       {successMessage && <div className="success" style={{ marginBottom: '1rem' }}>{successMessage}</div>}
 
       <div className="card-header">
-        <h2>SQL Views</h2>
+        <h2>{t('sqlViews.title')}</h2>
         <button className="btn btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>
-          + New View
+          {t('sqlViews.newView')}
         </button>
       </div>
 
       <p style={{ color: '#666', marginBottom: '1.5rem' }}>
-        Create named SQL views to simplify complex queries for report nodes and Data Explorer.
-        Views are materialized in the database and can be referenced by name.
+        {t('sqlViews.intro')}
       </p>
 
       {showForm && (
         <div className="card" style={{ marginBottom: '1.5rem', borderTop: '3px solid #3498db' }}>
-          <h3 className="card-title">{editingId ? 'Edit View' : 'Create New View'}</h3>
+          <h3 className="card-title">{editingId ? t('sqlViews.editView') : t('sqlViews.createNewView')}</h3>
           <form onSubmit={handleSubmit}>
             <div className="grid grid-2">
               <div className="form-group">
-                <label className="form-label">View Name *</label>
+                <label className="form-label">{t('sqlViews.viewName')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })}
-                  placeholder="e.g., active_users_summary"
+                  placeholder={t('sqlViews.namePlaceholder')}
                   required
                   style={{ fontFamily: 'monospace' }}
                 />
-                <small style={{ color: '#7f8c8d' }}>Lowercase letters, numbers, underscores only</small>
+                <small style={{ color: '#7f8c8d' }}>{t('sqlViews.nameHint')}</small>
               </div>
 
               <div className="form-group">
-                <label className="form-label">Description</label>
+                <label className="form-label">{t('sqlViews.description')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Brief description of what this view does"
+                  placeholder={t('sqlViews.descriptionPlaceholder')}
                 />
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">SQL Definition *</label>
+              <label className="form-label">{t('sqlViews.sqlDefinition')}</label>
               <textarea
                 className="form-textarea"
                 rows={8}
@@ -266,7 +267,7 @@ export const SQLViewManager: React.FC = () => {
                 style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}
               />
               <small style={{ color: '#7f8c8d' }}>
-                Must be a CREATE VIEW statement. Only SELECT queries are allowed inside the view definition.
+                {t('sqlViews.sqlHint')}
               </small>
             </div>
 
@@ -274,20 +275,20 @@ export const SQLViewManager: React.FC = () => {
             {!aiMode ? (
               <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-sm btn-secondary" onClick={() => setAiMode('generate')}>
-                  AI Generate View
+                  {t('sqlViews.aiGenerate')}
                 </button>
                 <button type="button" className="btn btn-sm btn-secondary" onClick={() => setAiMode('explain')} disabled={!formData.definition_sql.trim()}>
-                  AI Explain SQL
+                  {t('sqlViews.aiExplain')}
                 </button>
                 <button type="button" className="btn btn-sm btn-secondary" onClick={() => setAiMode('fix')} disabled={!formData.definition_sql.trim()}>
-                  AI Fix/Improve SQL
+                  {t('sqlViews.aiFix')}
                 </button>
               </div>
             ) : (
               <div style={{ marginTop: '1rem', padding: '1rem', background: 'var(--surface-alt)', borderRadius: '6px', border: '1px solid #dee2e6' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <strong>{aiMode === 'generate' ? 'Generate View from Description' : aiMode === 'explain' ? 'Explain SQL' : 'Fix/Improve SQL'}</strong>
-                  <button type="button" className="btn btn-sm btn-secondary" onClick={resetAi}>Close</button>
+                  <strong>{aiMode === 'generate' ? t('sqlViews.generateHeading') : aiMode === 'explain' ? t('sqlViews.explainHeading') : t('sqlViews.fixHeading')}</strong>
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={resetAi}>{t('sqlViews.close')}</button>
                 </div>
 
                 {aiMode === 'generate' && (
@@ -297,7 +298,7 @@ export const SQLViewManager: React.FC = () => {
                       rows={3}
                       value={aiPrompt}
                       onChange={(e) => setAiPrompt(e.target.value)}
-                      placeholder="Describe what you want the view to do, e.g. &quot;Show total tasks per user with their group names&quot;"
+                      placeholder={t('sqlViews.generatePlaceholder')}
                     />
                   </div>
                 )}
@@ -309,13 +310,13 @@ export const SQLViewManager: React.FC = () => {
                       rows={2}
                       value={aiPrompt}
                       onChange={(e) => setAiPrompt(e.target.value)}
-                      placeholder="Describe the issue or what to improve, e.g. &quot;Add a filter for active users only&quot;"
+                      placeholder={t('sqlViews.fixPlaceholder')}
                     />
                   </div>
                 )}
 
                 <button type="button" className="btn btn-sm btn-primary" onClick={handleAiAction} disabled={aiLoading}>
-                  {aiLoading ? 'Thinking...' : (aiMode === 'generate' ? 'Generate' : aiMode === 'explain' ? 'Explain' : 'Fix')}
+                  {aiLoading ? t('sqlViews.thinking') : (aiMode === 'generate' ? t('sqlViews.generate') : aiMode === 'explain' ? t('sqlViews.explain') : t('sqlViews.fix'))}
                 </button>
 
                 {aiError && <div className="error" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>{aiError}</div>}
@@ -329,12 +330,12 @@ export const SQLViewManager: React.FC = () => {
 
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
               <button type="submit" className="btn btn-success" disabled={createMutation.isPending || updateMutation.isPending}>
-                {createMutation.isPending || updateMutation.isPending ? 'Saving...' : (editingId ? 'Update View' : 'Create View')}
+                {createMutation.isPending || updateMutation.isPending ? t('sqlViews.saving') : (editingId ? t('sqlViews.updateView') : t('sqlViews.createView'))}
               </button>
               <button type="button" className="btn btn-secondary" onClick={handlePreview} disabled={!formData.definition_sql.trim()}>
-                Preview SQL
+                {t('sqlViews.previewSql')}
               </button>
-              <button type="button" className="btn btn-secondary" onClick={resetForm}>Cancel</button>
+              <button type="button" className="btn btn-secondary" onClick={resetForm}>{t('sqlViews.cancel')}</button>
             </div>
           </form>
         </div>
@@ -342,27 +343,27 @@ export const SQLViewManager: React.FC = () => {
 
       {previewSql && (
         <div className="card" style={{ marginBottom: '1.5rem', background: 'var(--surface-alt)' }}>
-          <h3 className="card-title">SQL Preview</h3>
+          <h3 className="card-title">{t('sqlViews.sqlPreview')}</h3>
           <pre style={{ background: 'var(--surface)', padding: '1rem', borderRadius: '4px', overflow: 'auto', fontSize: '0.85rem', fontFamily: 'monospace', border: '1px solid #ddd' }}>
             {previewSql}
           </pre>
-          <button className="btn btn-sm btn-secondary" style={{ marginTop: '0.5rem' }} onClick={() => setPreviewSql('')}>Close Preview</button>
+          <button className="btn btn-sm btn-secondary" style={{ marginTop: '0.5rem' }} onClick={() => setPreviewSql('')}>{t('sqlViews.closePreview')}</button>
         </div>
       )}
 
       <div className="card">
-        <h3 className="card-title">Views ({views?.length || 0})</h3>
+        <h3 className="card-title">{t('sqlViews.viewsCount', { count: views?.length || 0 })}</h3>
         {(views?.length || 0) === 0 ? (
-          <p style={{ color: '#7f8c8d', padding: '1rem' }}>No SQL views defined yet. Click "+ New View" to create one.</p>
+          <p style={{ color: '#7f8c8d', padding: '1rem' }}>{t('sqlViews.empty')}</p>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Actions</th>
+                <th>{t('sqlViews.colName')}</th>
+                <th>{t('sqlViews.colDescription')}</th>
+                <th>{t('sqlViews.colStatus')}</th>
+                <th>{t('sqlViews.colCreated')}</th>
+                <th>{t('sqlViews.colActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -372,30 +373,30 @@ export const SQLViewManager: React.FC = () => {
                   <td>{view.description || '-'}</td>
                   <td>
                     <span className={`badge ${view.is_active ? 'badge-success' : 'badge-danger'}`}>
-                      {view.is_active ? 'Active' : 'Inactive'}
+                      {view.is_active ? t('sqlViews.active') : t('sqlViews.inactive')}
                     </span>
                   </td>
                   <td>{view.created_at ? new Date(view.created_at).toLocaleDateString() : '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn btn-sm btn-primary" style={{ marginRight: '0.3rem' }} onClick={() => startEdit(view)}>
-                      Edit
+                      {t('sqlViews.edit')}
                     </button>
                     <button
                       className={`btn btn-sm ${view.is_active ? 'btn-warning' : 'btn-success'}`}
                       style={{ marginRight: '0.3rem' }}
                       onClick={() => toggleActiveMutation.mutate({ id: view.id, is_active: !view.is_active })}
                     >
-                      {view.is_active ? 'Deactivate' : 'Activate'}
+                      {view.is_active ? t('sqlViews.deactivate') : t('sqlViews.activate')}
                     </button>
                     <button
                       className="btn btn-sm btn-danger"
                       onClick={() => {
-                        if (confirm(`Delete view "${view.name}"? This will drop it from the database.`)) {
+                        if (confirm(t('sqlViews.deleteConfirm', { name: view.name }))) {
                           deleteMutation.mutate(view.id)
                         }
                       }}
                     >
-                      Delete
+                      {t('sqlViews.delete')}
                     </button>
                   </td>
                 </tr>

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowExportApi } from '../services/api'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from '../i18n'
 
 interface ImportOptions {
   environment: string
@@ -13,6 +14,7 @@ interface ImportOptions {
 
 export const WorkflowImportExport: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [fileContent, setFileContent] = useState('')
   const [filename, setFilename] = useState('')
@@ -39,13 +41,13 @@ export const WorkflowImportExport: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      setImportResult({ errors: [err.response?.data?.detail || 'Import failed'], warnings: [] })
+      setImportResult({ errors: [err.response?.data?.detail || t('workflowImport.importFailed')], warnings: [] })
     }
   })
 
   const handleFileSelect = (file: File) => {
     if (!file.name.endsWith('.xml') && !file.name.endsWith('.json')) {
-      alert('Please select an XML or JSON file')
+      alert(t('workflowImport.invalidFileAlert'))
       return
     }
     setFilename(file.name)
@@ -69,12 +71,12 @@ export const WorkflowImportExport: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Workflow Import / Export</h2>
+        <h2>{t('workflowImport.title')}</h2>
       </div>
 
       {/* Import Section */}
       <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <h3 className="card-title">Import Workflow</h3>
+        <h3 className="card-title">{t('workflowImport.sectionTitle')}</h3>
 
         {/* Drop Zone */}
         <div
@@ -102,12 +104,12 @@ export const WorkflowImportExport: React.FC = () => {
           {filename ? (
             <div>
               <p style={{ fontSize: '1.2rem', margin: 0 }}>📄 {filename}</p>
-              <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>Click or drop to change file</p>
+              <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>{t('workflowImport.changeFile')}</p>
             </div>
           ) : (
             <div>
               <p style={{ fontSize: '2rem', margin: 0 }}>📁</p>
-              <p style={{ color: '#7f8c8d' }}>Drop a workflow XML/JSON file here, or click to browse</p>
+              <p style={{ color: '#7f8c8d' }}>{t('workflowImport.dropHint')}</p>
             </div>
           )}
         </div>
@@ -115,31 +117,31 @@ export const WorkflowImportExport: React.FC = () => {
         {/* Import Options */}
         {filename && (
           <div style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
-            <h4 style={{ marginTop: 0, marginBottom: '1rem' }}>Import Options</h4>
+            <h4 style={{ marginTop: 0, marginBottom: '1rem' }}>{t('workflowImport.importOptions')}</h4>
             <div className="grid grid-2">
               <div className="form-group">
-                <label className="form-label">Target Environment</label>
+                <label className="form-label">{t('workflowImport.targetEnvironment')}</label>
                 <select
                   className="form-select"
                   value={options.environment}
                   onChange={(e) => setOptions({ ...options, environment: e.target.value })}
                 >
-                  <option value="preserve">Preserve Source (from file)</option>
-                  <option value="test">Force Test</option>
-                  <option value="production">Force Production</option>
+                  <option value="preserve">{t('workflowImport.preserveSource')}</option>
+                  <option value="test">{t('workflowImport.forceTest')}</option>
+                  <option value="production">{t('workflowImport.forceProduction')}</option>
                 </select>
               </div>
 
               <div className="form-group">
-                <label className="form-label">On Name Conflict</label>
+                <label className="form-label">{t('workflowImport.onNameConflict')}</label>
                 <select
                   className="form-select"
                   value={options.onConflict}
                   onChange={(e) => setOptions({ ...options, onConflict: e.target.value })}
                 >
-                  <option value="copy">Create as "(Copy)"</option>
-                  <option value="skip">Skip (don't import)</option>
-                  <option value="overwrite">Overwrite Existing</option>
+                  <option value="copy">{t('workflowImport.createAsCopy')}</option>
+                  <option value="skip">{t('workflowImport.skip')}</option>
+                  <option value="overwrite">{t('workflowImport.overwriteExisting')}</option>
                 </select>
               </div>
 
@@ -150,7 +152,7 @@ export const WorkflowImportExport: React.FC = () => {
                     checked={options.createForms}
                     onChange={(e) => setOptions({ ...options, createForms: e.target.checked })}
                   />
-                  Create missing forms
+                  {t('workflowImport.createMissingForms')}
                 </label>
               </div>
 
@@ -161,7 +163,7 @@ export const WorkflowImportExport: React.FC = () => {
                     checked={options.createGroups}
                     onChange={(e) => setOptions({ ...options, createGroups: e.target.checked })}
                   />
-                  Create missing groups
+                  {t('workflowImport.createMissingGroups')}
                 </label>
               </div>
 
@@ -172,7 +174,7 @@ export const WorkflowImportExport: React.FC = () => {
                     checked={options.matchUsersByEmail}
                     onChange={(e) => setOptions({ ...options, matchUsersByEmail: e.target.checked })}
                   />
-                  Match users by email address
+                  {t('workflowImport.matchUsersByEmail')}
                 </label>
               </div>
             </div>
@@ -183,7 +185,7 @@ export const WorkflowImportExport: React.FC = () => {
               onClick={handleImport}
               disabled={importMutation.isPending || !fileContent.trim()}
             >
-              {importMutation.isPending ? 'Importing...' : 'Import Workflow'}
+              {importMutation.isPending ? t('workflowImport.importing') : t('workflowImport.importButton')}
             </button>
           </div>
         )}
@@ -191,29 +193,29 @@ export const WorkflowImportExport: React.FC = () => {
         {/* Import Result */}
         {importResult && (
           <div style={{ background: importResult.errors?.length ? '#fdf2f2' : '#f0fff4', padding: '1rem', borderRadius: '6px' }}>
-            <h4 style={{ marginTop: 0 }}>Import Result</h4>
+            <h4 style={{ marginTop: 0 }}>{t('workflowImport.importResult')}</h4>
             {importResult.workflowsCreated?.length > 0 && (
-              <p style={{ color: '#27ae60' }}>✓ Created: {importResult.workflowsCreated.join(', ')}</p>
+              <p style={{ color: '#27ae60' }}>{t('workflowImport.created', { names: importResult.workflowsCreated.join(', ') })}</p>
             )}
             {importResult.workflowsSkipped?.length > 0 && (
-              <p style={{ color: '#f39c12' }}>⊘ Skipped: {importResult.workflowsSkipped.join(', ')}</p>
+              <p style={{ color: '#f39c12' }}>{t('workflowImport.skipped', { names: importResult.workflowsSkipped.join(', ') })}</p>
             )}
             {importResult.formsCreated?.length > 0 && (
-              <p style={{ color: '#27ae60' }}>✓ Forms created: {importResult.formsCreated.length}</p>
+              <p style={{ color: '#27ae60' }}>{t('workflowImport.formsCreated', { count: importResult.formsCreated.length })}</p>
             )}
             {importResult.formsMatched?.length > 0 && (
-              <p style={{ color: '#3498db' }}>↻ Forms matched: {importResult.formsMatched.join(', ')}</p>
+              <p style={{ color: '#3498db' }}>{t('workflowImport.formsMatched', { names: importResult.formsMatched.join(', ') })}</p>
             )}
             {importResult.groupsCreated?.length > 0 && (
-              <p style={{ color: '#27ae60' }}>✓ Groups created: {importResult.groupsCreated.length}</p>
+              <p style={{ color: '#27ae60' }}>{t('workflowImport.groupsCreated', { count: importResult.groupsCreated.length })}</p>
             )}
             {importResult.groupsMatched?.length > 0 && (
-              <p style={{ color: '#3498db' }}>↻ Groups matched: {importResult.groupsMatched.join(', ')}</p>
+              <p style={{ color: '#3498db' }}>{t('workflowImport.groupsMatched', { names: importResult.groupsMatched.join(', ') })}</p>
             )}
-            <p>Steps: {importResult.stepsCount} | Schedules: {importResult.schedulesCount}</p>
+            <p>{t('workflowImport.stepsSchedules', { steps: importResult.stepsCount, schedules: importResult.schedulesCount })}</p>
             {importResult.warnings?.length > 0 && (
               <div style={{ marginTop: '0.5rem' }}>
-                <strong style={{ color: '#f39c12' }}>Warnings:</strong>
+                <strong style={{ color: '#f39c12' }}>{t('workflowImport.warnings')}</strong>
                 <ul style={{ margin: '0.25rem 0', paddingLeft: '1.5rem' }}>
                   {importResult.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}
                 </ul>
@@ -221,7 +223,7 @@ export const WorkflowImportExport: React.FC = () => {
             )}
             {importResult.errors?.length > 0 && (
               <div style={{ marginTop: '0.5rem' }}>
-                <strong style={{ color: '#e74c3c' }}>Errors:</strong>
+                <strong style={{ color: '#e74c3c' }}>{t('workflowImport.errors')}</strong>
                 <ul style={{ margin: '0.25rem 0', paddingLeft: '1.5rem' }}>
                   {importResult.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}
                 </ul>
@@ -234,10 +236,10 @@ export const WorkflowImportExport: React.FC = () => {
       {/* Marketplace redirect note */}
       <div className="card" style={{ padding: '1.5rem', textAlign: 'center' }}>
         <p style={{ color: '#666', marginBottom: '1rem' }}>
-          Demo workflows and reusable node templates are now available in the marketplace.
+          {t('workflowImport.marketplaceNote')}
         </p>
         <Link to="/marketplace" className="btn btn-primary">
-          Browse Marketplace
+          {t('workflowImport.browseMarketplace')}
         </Link>
       </div>
     </div>

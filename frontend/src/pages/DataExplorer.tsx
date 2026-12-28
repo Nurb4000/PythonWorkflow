@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { dataQueryApi, dataExportApi, aiApi } from '../services/api'
 import { QueryBuilder, VisualQuery, TableInfo } from '../components/QueryBuilder'
+import { useTranslation } from '../i18n'
 
 const DEFAULT_QUERY: VisualQuery = {
   table: '',
@@ -15,6 +16,7 @@ const DEFAULT_QUERY: VisualQuery = {
 
 export const DataExplorer: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [activeTab, setActiveTab] = useState<'visual' | 'sql'>('visual')
   const [offset, setOffset] = useState(0)
   const [sql, setSql] = useState('')
@@ -31,11 +33,11 @@ export const DataExplorer: React.FC = () => {
     queryKey: ['data-tables'],
     queryFn: async () => {
       const res = await dataQueryApi.listTables()
-      return res.data as TableInfo[]
+      return (res.data.tables || res.data) as TableInfo[]
     },
   })
 
-  const currentTable = tables?.find(t => t.table === visualQuery.table)
+  const currentTable = tables?.find(tbl => tbl.table === visualQuery.table)
 
   const buildFilterPayload = (filters: VisualQuery['filters']) => filters.map(f => ({
     field: f.column,
@@ -100,7 +102,7 @@ export const DataExplorer: React.FC = () => {
       link.click()
       link.remove()
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Export failed')
+      setError(err.response?.data?.detail || t('dataExplorer.exportFailed'))
     }
   }
 
@@ -117,7 +119,7 @@ export const DataExplorer: React.FC = () => {
       link.click()
       link.remove()
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Export failed')
+      setError(err.response?.data?.detail || t('dataExplorer.exportFailed'))
     }
   }
 
@@ -139,7 +141,7 @@ export const DataExplorer: React.FC = () => {
         setSql(res.data.result.sql)
       }
     } catch (err: any) {
-      setAiQueryError(err.response?.data?.detail || 'AI query generation failed')
+      setAiQueryError(err.response?.data?.detail || t('dataExplorer.aiQueryFailed'))
     } finally {
       setAiQueryLoading(false)
     }
@@ -157,7 +159,7 @@ export const DataExplorer: React.FC = () => {
       })
       setAiQueryResponse(res.data.result)
     } catch (err: any) {
-      setAiQueryError(err.response?.data?.detail || 'AI explanation failed')
+      setAiQueryError(err.response?.data?.detail || t('dataExplorer.aiExplainFailed'))
     } finally {
       setAiQueryLoading(false)
     }
@@ -172,14 +174,14 @@ export const DataExplorer: React.FC = () => {
       const res = await aiApi.assistQuery({
         action: 'fix',
         sql,
-        error_message: error || 'Query execution failed',
+        error_message: error || t('dataExplorer.queryFailedDefault'),
       })
       setAiQueryResponse(res.data.result)
       if (res.data.result?.fixed_sql) {
         setSql(res.data.result.fixed_sql)
       }
     } catch (err: any) {
-      setAiQueryError(err.response?.data?.detail || 'AI fix failed')
+      setAiQueryError(err.response?.data?.detail || t('dataExplorer.aiFixFailed'))
     } finally {
       setAiQueryLoading(false)
     }
@@ -222,13 +224,13 @@ export const DataExplorer: React.FC = () => {
         }
       }
     } catch (err: any) {
-      setAiQueryError(err.response?.data?.detail || 'AI filter generation failed')
+      setAiQueryError(err.response?.data?.detail || t('dataExplorer.aiFilterFailed'))
     } finally {
       setAiQueryLoading(false)
     }
   }
 
-  if (loadingTables) return <div className="loading">Loading tables...</div>
+  if (loadingTables) return <div className="loading">{t('dataExplorer.loadingTables')}</div>
 
   const results = activeTab === 'visual' ? queryResult : sqlResult
   const loading = activeTab === 'visual' ? loadingQuery : loadingSql
@@ -237,17 +239,17 @@ export const DataExplorer: React.FC = () => {
     <div>
       <div className="card-header">
         <h2 style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <Link to="/admin" className="btn btn-sm btn-secondary" style={{ fontSize: '0.85rem' }}>← Back</Link>
-          Data Explorer
+          <Link to="/admin" className="btn btn-sm btn-secondary" style={{ fontSize: '0.85rem' }}>{t('dataExplorer.back')}</Link>
+          {t('dataExplorer.title')}
         </h2>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           {visualQuery.table && !tablesError && (
             <>
               <button className="btn btn-sm btn-success" onClick={handleExportCsv} disabled={!results}>
-                Export Results to CSV
+                {t('dataExplorer.exportCsv')}
               </button>
               <button className="btn btn-sm btn-primary" onClick={handleExportFullTable}>
-                Export Full Table
+                {t('dataExplorer.exportFullTable')}
               </button>
             </>
           )}
@@ -256,7 +258,7 @@ export const DataExplorer: React.FC = () => {
 
       {tablesError && (
         <div className="error">
-          Failed to load tables: {tablesError.message || String(tablesError)}. Make sure you're logged in as admin or developer.
+          {t('dataExplorer.tablesLoadFailed', { message: tablesError.message || String(tablesError) })}
         </div>
       )}
 
@@ -269,13 +271,13 @@ export const DataExplorer: React.FC = () => {
               className={`btn ${activeTab === 'visual' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setActiveTab('visual')}
             >
-              Visual Builder
+              {t('dataExplorer.tabVisual')}
             </button>
             <button
               className={`btn ${activeTab === 'sql' ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setActiveTab('sql')}
             >
-              SQL Editor
+              {t('dataExplorer.tabSql')}
             </button>
           </div>
 
@@ -299,7 +301,7 @@ export const DataExplorer: React.FC = () => {
                         type="text"
                         value={aiQueryPrompt}
                         onChange={(e) => setAiQueryPrompt(e.target.value)}
-                        placeholder="AI: Describe filters you need..."
+                        placeholder={t('dataExplorer.aiFiltersPlaceholder')}
                         style={{ flex: 1, fontSize: '0.85rem' }}
                       />
                       <button
@@ -307,7 +309,7 @@ export const DataExplorer: React.FC = () => {
                         onClick={handleAiToFilters}
                         disabled={aiQueryLoading || !aiQueryPrompt.trim()}
                       >
-                        {aiQueryLoading ? '...' : 'AI to Filters'}
+                        {aiQueryLoading ? '...' : t('dataExplorer.aiToFilters')}
                       </button>
                     </div>
                     {aiQueryError && <div className="error" style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>{aiQueryError}</div>}
@@ -320,19 +322,19 @@ export const DataExplorer: React.FC = () => {
           {activeTab === 'sql' && (
             <div className="card">
               <div style={{ marginBottom: '0.5rem', padding: '0.75rem', background: '#fff3cd', borderRadius: '4px', fontSize: '0.875rem' }}>
-                <strong>Read-only:</strong> Only SELECT queries are allowed. Queries timeout after 30 seconds and are limited to 10,000 rows.
+                <strong>{t('dataExplorer.readOnly')}</strong> {t('dataExplorer.readOnlyHint')}
               </div>
 
               {/* AI Assist Panel */}
               <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
-                <label className="form-label">AI Query Assist</label>
+                <label className="form-label">{t('dataExplorer.aiAssist')}</label>
                 <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   <input
                     className="form-input"
                     type="text"
                     value={aiQueryPrompt}
                     onChange={(e) => setAiQueryPrompt(e.target.value)}
-                    placeholder="Describe the query you need..."
+                    placeholder={t('dataExplorer.aiPromptPlaceholder')}
                     style={{ flex: 1 }}
                   />
                   <button
@@ -340,7 +342,7 @@ export const DataExplorer: React.FC = () => {
                     onClick={handleAiGenerateSql}
                     disabled={aiQueryLoading || !aiQueryPrompt.trim()}
                   >
-                    {aiQueryLoading ? '...' : 'Generate SQL'}
+                    {aiQueryLoading ? '...' : t('dataExplorer.generateSql')}
                   </button>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -349,26 +351,26 @@ export const DataExplorer: React.FC = () => {
                     onClick={handleAiExplainSql}
                     disabled={aiQueryLoading || !sql.trim()}
                   >
-                    Explain Query
+                    {t('dataExplorer.explainQuery')}
                   </button>
                   <button
                     className="btn btn-secondary btn-sm"
                     onClick={handleAiFixSql}
                     disabled={aiQueryLoading || !sql.trim()}
                   >
-                    Fix Errors
+                    {t('dataExplorer.fixErrors')}
                   </button>
                 </div>
                 {aiQueryError && <div className="error" style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>{aiQueryError}</div>}
                 {aiQueryResponse && aiQueryResponse.action !== 'generate' && (
                   <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: 'var(--surface)', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
                     {aiQueryResponse.explanation && <p>{aiQueryResponse.explanation}</p>}
-                    {aiQueryResponse.tables_used?.length > 0 && <p><strong>Tables:</strong> {aiQueryResponse.tables_used.join(', ')}</p>}
-                    {aiQueryResponse.filters_applied && <p><strong>Filters:</strong> {aiQueryResponse.filters_applied}</p>}
-                    {aiQueryResponse.notes && <p><strong>Notes:</strong> {aiQueryResponse.notes}</p>}
+                    {aiQueryResponse.tables_used?.length > 0 && <p><strong>{t('dataExplorer.tablesLabel')}</strong> {aiQueryResponse.tables_used.join(', ')}</p>}
+                    {aiQueryResponse.filters_applied && <p><strong>{t('dataExplorer.filtersLabel')}</strong> {aiQueryResponse.filters_applied}</p>}
+                    {aiQueryResponse.notes && <p><strong>{t('dataExplorer.notesLabel')}</strong> {aiQueryResponse.notes}</p>}
                     {aiQueryResponse.fixed_sql && (
                       <>
-                        <p><strong>Fixed SQL:</strong></p>
+                        <p><strong>{t('dataExplorer.fixedSqlLabel')}</strong></p>
                         <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>{aiQueryResponse.fixed_sql}</pre>
                       </>
                     )}
@@ -378,9 +380,9 @@ export const DataExplorer: React.FC = () => {
 
               {visualQuery.table && (
                 <div style={{ marginBottom: '1rem', padding: '0.5rem', background: 'var(--surface-alt)', borderRadius: '4px', fontSize: '0.875rem' }}>
-                  <strong>Available tables:</strong>{' '}
-                  {(tables || []).map(t => (
-                    <code key={t.table} style={{ margin: '0 0.25rem' }}>{t.table}</code>
+                  <strong>{t('dataExplorer.availableTables')}</strong>{' '}
+                  {(tables || []).map(tbl => (
+                    <code key={tbl.table} style={{ margin: '0 0.25rem' }}>{tbl.table}</code>
                   ))}
                 </div>
               )}
@@ -389,27 +391,27 @@ export const DataExplorer: React.FC = () => {
                 className="form-textarea"
                 value={sql}
                 onChange={(e) => setSql(e.target.value)}
-                placeholder="SELECT * FROM tasks WHERE status = 'open' LIMIT 50;"
+                placeholder={t('dataExplorer.sqlPlaceholder')}
                 rows={6}
                 style={{ fontFamily: 'monospace', marginBottom: '1rem' }}
               />
 
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button className="btn btn-primary" onClick={() => queryClient.invalidateQueries({ queryKey: ['data-sql'] })}>
-                  Run Query
+                  {t('dataExplorer.runQuery')}
                 </button>
-                <button className="btn btn-secondary" onClick={() => setSql('')}>Clear</button>
+                <button className="btn btn-secondary" onClick={() => setSql('')}>{t('dataExplorer.clear')}</button>
               </div>
 
               {visualQuery.table && (
                 <div style={{ marginTop: '1rem' }}>
-                  <small style={{ color: '#7f8c8d' }}>Quick queries for "{currentTable?.display_name}":</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('dataExplorer.quickQueries', { name: currentTable?.display_name ?? '' })}</small>
                   <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
                     <button className="btn btn-sm btn-secondary" onClick={() => setSql(`SELECT * FROM ${visualQuery.table} LIMIT 50;`)}>
-                      First 50 rows
+                      {t('dataExplorer.first50')}
                     </button>
                     <button className="btn btn-sm btn-secondary" onClick={() => setSql(`SELECT COUNT(*) FROM ${visualQuery.table};`)}>
-                      Count rows
+                      {t('dataExplorer.countRows')}
                     </button>
                   </div>
                 </div>
@@ -417,12 +419,12 @@ export const DataExplorer: React.FC = () => {
             </div>
           )}
 
-          {loading && <div className="loading">Running query...</div>}
+          {loading && <div className="loading">{t('dataExplorer.runningQuery')}</div>}
 
           {results && results.items && (
             <div className="card" style={{ marginTop: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 className="card-title">Results ({results.total} total)</h3>
+                <h3 className="card-title">{t('dataExplorer.resultsTitle', { total: results.total })}</h3>
                 {results.total > visualQuery.limit && (
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                     <button
@@ -430,17 +432,17 @@ export const DataExplorer: React.FC = () => {
                       disabled={offset === 0}
                       onClick={() => setOffset(Math.max(0, offset - visualQuery.limit))}
                     >
-                      Previous
+                      {t('dataExplorer.previous')}
                     </button>
                     <span style={{ fontSize: '0.875rem', color: '#7f8c8d' }}>
-                      Page {Math.floor(offset / visualQuery.limit) + 1}
+                      {t('dataExplorer.page', { page: Math.floor(offset / visualQuery.limit) + 1 })}
                     </span>
                     <button
                       className="btn btn-sm btn-secondary"
                       disabled={offset + visualQuery.limit >= (results.total || 0)}
                       onClick={() => setOffset(offset + visualQuery.limit)}
                     >
-                      Next
+                      {t('dataExplorer.next')}
                     </button>
                   </div>
                 )}
@@ -476,7 +478,7 @@ export const DataExplorer: React.FC = () => {
 
           {!loading && !results && visualQuery.table && activeTab === 'visual' && (
             <div className="card" style={{ marginTop: '1rem', textAlign: 'center', color: '#7f8c8d' }}>
-              Configure filters above and click "Run Query" to see results.
+              {t('dataExplorer.emptyHint')}
             </div>
           )}
         </>

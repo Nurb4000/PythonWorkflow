@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 interface FormUploadRow {
   id: number
@@ -21,6 +22,7 @@ const formatSize = (bytes: number) => {
 }
 
 export const UploadsAdmin: React.FC = () => {
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
 
@@ -52,15 +54,15 @@ export const UploadsAdmin: React.FC = () => {
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Download failed')
+      alert(err.response?.data?.detail || t('uploads.downloadFailed'))
     }
   }
 
   return (
     <div className="page-container">
-      <h2>Uploaded Files</h2>
+      <h2>{t('uploads.title')}</h2>
       <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-        All files uploaded via forms. Total: {data?.total ?? 0}
+        {t('uploads.subtitle', { count: data?.total ?? 0 })}
       </p>
 
       <form
@@ -70,36 +72,36 @@ export const UploadsAdmin: React.FC = () => {
         <input
           className="form-input"
           style={{ maxWidth: '300px' }}
-          placeholder="Search by file name..."
+          placeholder={t('uploads.searchPlaceholder')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary">Search</button>
+        <button type="submit" className="btn btn-primary">{t('uploads.search')}</button>
         {search && (
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => { setQ(''); setSearch('') }}
           >
-            Clear
+            {t('uploads.clear')}
           </button>
         )}
       </form>
 
       {isLoading ? (
-        <p>Loading uploads...</p>
+        <p>{t('uploads.loading')}</p>
       ) : items.length === 0 ? (
-        <p style={{ color: '#7f8c8d' }}>No files uploaded yet.</p>
+        <p style={{ color: '#7f8c8d' }}>{t('uploads.empty')}</p>
       ) : (
         <table className="table">
           <thead>
             <tr>
-              <th>File</th>
-              <th>Size</th>
-              <th>Type</th>
-              <th>Uploaded By</th>
-              <th>Uploaded At</th>
-              <th>Download</th>
+              <th>{t('uploads.colFile')}</th>
+              <th>{t('uploads.colSize')}</th>
+              <th>{t('uploads.colType')}</th>
+              <th>{t('uploads.colUploadedBy')}</th>
+              <th>{t('uploads.colUploadedAt')}</th>
+              <th>{t('uploads.colDownload')}</th>
             </tr>
           </thead>
           <tbody>
@@ -116,7 +118,7 @@ export const UploadsAdmin: React.FC = () => {
                     className="btn btn-sm btn-primary"
                     onClick={() => downloadFile(file.stored_name)}
                   >
-                    Download
+                    {t('uploads.download')}
                   </button>
                 </td>
               </tr>

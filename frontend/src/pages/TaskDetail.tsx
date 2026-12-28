@@ -5,6 +5,7 @@ import { taskApi, dateTargetsApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { FormRenderer } from '../components/FormRenderer'
 import { DateTargetBadge, DateTargetInfo, pickRunTarget } from '../components/DateTargetBadge'
+import { useTranslation } from '../i18n'
 
 interface Task {
   id: number
@@ -33,6 +34,7 @@ interface Task {
 export const TaskDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const taskId = parseInt(id!)
   
@@ -96,7 +98,7 @@ export const TaskDetail: React.FC = () => {
       setAttachmentMsg('')
       queryClient.invalidateQueries({ queryKey: ['task-attachments', taskId] })
     },
-    onError: (err: any) => setAttachmentMsg(err?.response?.data?.detail || 'Upload failed'),
+    onError: (err: any) => setAttachmentMsg(err?.response?.data?.detail || t('tasks.uploadFailed')),
   })
 
   const [pauseState, setPauseState] = useState(task?.pause_state || 'in_process')
@@ -152,11 +154,11 @@ export const TaskDetail: React.FC = () => {
   )
 
   if (isLoading) {
-    return <div className="loading">Loading task...</div>
+    return <div className="loading">{t('tasks.loading')}</div>
   }
 
   if (!task) {
-    return <div className="error">Task not found</div>
+    return <div className="error">{t('tasks.notFound')}</div>
   }
 
   const userGroupIds = user?.groups?.map((g: { id: number }) => g.id) || []
@@ -192,7 +194,7 @@ export const TaskDetail: React.FC = () => {
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch {
-      setAttachmentMsg('Download failed')
+      setAttachmentMsg(t('tasks.downloadFailed'))
     }
   }
 
@@ -209,7 +211,7 @@ export const TaskDetail: React.FC = () => {
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <label style={{ fontSize: '0.85rem', color: '#666' }}>SLA/OLA Pause:</label>
+          <label style={{ fontSize: '0.85rem', color: '#666' }}>{t('tasks.slaPause')}</label>
           {pauseState === 'in_process' ? (
             <select
               className="form-input"
@@ -217,12 +219,12 @@ export const TaskDetail: React.FC = () => {
               onChange={(e) => setPauseState(e.target.value)}
               style={{ maxWidth: '250px' }}
             >
-              <option value="pending_customer_feedback">Pending Customer Feedback</option>
-              <option value="scheduled_with_customer">Scheduled with Customer</option>
-              <option value="pending_vendor">Pending Vendor</option>
-              <option value="pending_internal_team">Pending Internal Team</option>
-              <option value="in_process">In Process</option>
-              <option value="scheduled">Scheduled</option>
+              <option value="pending_customer_feedback">{t('tasks.pausePendingCustomerFeedback')}</option>
+              <option value="scheduled_with_customer">{t('tasks.pauseScheduledWithCustomer')}</option>
+              <option value="pending_vendor">{t('tasks.pausePendingVendor')}</option>
+              <option value="pending_internal_team">{t('tasks.pausePendingInternalTeam')}</option>
+              <option value="in_process">{t('tasks.pauseInProcess')}</option>
+              <option value="scheduled">{t('tasks.pauseScheduled')}</option>
             </select>
           ) : (
             <span className="badge badge-warning">{pauseState.replace(/_/g, ' ')}</span>
@@ -233,7 +235,7 @@ export const TaskDetail: React.FC = () => {
               onClick={() => resumeMutation.mutate()}
               disabled={resumeMutation.isPending}
             >
-              {resumeMutation.isPending ? 'Resuming...' : 'Resume'}
+              {resumeMutation.isPending ? t('tasks.resuming') : t('tasks.resume')}
             </button>
           )}
           {pauseState === 'in_process' && (
@@ -242,54 +244,54 @@ export const TaskDetail: React.FC = () => {
               onClick={() => pauseMutation.mutate(pauseState)}
               disabled={pauseMutation.isPending || pauseState === 'in_process'}
             >
-              {pauseMutation.isPending ? 'Pausing...' : 'Set Pause'}
+              {pauseMutation.isPending ? t('tasks.pausing') : t('tasks.setPause')}
             </button>
           )}
         </div>
       </div>
 
       <div className="card">
-        <h3 className="card-title">Details</h3>
+        <h3 className="card-title">{t('tasks.details')}</h3>
         <div className="grid grid-2">
           <div>
-            <strong>Assigned To:</strong> {task.assigned_user?.full_name || task.assigned_user?.username || 'Unassigned'}
+            <strong>{t('tasks.assignedTo')}</strong> {task.assigned_user?.full_name || task.assigned_user?.username || t('tasks.unassigned')}
           </div>
           <div>
-            <strong>Group:</strong> {task.assigned_group?.name || '-'}
+            <strong>{t('tasks.group')}</strong> {task.assigned_group?.name || '-'}
           </div>
           <div>
-            <strong>Workflow Run:</strong> {task.workflow_run_id ? <Link to={`/runs/${task.workflow_run_id}`}>#{task.workflow_run_id}</Link> : '-'}
+            <strong>{t('tasks.workflowRun')}</strong> {task.workflow_run_id ? <Link to={`/runs/${task.workflow_run_id}`}>#{task.workflow_run_id}</Link> : '-'}
           </div>
           {runTarget && (
             <div>
-              <strong>Date Target:</strong> <DateTargetBadge target={runTarget} />
+              <strong>{t('tasks.dateTarget')}</strong> <DateTargetBadge target={runTarget} />
             </div>
           )}
           <div>
-            <strong>Created:</strong> {new Date(task.created_at).toLocaleString()}
+            <strong>{t('tasks.created')}</strong> {new Date(task.created_at).toLocaleString()}
           </div>
           {task.delegated_to_user_id && (
             <div>
-              <strong>Delegated To:</strong> user #{task.delegated_to_user_id}
+              <strong>{t('tasks.delegatedTo')}</strong> {t('tasks.userRef', { id: task.delegated_to_user_id ?? '' })}
             </div>
           )}
           {(task.escalation_level || 0) > 0 && (
             <div>
-              <strong>Escalated:</strong>{' '}
-              <span className="badge badge-danger">level {task.escalation_level}</span>
+              <strong>{t('tasks.escalated')}</strong>{' '}
+              <span className="badge badge-danger">{t('tasks.level', { level: task.escalation_level ?? 0 })}</span>
               {task.escalated_at ? ` (${new Date(task.escalated_at).toLocaleString()})` : ''}
             </div>
           )}
           {task.completed_at && (
             <div>
-              <strong>Completed:</strong> {new Date(task.completed_at).toLocaleString()}
+              <strong>{t('tasks.completed')}</strong> {new Date(task.completed_at).toLocaleString()}
             </div>
           )}
         </div>
         
         {task.description && (
           <div style={{ marginTop: '1rem' }}>
-            <strong>Description:</strong>
+            <strong>{t('tasks.description')}</strong>
             <p>{task.description}</p>
           </div>
         )}
@@ -301,13 +303,13 @@ export const TaskDetail: React.FC = () => {
               onClick={() => setShowRawData(!showRawData)}
               style={{ marginBottom: showRawData ? '0.5rem' : 0 }}
             >
-              {showRawData ? '▾ Hide Raw Data' : '▸ Show Raw Data (Task/Result JSON)'}
+              {showRawData ? t('tasks.hideRawData') : t('tasks.showRawData')}
             </button>
             {showRawData && (
               <>
                 {Object.keys(task.task_data).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <strong>Task Data:</strong>
+                    <strong>{t('tasks.taskData')}</strong>
                     <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
                       {JSON.stringify(task.task_data, null, 2)}
                     </pre>
@@ -315,7 +317,7 @@ export const TaskDetail: React.FC = () => {
                 )}
                 {Object.keys(task.result_data).length > 0 && (
                   <div style={{ marginTop: '0.5rem' }}>
-                    <strong>Result Data:</strong>
+                    <strong>{t('tasks.resultData')}</strong>
                     <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto' }}>
                       {JSON.stringify(task.result_data, null, 2)}
                     </pre>
@@ -329,13 +331,13 @@ export const TaskDetail: React.FC = () => {
 
       {task.form_id && (
         <div className="card">
-          <h3 className="card-title">Form</h3>
+          <h3 className="card-title">{t('tasks.form')}</h3>
           <p style={{ color: '#7f8c8d', marginBottom: '1rem' }}>
             {canEditForm
-              ? 'Fill out the form below and submit to complete this task.'
+              ? t('tasks.formHintEditable')
               : task.status === 'open'
-                ? 'Take this task to fill out the form.'
-                : 'Saved form data is shown below (read-only).'}
+                ? t('tasks.formHintTake')
+                : t('tasks.formHintReadOnly')}
           </p>
           <FormRenderer
             key={`${task.form_id}-${task.status}-${task.completed_at || task.updated_at || ''}`}
@@ -343,17 +345,17 @@ export const TaskDetail: React.FC = () => {
             readOnly={!canEditForm}
             initialData={formInitialData}
             onSubmitData={canEditForm ? (data) => completeMutation.mutate(data) : undefined}
-            submitLabel="Complete Task & Save Data"
+            submitLabel={t('tasks.completeTaskSave')}
           />
         </div>
       )}
 
       <div className="card">
-          <h3 className="card-title">Collaboration</h3>
+          <h3 className="card-title">{t('tasks.collaboration')}</h3>
 
           {canDelegate && (
             <div style={{ marginBottom: '1rem' }}>
-              <strong>Delegate / Reassign Task</strong>
+              <strong>{t('tasks.delegateTitle')}</strong>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
                 <select
                   className="form-input"
@@ -361,7 +363,7 @@ export const TaskDetail: React.FC = () => {
                   onChange={(e) => setDelegateUserId(e.target.value)}
                   style={{ maxWidth: '240px' }}
                 >
-                  <option value="">Select user...</option>
+                  <option value="">{t('tasks.selectUser')}</option>
                   {(assignableUsers || [])
                     .filter(u => u.id !== user?.id)
                     .map(u => (
@@ -373,7 +375,7 @@ export const TaskDetail: React.FC = () => {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Note (optional)"
+                  placeholder={t('tasks.noteOptional')}
                   value={delegateNote}
                   onChange={(e) => setDelegateNote(e.target.value)}
                   style={{ maxWidth: '260px' }}
@@ -383,26 +385,26 @@ export const TaskDetail: React.FC = () => {
                   disabled={!delegateUserId || delegateMutation.isPending}
                   onClick={() => delegateMutation.mutate()}
                 >
-                  {delegateMutation.isPending ? 'Delegating...' : 'Delegate'}
+                  {delegateMutation.isPending ? t('tasks.delegating') : t('tasks.delegate')}
                 </button>
               </div>
               {delegateMutation.isError && (
                 <div className="error" style={{ marginTop: '0.5rem' }}>
-                  {(delegateMutation.error as any)?.response?.data?.detail || 'Failed to delegate task'}
+                  {(delegateMutation.error as any)?.response?.data?.detail || t('tasks.delegateFailed')}
                 </div>
               )}
             </div>
           )}
 
           <div style={{ marginBottom: '1rem' }}>
-            <strong>Comments</strong>
+            <strong>{t('tasks.comments')}</strong>
             {(comments || []).length === 0 ? (
-              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>No comments yet.</p>
+              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>{t('tasks.noComments')}</p>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.5rem' }}>
                 {(comments || []).map((c) => (
                   <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid #eee', fontSize: '0.9rem' }}>
-                    <strong>{c.author?.full_name || c.author?.username || 'Unknown'}</strong>
+                    <strong>{c.author?.full_name || c.author?.username || t('tasks.unknown')}</strong>
                     <span style={{ color: '#7f8c8d', marginLeft: '0.5rem', fontSize: '0.8rem' }}>
                       {c.created_at ? new Date(c.created_at).toLocaleString() : ''}
                     </span>
@@ -415,7 +417,7 @@ export const TaskDetail: React.FC = () => {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Add a comment..."
+                placeholder={t('tasks.commentPlaceholder')}
                 value={commentBody}
                 onChange={(e) => setCommentBody(e.target.value)}
                 style={{ flex: 1 }}
@@ -425,22 +427,22 @@ export const TaskDetail: React.FC = () => {
                 disabled={!commentBody.trim() || commentMutation.isPending}
                 onClick={() => commentMutation.mutate()}
               >
-                {commentMutation.isPending ? 'Posting...' : 'Add Comment'}
+                {commentMutation.isPending ? t('tasks.posting') : t('tasks.addComment')}
               </button>
             </div>
           </div>
 
           <div>
-            <strong>Attachments</strong>
+            <strong>{t('tasks.attachments')}</strong>
             {(attachments || []).length === 0 ? (
-              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>No attachments.</p>
+              <p style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>{t('tasks.noAttachments')}</p>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0, marginTop: '0.5rem' }}>
                 {(attachments || []).map((a) => (
                   <li key={a.id} style={{ padding: '0.3rem 0', fontSize: '0.9rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                     <span>{a.filename} ({Math.ceil((a.size_bytes || 0) / 1024)} KB)</span>
                     <button className="btn btn-sm btn-secondary" onClick={() => handleDownload(a.id, a.filename)}>
-                      Download
+                      {t('tasks.download')}
                     </button>
                   </li>
                 ))}
@@ -455,13 +457,13 @@ export const TaskDetail: React.FC = () => {
                 e.target.value = ''
               }}
             />
-            {uploadMutation.isPending && <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>Uploading...</span>}
+            {uploadMutation.isPending && <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>{t('tasks.uploading')}</span>}
             {attachmentMsg && <div className="error" style={{ marginTop: '0.5rem' }}>{attachmentMsg}</div>}
           </div>
       </div>
 
       <div className="card">
-        <h3 className="card-title">Actions</h3>
+        <h3 className="card-title">{t('tasks.actions')}</h3>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {canTake && (
             <button
@@ -469,7 +471,7 @@ export const TaskDetail: React.FC = () => {
               onClick={() => takeMutation.mutate()}
               disabled={takeMutation.isPending}
             >
-              Take Task
+              {t('tasks.takeTask')}
             </button>
           )}
           
@@ -478,7 +480,7 @@ export const TaskDetail: React.FC = () => {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Result data (JSON)"
+                placeholder={t('tasks.resultPlaceholder')}
                 value={JSON.stringify(resultData, null, 2)}
                 onChange={(e) => {
                   try {
@@ -494,7 +496,7 @@ export const TaskDetail: React.FC = () => {
                 onClick={() => completeMutation.mutate(resultData)}
                 disabled={completeMutation.isPending}
               >
-                Complete Task
+                {t('tasks.completeTask')}
               </button>
             </div>
           )}
@@ -504,7 +506,7 @@ export const TaskDetail: React.FC = () => {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Rejection reason"
+                placeholder={t('tasks.rejectReasonPlaceholder')}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 style={{ width: '200px' }}
@@ -514,7 +516,7 @@ export const TaskDetail: React.FC = () => {
                 onClick={() => rejectMutation.mutate()}
                 disabled={rejectMutation.isPending}
               >
-                Reject
+                {t('tasks.reject')}
               </button>
             </div>
           )}
@@ -525,14 +527,14 @@ export const TaskDetail: React.FC = () => {
               onClick={() => closeMutation.mutate()}
               disabled={closeMutation.isPending}
             >
-              Close Task
+              {t('tasks.closeTask')}
             </button>
           )}
         </div>
       </div>
 
       <div style={{ marginTop: '1rem' }}>
-        <Link to="/admin/tasks" className="btn btn-secondary">← Back to Tasks</Link>
+        <Link to="/admin/tasks" className="btn btn-secondary">{t('tasks.backToTasks')}</Link>
       </div>
     </div>
   )

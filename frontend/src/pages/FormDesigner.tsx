@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { useAuth } from '../components/Auth'
 import { dataQueryApi, formsApi, promotionApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -40,16 +41,16 @@ interface FormField {
 }
 
 const DATA_SIZES = [
-  { value: 'short', label: 'Short (50 chars)', max: 50 },
-  { value: 'medium', label: 'Medium (255 chars)', max: 255 },
-  { value: 'long', label: 'Long (1000 chars)', max: 1000 },
+  { value: 'short', labelKey: 'formDesigner.sizeShort', max: 50 },
+  { value: 'medium', labelKey: 'formDesigner.sizeMedium', max: 255 },
+  { value: 'long', labelKey: 'formDesigner.sizeLong', max: 1000 },
 ]
 
 const DISPLAY_SIZES = [
-  { value: 'full', label: 'Full Width' },
-  { value: 'half', label: 'Half Width' },
-  { value: 'third', label: 'Third Width' },
-  { value: 'quarter', label: 'Quarter Width' },
+  { value: 'full', labelKey: 'formDesigner.sizeFull' },
+  { value: 'half', labelKey: 'formDesigner.sizeHalf' },
+  { value: 'third', labelKey: 'formDesigner.sizeThird' },
+  { value: 'quarter', labelKey: 'formDesigner.sizeQuarter' },
 ]
 
 interface FormSchema {
@@ -89,21 +90,22 @@ interface Form {
 }
 
 const FIELD_TYPES = [
-  { value: 'string', label: 'Text' },
-  { value: 'number', label: 'Number' },
-  { value: 'integer', label: 'Integer' },
-  { value: 'boolean', label: 'Checkbox' },
-  { value: 'email', label: 'Email' },
-  { value: 'date', label: 'Date' },
-  { value: 'date-time', label: 'Date & Time' },
-  { value: 'textarea', label: 'Textarea' },
-  { value: 'select', label: 'Select' },
-  { value: 'file', label: 'File Upload' },
-  { value: 'info', label: 'Info Text' },
+  { value: 'string', labelKey: 'formDesigner.typeString' },
+  { value: 'number', labelKey: 'formDesigner.typeNumber' },
+  { value: 'integer', labelKey: 'formDesigner.typeInteger' },
+  { value: 'boolean', labelKey: 'formDesigner.typeBoolean' },
+  { value: 'email', labelKey: 'formDesigner.typeEmail' },
+  { value: 'date', labelKey: 'formDesigner.typeDate' },
+  { value: 'date-time', labelKey: 'formDesigner.typeDateTime' },
+  { value: 'textarea', labelKey: 'formDesigner.typeTextarea' },
+  { value: 'select', labelKey: 'formDesigner.typeSelect' },
+  { value: 'file', labelKey: 'formDesigner.typeFile' },
+  { value: 'info', labelKey: 'formDesigner.typeInfo' },
 ]
 
 export const FormDesigner: React.FC = () => {
   const { user } = useAuth()
+  const { t } = useTranslation()
   const canDevelop = user?.role === 'admin' || user?.role === 'developer'
   const [searchParams, setSearchParams] = useSearchParams()
   const [forms, setForms] = useState<Form[]>([])
@@ -173,17 +175,17 @@ export const FormDesigner: React.FC = () => {
 
   const saveTemplateMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedForm) throw new Error('Save the form before saving it as a template')
+      if (!selectedForm) throw new Error(t('formDesigner.saveBeforeTemplate'))
       return formsApi.saveTemplate(selectedForm.id, templateName.trim(), templateCategory.trim() || 'general')
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['form-templates'] })
       setShowSaveTemplate(false)
       setTemplateName('')
-      setSuccessMessage(`Saved template "${res.data?.name || templateName}"`)
+      setSuccessMessage(t('formDesigner.savedTemplate', { name: res.data?.name || templateName }))
       setError('')
     },
-    onError: (err: any) => setError(err.response?.data?.detail || err.message || 'Failed to save template'),
+    onError: (err: any) => setError(err.response?.data?.detail || err.message || t('formDesigner.saveTemplateFailed')),
   })
 
   const promoteFormMutation = useMutation({
@@ -191,14 +193,14 @@ export const FormDesigner: React.FC = () => {
     onSuccess: (res) => {
       const d = res.data
       if (d.success) {
-        setFormPromoteMessage(d.message || `Form promoted to ${d.environment || formPromoteEnv}`)
+        setFormPromoteMessage(d.message || t('formDesigner.promotedTo', { env: d.environment || formPromoteEnv }))
         queryClient.invalidateQueries({ queryKey: ['forms'] })
       } else {
-        const issues = d.issues || [d.error || 'Promotion was blocked']
-        setFormPromoteMessage('Promotion blocked: ' + issues.join('; '))
+        const issues = d.issues || [d.error || t('formDesigner.promotionBlockedFallback')]
+        setFormPromoteMessage(t('formDesigner.promotionBlocked', { issues: issues.join('; ') }))
       }
     },
-    onError: (err: any) => setFormPromoteMessage('Promotion failed: ' + (err.response?.data?.detail || err.message)),
+    onError: (err: any) => setFormPromoteMessage(t('formDesigner.promotionFailed', { detail: err.response?.data?.detail || err.message })),
   })
 
   const applyTemplate = (template: FormTemplate) => {
@@ -213,12 +215,12 @@ export const FormDesigner: React.FC = () => {
       column: (field as any).column ?? 0,
       source: (field as any).source || 'form',
     }))
-    setNewForm({ name: `${template.name} Copy`, description: template.description || '' })
+    setNewForm({ name: t('formDesigner.templateCopyName', { name: template.name }), description: template.description || '' })
     setFields(loadedFields)
     setSchema(tplSchema)
     setFormColumns((tplSchema.columns ?? 1) as 1 | 2 | 3 | 4)
     setSearchParams({ editing: '1' })
-    setSuccessMessage(`Loaded template "${template.name}". Save to create a new form.`)
+    setSuccessMessage(t('formDesigner.templateLoaded', { name: template.name }))
   }
 
   useEffect(() => {
@@ -267,7 +269,7 @@ export const FormDesigner: React.FC = () => {
     queryKey: ['data-tables'],
     queryFn: async () => {
       const res = await dataQueryApi.listTables()
-      return res.data as Array<{ table: string; display_name: string; native_columns: Array<{ name: string; type: string }> }>
+      return (res.data.tables || res.data) as Array<{ table: string; display_name: string; native_columns: Array<{ name: string; type: string }> }>
     }
   })
 
@@ -291,7 +293,7 @@ export const FormDesigner: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create form')
+      setError(err.response?.data?.detail || t('formDesigner.createFormFailed'))
     }
   })
 
@@ -307,7 +309,7 @@ export const FormDesigner: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['forms'] })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update form')
+      setError(err.response?.data?.detail || t('formDesigner.updateFormFailed'))
     }
   })
 
@@ -322,7 +324,7 @@ export const FormDesigner: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['forms'] })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to deactivate form')
+      setError(err.response?.data?.detail || t('formDesigner.deactivateFormFailed'))
     }
   })
 
@@ -364,7 +366,7 @@ export const FormDesigner: React.FC = () => {
       setSchema(fullForm.schema || { type: 'object', properties: {}, required: [] })
       setFormColumns((fullForm.schema?.columns ?? 1) as 1 | 2 | 3 | 4)
     } catch (err: any) {
-      setError('Failed to load form details: ' + (err.response?.data?.detail || err.message))
+      setError(t('formDesigner.loadFormFailed', { detail: err.response?.data?.detail || err.message }))
     }
   }
 
@@ -391,12 +393,12 @@ export const FormDesigner: React.FC = () => {
         setSchema(result.schema)
         setError('')
       } else {
-        setError('AI returned an empty schema')
+        setError(t('formDesigner.aiEmptySchema'))
       }
       setShowAiDialog(false)
       setAiDescription('')
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'AI generation failed')
+      setError(err.response?.data?.detail || t('formDesigner.aiGenerateFailed'))
     } finally {
       setAiLoading(false)
     }
@@ -428,7 +430,7 @@ export const FormDesigner: React.FC = () => {
         setAiSuggestedFields(newFields)
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'AI field suggestion failed')
+      setError(err.response?.data?.detail || t('formDesigner.aiSuggestFailed'))
     } finally {
       setAiSuggestLoading(false)
     }
@@ -438,7 +440,7 @@ export const FormDesigner: React.FC = () => {
     const newField: FormField = {
       name: `field_${fields.length + 1}`,
       type: 'string',
-      title: `Field ${fields.length + 1}`,
+      title: t('formDesigner.defaultFieldTitle', { number: fields.length + 1 }),
       required: false,
       data_size: 'medium',
       display_size: 'full',
@@ -510,7 +512,7 @@ export const FormDesigner: React.FC = () => {
 
   const addFieldOption = (index: number) => {
     const updated = [...fields]
-    const options = [...(updated[index].options || []), `Option ${(updated[index].options || []).length + 1}`]
+    const options = [...(updated[index].options || []), t('formDesigner.defaultOption', { number: (updated[index].options || []).length + 1 })]
     updated[index] = { ...updated[index], options }
     setFields(updated)
   }
@@ -562,7 +564,7 @@ export const FormDesigner: React.FC = () => {
         data: { is_published: true }
       })
       setSelectedForm({ ...selectedForm, is_published: true })
-      setSuccessMessage('Form published. It is now available to users and selectable in workflows.')
+      setSuccessMessage(t('formDesigner.formPublished'))
       setError('')
     } catch {
       // error message handled by mutation
@@ -577,7 +579,7 @@ export const FormDesigner: React.FC = () => {
         data: { is_published: false }
       })
       setSelectedForm({ ...selectedForm, is_published: false })
-      setSuccessMessage('Form reverted to draft. It is no longer available to users.')
+      setSuccessMessage(t('formDesigner.formUnpublished'))
       setError('')
     } catch {
       // error message handled by mutation
@@ -592,7 +594,7 @@ export const FormDesigner: React.FC = () => {
         {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['forms'] })
-            setSuccessMessage('Changes saved. Click Publish to make this form available to users.')
+            setSuccessMessage(t('formDesigner.changesSaved'))
             setError('')
           }
         }
@@ -620,7 +622,7 @@ export const FormDesigner: React.FC = () => {
             fontSize: '0.95rem',
             lineHeight: 1.6
           }}>
-            {field.content || field.title || '(info text)'}
+            {field.content || field.title || t('formDesigner.infoTextFallback')}
           </div>
         ) : (
           <>
@@ -636,7 +638,7 @@ export const FormDesigner: React.FC = () => {
           </label>
         ) : field.type === 'select' ? (
           <select className="form-select">
-            <option value="">-- Select --</option>
+            <option value="">{t('formDesigner.selectPlaceholder')}</option>
             {(field.options || []).map((opt, j) => (
               <option key={j} value={opt}>{opt}</option>
             ))}
@@ -720,9 +722,9 @@ export const FormDesigner: React.FC = () => {
 
     return (
       <div className="card">
-        <h3 className="card-title">Form Preview: {newForm.name || '(unnamed)'}</h3>
+        <h3 className="card-title">{t('formDesigner.previewTitle', { name: newForm.name || t('formDesigner.unnamed') })}</h3>
         {fields.length === 0 ? (
-          <p style={{ color: '#999' }}>No fields added yet</p>
+          <p style={{ color: '#999' }}>{t('formDesigner.noFieldsYet')}</p>
         ) : formColumns === 1 ? (
           fields.map((field, i) => <div key={i}>{renderField(field, i)}</div>)
         ) : (
@@ -730,7 +732,7 @@ export const FormDesigner: React.FC = () => {
         )}
         {fields.length > 0 && (
           <div style={{ padding: '0.5rem 0' }}>
-            <button className="btn btn-primary" disabled>Submit (Preview)</button>
+            <button className="btn btn-primary" disabled>{t('formDesigner.submitPreview')}</button>
           </div>
         )}
       </div>
@@ -744,41 +746,40 @@ export const FormDesigner: React.FC = () => {
 
       {showAiDialog && (
         <div className="card" style={{ marginBottom: '1rem', border: '2px solid #9b59b6' }}>
-          <h3 className="card-title">AI Form Generator</h3>
+          <h3 className="card-title">{t('formDesigner.aiFormGenerator')}</h3>
           <p style={{ color: '#666', marginBottom: '0.5rem' }}>
-            Describe the form you want to create in natural language
+            {t('formDesigner.aiFormHint')}
           </p>
           <textarea
             className="form-textarea"
             value={aiDescription}
             onChange={(e) => setAiDescription(e.target.value)}
-            placeholder="e.g., A contact form with name, email, phone, and a message textarea"
+            placeholder={t('formDesigner.aiFormPlaceholder')}
             rows={3}
           />
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
             <button className="btn btn-primary" onClick={handleAiGenerate} disabled={aiLoading || !aiDescription.trim()}>
-              {aiLoading ? 'Generating...' : 'Generate Fields'}
+              {aiLoading ? t('formDesigner.generating') : t('formDesigner.generateFields')}
             </button>
             <button className="btn btn-secondary" onClick={() => { setShowAiDialog(false); setAiDescription('') }}>
-              Cancel
+              {t('formDesigner.cancel')}
             </button>
           </div>
         </div>
       )}
 
       <div className="card-header">
-        <h2>Form Designer</h2>
+        <h2>{t('formDesigner.title')}</h2>
         <p style={{ color: '#7f8c8d', fontSize: '0.9rem', margin: '0.25rem 0 1rem' }}>
-          Define input fields for portal entry forms. These are distinct from Custom Fields
-          (admin/fields) and CMDB Type Fields (cmdb/types).
+          {t('formDesigner.subtitle')}
         </p>
         {canDevelop && (
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button className="btn btn-secondary" onClick={() => { setShowAiDialog(true) }}>
-              AI Assist
+              {t('formDesigner.aiAssist')}
             </button>
             <button className="btn btn-primary" onClick={() => { if (showEditor) { setSearchParams({}) } else { setSearchParams({ editing: '1' }); resetEditor() } }}>
-              {showEditor ? 'Cancel' : '+ New Form'}
+              {showEditor ? t('formDesigner.cancel') : t('formDesigner.newForm')}
             </button>
           </div>
         )}
@@ -788,10 +789,10 @@ export const FormDesigner: React.FC = () => {
         <div className="card" style={{ border: selectedForm ? '3px solid #27ae60' : '3px solid #3498db' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <h3 className="card-title" style={{ margin: 0 }}>
-              {selectedForm ? `Edit Form: ${selectedForm.name}` : 'Create New Form'}
+              {selectedForm ? t('formDesigner.editForm', { name: selectedForm.name }) : t('formDesigner.createNewForm')}
               {selectedForm && (
                 <span className={`badge ${selectedForm.is_published ? 'badge-success' : 'badge-warning'}`} style={{ marginLeft: '0.75rem' }}>
-                  {selectedForm.is_published ? 'Published' : 'Draft'}
+                  {selectedForm.is_published ? t('formDesigner.published') : t('formDesigner.draft')}
                 </span>
               )}
             </h3>
@@ -800,42 +801,42 @@ export const FormDesigner: React.FC = () => {
                 className={`btn btn-sm ${view === 'editor' ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setView('editor')}
               >
-                Editor
+                {t('formDesigner.editor')}
               </button>
               <button
                 className={`btn btn-sm ${view === 'preview' ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setView('preview')}
               >
-                Preview
+                {t('formDesigner.preview')}
               </button>
               <span style={{ width: 1, background: '#ddd', margin: '0 0.25rem' }} />
               <button
                 className={`btn btn-sm ${formColumns === 1 ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setFormColumns(1)}
-                title="Single column"
+                title={t('formDesigner.col1Title')}
               >
-                1 Col
+                {t('formDesigner.col1')}
               </button>
               <button
                 className={`btn btn-sm ${formColumns === 2 ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setFormColumns(2)}
-                title="Two columns"
+                title={t('formDesigner.col2Title')}
               >
-                2 Col
+                {t('formDesigner.col2')}
               </button>
               <button
                 className={`btn btn-sm ${formColumns === 3 ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setFormColumns(3)}
-                title="Three columns"
+                title={t('formDesigner.col3Title')}
               >
-                3 Col
+                {t('formDesigner.col3')}
               </button>
               <button
                 className={`btn btn-sm ${formColumns === 4 ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setFormColumns(4)}
-                title="Four columns"
+                title={t('formDesigner.col4Title')}
               >
-                4 Col
+                {t('formDesigner.col4')}
               </button>
             </div>
           </div>
@@ -845,7 +846,7 @@ export const FormDesigner: React.FC = () => {
           ) : (
             <>
               <div className="form-group">
-                <label className="form-label">Form Name</label>
+                <label className="form-label">{t('formDesigner.formName')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -855,7 +856,7 @@ export const FormDesigner: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Description</label>
+                <label className="form-label">{t('formDesigner.description')}</label>
                 <textarea
                   className="form-textarea"
                   value={newForm.description}
@@ -864,7 +865,7 @@ export const FormDesigner: React.FC = () => {
               </div>
 
               <h4 style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
-                Fields ({fields.length})
+                {t('formDesigner.fieldsCount', { count: fields.length })}
               </h4>
 
               {/* AI Suggest Fields Panel */}
@@ -872,12 +873,12 @@ export const FormDesigner: React.FC = () => {
                 <div style={{ marginBottom: '1rem' }}>
                   {!showAiSuggest ? (
                     <button className="btn btn-sm btn-secondary" onClick={() => setShowAiSuggest(true)}>
-                      AI Suggest Fields
+                      {t('formDesigner.aiSuggestFields')}
                     </button>
                   ) : (
                     <div style={{ padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                        <strong>AI Suggest Fields</strong>
+                        <strong>{t('formDesigner.aiSuggestFields')}</strong>
                         <button className="btn btn-sm btn-secondary" onClick={() => { setShowAiSuggest(false); setAiSuggestedFields([]) }}>✕</button>
                       </div>
                       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
@@ -886,7 +887,7 @@ export const FormDesigner: React.FC = () => {
                           type="text"
                           value={aiSuggestPrompt}
                           onChange={(e) => setAiSuggestPrompt(e.target.value)}
-                          placeholder="Describe fields to add..."
+                          placeholder={t('formDesigner.aiSuggestPlaceholder')}
                           style={{ flex: 1 }}
                         />
                         <button
@@ -894,12 +895,12 @@ export const FormDesigner: React.FC = () => {
                           onClick={handleAiSuggestFields}
                           disabled={aiSuggestLoading || !aiSuggestPrompt.trim()}
                         >
-                          {aiSuggestLoading ? '...' : 'Suggest'}
+                          {aiSuggestLoading ? '...' : t('formDesigner.suggest')}
                         </button>
                       </div>
                       {aiSuggestedFields.length > 0 && (
                         <div>
-                          <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: '0.5rem' }}>Suggested fields (click + to add):</p>
+                          <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: '0.5rem' }}>{t('formDesigner.suggestedFields')}</p>
                           {aiSuggestedFields.map((f, i) => (
                             <div key={i} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', padding: '0.35rem 0', borderBottom: '1px solid #eee' }}>
                               <button className="btn btn-sm btn-success" onClick={() => { setFields([...fields, { ...f, name: f.name + '_' + (Date.now()) }]); setAiSuggestedFields(aiSuggestedFields.filter((_, idx) => idx !== i)) }}>+</button>
@@ -931,9 +932,9 @@ export const FormDesigner: React.FC = () => {
                   onDragEnd={() => { setDragIndex(null); setDragOverIndex(null) }}
                   >
                     <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginBottom: '0.5rem' }}>
-                      <span style={{ cursor: 'grab', color: '#999', fontSize: '1.2rem', paddingBottom: '0.5rem' }} title="Drag to reorder">⋮⋮</span>
+                      <span style={{ cursor: 'grab', color: '#999', fontSize: '1.2rem', paddingBottom: '0.5rem' }} title={t('formDesigner.dragToReorder')}>⋮⋮</span>
                       <div style={{ flex: 1 }}>
-                        <label className="form-label" style={{ fontSize: '0.75rem' }}>Field Name</label>
+                        <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.fieldName')}</label>
                         <input
                           type="text"
                           className="form-input"
@@ -942,7 +943,7 @@ export const FormDesigner: React.FC = () => {
                         />
                       </div>
                       <div style={{ flex: 2 }}>
-                        <label className="form-label" style={{ fontSize: '0.75rem' }}>Display Title</label>
+                        <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.displayTitle')}</label>
                         <input
                           type="text"
                           className="form-input"
@@ -958,8 +959,8 @@ export const FormDesigner: React.FC = () => {
                         onChange={(e) => handleUpdateField(index, { source: e.target.value as 'form' | 'reference', ref_table: '', ref_column: '' })}
                         style={{ flex: 1 }}
                       >
-                        <option value="form">New Field</option>
-                        <option value="reference">Reference Existing</option>
+                        <option value="form">{t('formDesigner.newField')}</option>
+                        <option value="reference">{t('formDesigner.referenceExisting')}</option>
                       </select>
                       {field.source === 'reference' && (
                         <>
@@ -969,7 +970,7 @@ export const FormDesigner: React.FC = () => {
                             onChange={(e) => handleUpdateField(index, { ref_table: e.target.value, ref_column: '' })}
                             style={{ flex: 1 }}
                           >
-                            <option value="">Select Table...</option>
+                            <option value="">{t('formDesigner.selectTable')}</option>
                             {tableSchemas?.map(t => (
                               <option key={t.table} value={t.table}>{t.display_name}</option>
                             ))}
@@ -981,13 +982,13 @@ export const FormDesigner: React.FC = () => {
                             style={{ flex: 1 }}
                             disabled={!field.ref_table}
                           >
-                            <option value="">Select Column...</option>
+                            <option value="">{t('formDesigner.selectColumn')}</option>
                             {field.ref_table && tableSchemas?.find(t => t.table === field.ref_table)?.native_columns.map(c => (
                               <option key={c.name} value={c.name}>{c.name} ({c.type})</option>
                             ))}
                           </select>
                           <small style={{ display: 'block', color: '#7f8c8d', fontSize: '0.7rem', marginTop: '0.25rem' }}>
-                            Record ID will be resolved from workflow context at runtime
+                            {t('formDesigner.recordIdHint')}
                           </small>
                         </>
                       )}
@@ -998,18 +999,18 @@ export const FormDesigner: React.FC = () => {
                           onChange={(e) => handleUpdateField(index, { type: e.target.value as any })}
                           style={{ flex: 1 }}
                         >
-                          {FIELD_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                          {FIELD_TYPES.map(ft => <option key={ft.value} value={ft.value}>{t(ft.labelKey)}</option>)}
                         </select>
                       )}
                       
                       {/* Lookup configuration */}
                       {field.type === 'lookup' && field.lookup_config && (
                         <div style={{ marginTop: '0.5rem', padding: '0.75rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px', gridColumn: '1 / -1' }}>
-                          <h5 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>Lookup Configuration</h5>
+                          <h5 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>{t('formDesigner.lookupConfig')}</h5>
                           
                           <div className="grid grid-2" style={{ marginBottom: '0.5rem' }}>
                             <div className="form-group" style={{ marginBottom: 0 }}>
-                              <label className="form-label" style={{ fontSize: '0.75rem' }}>Search Target</label>
+                              <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.searchTarget')}</label>
                               <select
                                 className="form-input"
                                 value={field.lookup_config.target_type}
@@ -1017,14 +1018,14 @@ export const FormDesigner: React.FC = () => {
                                   lookup_config: { ...field.lookup_config, target_type: e.target.value as any }
                                 })}
                               >
-                                <option value="users">Users</option>
-                                <option value="ci_items">CI Items</option>
-                                <option value="custom">Custom</option>
+                                <option value="users">{t('formDesigner.targetUsers')}</option>
+                                <option value="ci_items">{t('formDesigner.targetCiItems')}</option>
+                                <option value="custom">{t('formDesigner.targetCustom')}</option>
                               </select>
                             </div>
                             
                             <div className="form-group" style={{ marginBottom: 0 }}>
-                              <label className="form-label" style={{ fontSize: '0.75rem' }}>Search Field</label>
+                              <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.searchField')}</label>
                               <input
                                 type="text"
                                 className="form-input"
@@ -1032,14 +1033,14 @@ export const FormDesigner: React.FC = () => {
                                 onChange={(e) => handleUpdateField(index, { 
                                   lookup_config: { ...field.lookup_config, search_field: e.target.value }
                                 })}
-                                placeholder="e.g., username, name, email"
+                                placeholder={t('formDesigner.searchFieldPlaceholder')}
                               />
                             </div>
                           </div>
                           
                           <div className="grid grid-2" style={{ marginBottom: '0.5rem' }}>
                             <div className="form-group" style={{ marginBottom: 0 }}>
-                              <label className="form-label" style={{ fontSize: '0.75rem' }}>Display Field</label>
+                              <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.displayField')}</label>
                               <input
                                 type="text"
                                 className="form-input"
@@ -1047,7 +1048,7 @@ export const FormDesigner: React.FC = () => {
                                 onChange={(e) => handleUpdateField(index, { 
                                   lookup_config: { ...field.lookup_config, display_field: e.target.value }
                                 })}
-                                placeholder="e.g., full_name, name"
+                                placeholder={t('formDesigner.displayFieldPlaceholder')}
                               />
                             </div>
                             
@@ -1060,13 +1061,13 @@ export const FormDesigner: React.FC = () => {
                                     lookup_config: { ...field.lookup_config, auto_fill: e.target.checked }
                                   })}
                                 />
-                                Auto-fill related fields
+                                {t('formDesigner.autoFill')}
                               </label>
                             </div>
                           </div>
                           
                           <div className="form-group" style={{ marginBottom: 0 }}>
-                            <label className="form-label" style={{ fontSize: '0.75rem' }}>Result Fields (comma-separated)</label>
+                            <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.resultFields')}</label>
                             <input
                               type="text"
                               className="form-input"
@@ -1074,9 +1075,9 @@ export const FormDesigner: React.FC = () => {
                               onChange={(e) => handleUpdateField(index, { 
                                 lookup_config: { ...field.lookup_config, result_fields: e.target.value.split(',').map(s => s.trim()).filter(Boolean) }
                               })}
-                              placeholder="e.g., email, phone, department"
+                              placeholder={t('formDesigner.resultFieldsPlaceholder')}
                             />
-                            <small style={{ fontSize: '0.7rem', color: '#666' }}>Fields to pull into the form when lookup succeeds</small>
+                            <small style={{ fontSize: '0.7rem', color: '#666' }}>{t('formDesigner.resultFieldsHint')}</small>
                           </div>
                         </div>
                       )}
@@ -1089,12 +1090,12 @@ export const FormDesigner: React.FC = () => {
                           onChange={(e) => handleUpdateField(index, { required: e.target.checked })}
                           disabled={field.source === 'reference'}
                         />
-                        Required
+                        {t('formDesigner.required')}
                       </label>
                     )}
                     {field.type !== 'info' && (
                       <div style={{ flex: 2 }}>
-                        <label className="form-label" style={{ fontSize: '0.75rem' }}>Description</label>
+                        <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.description')}</label>
                         <input
                           type="text"
                           className="form-input"
@@ -1105,7 +1106,7 @@ export const FormDesigner: React.FC = () => {
                     )}
                     {field.type === 'select' && (
                       <span className="badge badge-info" style={{ flex: 1, textAlign: 'center' }}>
-                        {field.options?.length || 0} options
+                        {t('formDesigner.optionsCount', { count: field.options?.length || 0 })}
                       </span>
                     )}
                   {field.type === 'info' && (
@@ -1115,9 +1116,9 @@ export const FormDesigner: React.FC = () => {
                         onChange={(e) => handleUpdateField(index, { text_align: e.target.value as any })}
                         style={{ flex: 1 }}
                       >
-                        <option value="left">Align Left</option>
-                        <option value="center">Align Center</option>
-                        <option value="right">Align Right</option>
+                        <option value="left">{t('formDesigner.alignLeft')}</option>
+                        <option value="center">{t('formDesigner.alignCenter')}</option>
+                        <option value="right">{t('formDesigner.alignRight')}</option>
                       </select>
                     )}
                     <select
@@ -1126,12 +1127,12 @@ export const FormDesigner: React.FC = () => {
                       onChange={(e) => handleUpdateField(index, { display_size: e.target.value as any })}
                       style={{ flex: 1 }}
                     >
-                      {DISPLAY_SIZES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      {DISPLAY_SIZES.map(s => <option key={s.value} value={s.value}>{t(s.labelKey)}</option>)}
                     </select>
                   </div>
                   {field.type === 'select' && (
                     <div style={{ marginTop: '0.5rem', padding: '0.5rem', background: 'var(--surface-alt)', borderRadius: '6px' }}>
-                      <label className="form-label">Options</label>
+                      <label className="form-label">{t('formDesigner.options')}</label>
                       {(field.options || []).map((opt, oi) => (
                         <div key={oi} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.35rem', alignItems: 'center' }}>
                           <input
@@ -1141,11 +1142,11 @@ export const FormDesigner: React.FC = () => {
                             onChange={(e) => updateFieldOption(index, oi, e.target.value)}
                             style={{ flex: 1 }}
                           />
-                          <button type="button" className="btn btn-sm btn-danger" onClick={() => removeFieldOption(index, oi)} title="Remove option">✕</button>
+                          <button type="button" className="btn btn-sm btn-danger" onClick={() => removeFieldOption(index, oi)} title={t('formDesigner.removeOption')}>✕</button>
                         </div>
                       ))}
                       <button type="button" className="btn btn-sm btn-secondary" onClick={() => addFieldOption(index)}>
-                        + Add Option
+                        {t('formDesigner.addOption')}
                       </button>
                     </div>
                   )}
@@ -1153,7 +1154,7 @@ export const FormDesigner: React.FC = () => {
                     <div style={{ marginTop: '0.5rem' }}>
                       <textarea
                         className="form-textarea"
-                        placeholder="Enter your informational text here..."
+                        placeholder={t('formDesigner.infoPlaceholder')}
                         value={field.content || ''}
                         onChange={(e) => handleUpdateField(index, { content: e.target.value })}
                         rows={3}
@@ -1169,7 +1170,7 @@ export const FormDesigner: React.FC = () => {
                         onChange={(e) => handleUpdateField(index, { data_size: e.target.value as any })}
                         style={{ flex: 1 }}
                       >
-                        {DATA_SIZES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                        {DATA_SIZES.map(s => <option key={s.value} value={s.value}>{t(s.labelKey)}</option>)}
                       </select>
                     )}
                     {field.type !== 'info' && formColumns > 1 && (
@@ -1180,13 +1181,13 @@ export const FormDesigner: React.FC = () => {
                         style={{ flex: 1 }}
                       >
                         {Array.from({ length: formColumns }, (_, i) => (
-                          <option key={i} value={i}>Column {i + 1}</option>
+                          <option key={i} value={i}>{t('formDesigner.columnN', { number: i + 1 })}</option>
                         ))}
                       </select>
                     )}
                     {field.type !== 'info' && <div style={{ flex: formColumns > 1 ? 0 : 1 }} />}
                     <button className="btn btn-sm btn-danger" onClick={() => handleRemoveField(index)}>
-                      Remove
+                      {t('formDesigner.remove')}
                     </button>
                   </div>
                 </div>
@@ -1194,13 +1195,13 @@ export const FormDesigner: React.FC = () => {
 
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                 <button className="btn btn-secondary" onClick={handleAddField}>
-                  + Add Field
+                  {t('formDesigner.addField')}
                 </button>
                 <button className="btn btn-primary" onClick={() => setShowLibraryPicker(true)}>
-                  📚 Add from Library
+                  {t('formDesigner.addFromLibrary')}
                 </button>
                 <button className="btn btn-primary" onClick={handleSaveSchema}>
-                  Save Schema
+                  {t('formDesigner.saveSchema')}
                 </button>
               </div>
             </>
@@ -1208,25 +1209,25 @@ export const FormDesigner: React.FC = () => {
 
           <div style={{ marginTop: '1.5rem', display: 'flex', gap: '1rem' }}>
             <button className="btn btn-success" onClick={handleSave} disabled={!newForm.name}>
-              {selectedForm ? 'Save Changes' : 'Create Form'}
+              {selectedForm ? t('formDesigner.saveChanges') : t('formDesigner.createForm')}
             </button>
             {selectedForm && (
               <button
                 className={`btn ${selectedForm.is_published ? 'btn-warning' : 'btn-success'}`}
                 onClick={selectedForm.is_published ? handleUnpublish : handlePublish}
               >
-                {selectedForm.is_published ? 'Unpublish' : 'Publish'}
+                {selectedForm.is_published ? t('formDesigner.unpublish') : t('formDesigner.publish')}
               </button>
             )}
             {selectedForm && canDevelop && (
               <button
                 className="btn btn-secondary"
                 onClick={() => {
-                  setTemplateName(`${selectedForm.name} Template`)
+                  setTemplateName(t('formDesigner.templateDefaultName', { name: selectedForm.name }))
                   setShowSaveTemplate(true)
                 }}
               >
-                Save as Template
+                {t('formDesigner.saveAsTemplate')}
               </button>
             )}
             {selectedForm && user?.role === 'admin' && (
@@ -1236,8 +1237,8 @@ export const FormDesigner: React.FC = () => {
                   style={{ width: 'auto' }}
                   value={formPromoteEnv}
                   onChange={(e) => setFormPromoteEnv(e.target.value)}
-                  aria-label="Form promotion target environment"
-                  title="Target environment for promotion"
+                  aria-label={t('formDesigner.promoteEnvLabel')}
+                  title={t('formDesigner.promoteEnvTitle')}
                 >
                   <option value="test">test</option>
                   <option value="staging">staging</option>
@@ -1248,7 +1249,7 @@ export const FormDesigner: React.FC = () => {
                   onClick={() => { setFormPromoteMessage(''); promoteFormMutation.mutate(formPromoteEnv) }}
                   disabled={promoteFormMutation.isPending}
                 >
-                  {promoteFormMutation.isPending ? 'Promoting...' : 'Promote'}
+                  {promoteFormMutation.isPending ? t('formDesigner.promoting') : t('formDesigner.promote')}
                 </button>
               </>
             )}
@@ -1258,7 +1259,7 @@ export const FormDesigner: React.FC = () => {
           )}
           {selectedForm && (
             <small style={{ color: '#666', display: 'block', marginTop: '0.5rem' }}>
-              Save stores your draft changes. Publish makes the form available to users and selectable in workflows.
+              {t('formDesigner.savePublishHint')}
             </small>
           )}
         </div>
@@ -1269,28 +1270,28 @@ export const FormDesigner: React.FC = () => {
           <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-                <label className="form-label">Search</label>
+                <label className="form-label">{t('formDesigner.search')}</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Search forms by name or description..."
+                  placeholder={t('formDesigner.searchPlaceholder')}
                   value={formSearch}
                   onChange={(e) => setFormSearch(e.target.value)}
                 />
               </div>
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">Status</label>
+                <label className="form-label">{t('formDesigner.status')}</label>
                 <select
                   className="form-select"
                   value={formStatusFilter}
                   onChange={(e) => setFormStatusFilter(e.target.value)}
                   style={{ minWidth: '150px' }}
                 >
-                  <option value="active">Active</option>
-                  <option value="deactivated">Deactivated</option>
-                  <option value="published">Published</option>
-                  <option value="draft">Draft</option>
-                  <option value="">All</option>
+                  <option value="active">{t('formDesigner.statusActive')}</option>
+                  <option value="deactivated">{t('formDesigner.statusDeactivated')}</option>
+                  <option value="published">{t('formDesigner.statusPublished')}</option>
+                  <option value="draft">{t('formDesigner.statusDraft')}</option>
+                  <option value="">{t('formDesigner.statusAll')}</option>
                 </select>
               </div>
               {(formSearch || formStatusFilter !== 'active') && (
@@ -1299,7 +1300,7 @@ export const FormDesigner: React.FC = () => {
                   onClick={() => { setFormSearch(''); setFormStatusFilter('active') }}
                   style={{ marginBottom: 0 }}
                 >
-                  Clear
+                  {t('formDesigner.clear')}
                 </button>
               )}
             </div>
@@ -1307,20 +1308,20 @@ export const FormDesigner: React.FC = () => {
 
           {canDevelop && templates.length > 0 && (
             <div className="card" style={{ marginBottom: '1rem' }}>
-              <h3 style={{ marginTop: 0 }}>Form Templates</h3>
+              <h3 style={{ marginTop: 0 }}>{t('formDesigner.formTemplates')}</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                Start a new form from a saved template. Templates store a copy of the form schema.
+                {t('formDesigner.templatesHint')}
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.75rem' }}>
-                {templates.map((t) => (
-                  <div key={t.id} style={{ border: '1px solid var(--border)', borderRadius: '6px', padding: '0.75rem' }}>
-                    <strong>{t.name}</strong>{' '}
-                    {t.category && <span className="badge badge-info">{t.category}</span>}
-                    {t.description && (
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0.35rem 0' }}>{t.description}</div>
+                {templates.map((tpl) => (
+                  <div key={tpl.id} style={{ border: '1px solid var(--border)', borderRadius: '6px', padding: '0.75rem' }}>
+                    <strong>{tpl.name}</strong>{' '}
+                    {tpl.category && <span className="badge badge-info">{tpl.category}</span>}
+                    {tpl.description && (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0.35rem 0' }}>{tpl.description}</div>
                     )}
-                    <button className="btn btn-sm btn-primary" onClick={() => applyTemplate(t)}>
-                      Use Template
+                    <button className="btn btn-sm btn-primary" onClick={() => applyTemplate(tpl)}>
+                      {t('formDesigner.useTemplate')}
                     </button>
                   </div>
                 ))}
@@ -1332,12 +1333,12 @@ export const FormDesigner: React.FC = () => {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Description</th>
-                  <th>Version</th>
-                  <th>Environment</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>{t('formDesigner.colName')}</th>
+                  <th>{t('formDesigner.colDescription')}</th>
+                  <th>{t('formDesigner.colVersion')}</th>
+                  <th>{t('formDesigner.colEnvironment')}</th>
+                  <th>{t('formDesigner.colStatus')}</th>
+                  <th>{t('formDesigner.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1365,7 +1366,7 @@ export const FormDesigner: React.FC = () => {
                       </td>
                       <td>
                         <span className={`badge ${form.is_published ? 'badge-success' : 'badge-warning'}`}>
-                          {form.is_published ? 'Published' : 'Draft'}
+                          {form.is_published ? t('formDesigner.published') : t('formDesigner.draft')}
                         </span>
                       </td>
                       <td>
@@ -1376,13 +1377,13 @@ export const FormDesigner: React.FC = () => {
                               onClick={() => loadFormForEdit(form)}
                               style={{ marginRight: '0.5rem' }}
                             >
-                              Edit
+                              {t('formDesigner.edit')}
                             </button>
                             <button
                               className="btn btn-sm btn-warning"
                               onClick={() => deleteFormMutation.mutate(form.id)}
                             >
-                              Deactivate
+                              {t('formDesigner.deactivate')}
                             </button>
                           </>
                         )}
@@ -1403,7 +1404,7 @@ export const FormDesigner: React.FC = () => {
               return true
             }).length === 0 && (
               <div style={{ textAlign: 'center', padding: '2rem', color: '#7f8c8d' }}>
-                No forms match your filters.
+                {t('formDesigner.noFormsMatch')}
               </div>
             )}
           </div>
@@ -1417,7 +1418,7 @@ export const FormDesigner: React.FC = () => {
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setShowSaveTemplate(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title">Save Form as Template</h3>
+            <h3 className="card-title">{t('formDesigner.saveTemplateTitle')}</h3>
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -1425,7 +1426,7 @@ export const FormDesigner: React.FC = () => {
               }}
             >
               <div className="form-group">
-                <label htmlFor="tpl-name">Template name *</label>
+                <label htmlFor="tpl-name">{t('formDesigner.templateNameLabel')}</label>
                 <input
                   id="tpl-name"
                   className="form-input"
@@ -1435,7 +1436,7 @@ export const FormDesigner: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="tpl-category">Category</label>
+                <label htmlFor="tpl-category">{t('formDesigner.categoryLabel')}</label>
                 <input
                   id="tpl-category"
                   className="form-input"
@@ -1446,10 +1447,10 @@ export const FormDesigner: React.FC = () => {
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                 <button type="submit" className="btn btn-primary" disabled={saveTemplateMutation.isPending || !templateName.trim()}>
-                  {saveTemplateMutation.isPending ? 'Saving...' : 'Save Template'}
+                  {saveTemplateMutation.isPending ? t('formDesigner.saving') : t('formDesigner.saveTemplate')}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowSaveTemplate(false)}>
-                  Cancel
+                  {t('formDesigner.cancel')}
                 </button>
               </div>
             </form>
@@ -1464,10 +1465,10 @@ export const FormDesigner: React.FC = () => {
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
           <div style={{ backgroundColor: 'var(--surface)', borderRadius: '8px', padding: '2rem', maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
-            <h3 style={{ marginTop: 0 }}>Add Field from Library</h3>
+            <h3 style={{ marginTop: 0 }}>{t('formDesigner.addFieldFromLibrary')}</h3>
             <input
               type="text"
-              placeholder="Search library fields..."
+              placeholder={t('formDesigner.searchLibrary')}
               value={librarySearch}
               onChange={(e) => setLibrarySearch(e.target.value)}
               style={{ width: '100%', padding: '0.5rem', marginBottom: '1rem', boxSizing: 'border-box' }}
@@ -1486,16 +1487,16 @@ export const FormDesigner: React.FC = () => {
                       <small style={{ marginLeft: '0.5rem', color: '#666' }}>({field.key})</small>
                       <div style={{ fontSize: '0.85rem', color: '#888' }}>{field.field_type}</div>
                     </div>
-                    <button className="btn btn-sm btn-primary">Add</button>
+                    <button className="btn btn-sm btn-primary">{t('formDesigner.add')}</button>
                   </div>
                 ))
               }
             </div>
             {libraryFields.length === 0 && (
-              <p style={{ color: '#666', textAlign: 'center' }}>No fields in library yet. Create some in Admin → Field Library.</p>
+              <p style={{ color: '#666', textAlign: 'center' }}>{t('formDesigner.libraryEmpty')}</p>
             )}
             <div style={{ marginTop: '1rem', textAlign: 'right' }}>
-              <button className="btn btn-secondary" onClick={() => setShowLibraryPicker(false)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => setShowLibraryPicker(false)}>{t('formDesigner.cancel')}</button>
             </div>
           </div>
         </div>

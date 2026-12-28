@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { dataFieldApi, workflowApi, dataQueryApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface CustomField {
   id: number
@@ -30,30 +31,30 @@ interface FieldFormData {
 }
 
 const FIELD_TYPES = [
-  { value: 'string', label: 'Text (Short)' },
-  { value: 'text', label: 'Text (Long)' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'date', label: 'Date' },
-  { value: 'datetime', label: 'Date & Time' },
-  { value: 'select', label: 'Dropdown (Select)' },
-  { value: 'email', label: 'Email' },
-  { value: 'url', label: 'URL' },
-  { value: 'currency', label: 'Currency' },
-  { value: 'relationship', label: 'Relationship (Link to another table)' },
+  { value: 'string', labelKey: 'fields.typeString' },
+  { value: 'text', labelKey: 'fields.typeText' },
+  { value: 'number', labelKey: 'fields.typeNumber' },
+  { value: 'boolean', labelKey: 'fields.typeBoolean' },
+  { value: 'date', labelKey: 'fields.typeDate' },
+  { value: 'datetime', labelKey: 'fields.typeDatetime' },
+  { value: 'select', labelKey: 'fields.typeSelect' },
+  { value: 'email', labelKey: 'fields.typeEmail' },
+  { value: 'url', labelKey: 'fields.typeUrl' },
+  { value: 'currency', labelKey: 'fields.typeCurrency' },
+  { value: 'relationship', labelKey: 'fields.typeRelationship' },
 ]
 
 const TARGET_TABLES = [
-  { value: 'tasks', label: 'Tasks' },
-  { value: 'workflow_runs', label: 'Workflow Runs' },
-  { value: 'step_instances', label: 'Step Instances' },
-  { value: 'users', label: 'Users' },
-  { value: 'groups', label: 'Groups' },
-  { value: 'form_submissions', label: 'Form Submissions' },
-  { value: 'workflows', label: 'Workflows' },
-  { value: 'workflow_steps', label: 'Workflow Steps' },
-  { value: 'forms', label: 'Forms' },
-  { value: 'schedules', label: 'Schedules' },
+  { value: 'tasks', labelKey: 'fields.tableTasks' },
+  { value: 'workflow_runs', labelKey: 'fields.tableWorkflowRuns' },
+  { value: 'step_instances', labelKey: 'fields.tableStepInstances' },
+  { value: 'users', labelKey: 'fields.tableUsers' },
+  { value: 'groups', labelKey: 'fields.tableGroups' },
+  { value: 'form_submissions', labelKey: 'fields.tableFormSubmissions' },
+  { value: 'workflows', labelKey: 'fields.tableWorkflows' },
+  { value: 'workflow_steps', labelKey: 'fields.tableWorkflowSteps' },
+  { value: 'forms', labelKey: 'fields.tableForms' },
+  { value: 'schedules', labelKey: 'fields.tableSchedules' },
 ]
 
 const emptyForm: FieldFormData = {
@@ -68,6 +69,7 @@ const emptyForm: FieldFormData = {
 }
 
 export const FieldManager: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [selectedTable, setSelectedTable] = useState<string>('all')
   const [showForm, setShowForm] = useState(false)
@@ -117,7 +119,7 @@ export const FieldManager: React.FC = () => {
     queryKey: ['data-tables'],
     queryFn: async () => {
       const res = await dataQueryApi.listTables()
-      return res.data as Array<{ table: string; display_name: string; native_columns: Array<{ name: string; type: string }>; custom_fields: Array<{ field_key: string; label: string }> }>
+      return (res.data.tables || res.data) as Array<{ table: string; display_name: string; native_columns: Array<{ name: string; type: string }>; custom_fields: Array<{ field_key: string; label: string }> }>
     },
     enabled: showForm,
   })
@@ -144,7 +146,7 @@ export const FieldManager: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create field')
+      setError(err.response?.data?.detail || t('fields.createFailed'))
     },
   })
 
@@ -156,7 +158,7 @@ export const FieldManager: React.FC = () => {
       setError('')
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update field')
+      setError(err.response?.data?.detail || t('fields.updateFailed'))
     },
   })
 
@@ -166,7 +168,7 @@ export const FieldManager: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['custom-fields'] })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to delete field')
+      setError(err.response?.data?.detail || t('fields.deleteFailed'))
     },
   })
 
@@ -257,18 +259,17 @@ export const FieldManager: React.FC = () => {
   const hasNativeConflict = !!(formData.field_key && nativeColumnNames.includes(formData.field_key))
   const hasCustomConflict = !!(formData.field_key && !editingId && customFieldKeys.includes(formData.field_key))
 
-  if (isLoading) return <div className="loading">Loading fields...</div>
+  if (isLoading) return <div className="loading">{t('fields.loading')}</div>
 
   return (
     <div>
       <div className="card-header">
-        <h2>Custom Field Manager</h2>
+        <h2>{t('fields.title')}</h2>
         <p style={{ color: '#7f8c8d', fontSize: '0.9rem', margin: '0.25rem 0 1rem' }}>
-          Add key-value fields to tables (CI items, form submissions, workflow runs).
-          These are separate from Form schema fields and CMDB type field definitions.
+          {t('fields.subtitle')}
         </p>
         <button className="btn btn-primary" onClick={() => { resetForm(); setShowForm(true); }}>
-          + New Field
+          {t('fields.newField')}
         </button>
       </div>
 
@@ -276,34 +277,34 @@ export const FieldManager: React.FC = () => {
 
       <div className="card">
         <div style={{ marginBottom: '1rem' }}>
-          <label className="form-label">Filter by Table</label>
+          <label className="form-label">{t('fields.filterByTable')}</label>
           <select
             className="form-select"
             value={selectedTable}
             onChange={(e) => setSelectedTable(e.target.value)}
             style={{ maxWidth: '300px' }}
           >
-            <option value="all">All Tables</option>
-            {TARGET_TABLES.map(t => (
-              <option key={t.value} value={t.value}>{t.label}</option>
+            <option value="all">{t('fields.allTables')}</option>
+            {TARGET_TABLES.map(tbl => (
+              <option key={tbl.value} value={tbl.value}>{t(tbl.labelKey)}</option>
             ))}
           </select>
         </div>
 
         {(fields?.length || 0) === 0 ? (
-          <p style={{ color: '#7f8c8d', padding: '1rem' }}>No custom fields defined yet. Click "+ New Field" to create one.</p>
+          <p style={{ color: '#7f8c8d', padding: '1rem' }}>{t('fields.noFields')}</p>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Field Key</th>
-                <th>Label</th>
-                <th>Type</th>
-                <th>Table</th>
-                <th>Scope</th>
-                <th>Required</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th>{t('fields.colFieldKey')}</th>
+                <th>{t('fields.colLabel')}</th>
+                <th>{t('fields.colType')}</th>
+                <th>{t('fields.colTable')}</th>
+                <th>{t('fields.colScope')}</th>
+                <th>{t('fields.colRequired')}</th>
+                <th>{t('fields.colStatus')}</th>
+                <th>{t('fields.colActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -312,23 +313,23 @@ export const FieldManager: React.FC = () => {
                   <td style={{ fontFamily: 'monospace' }}>{field.field_key}</td>
                   <td>{field.label}</td>
                   <td><span className="badge badge-info">{field.field_type}</span></td>
-                  <td>{TARGET_TABLES.find(t => t.value === field.target_table)?.label || field.target_table}</td>
+                  <td>{TARGET_TABLES.find(tbl => tbl.value === field.target_table) ? t(TARGET_TABLES.find(tbl => tbl.value === field.target_table)!.labelKey) : field.target_table}</td>
                   <td>
                     {field.scope === 'global' ? (
-                      <span className="badge badge-success">Global</span>
+                      <span className="badge badge-success">{t('fields.global')}</span>
                     ) : (
-                      <span className="badge badge-warning">Workflow #{field.scope_id}</span>
+                      <span className="badge badge-warning">{t('fields.workflowHash', { id: field.scope_id ?? '' })}</span>
                     )}
                   </td>
-                  <td>{field.is_required ? 'Yes' : 'No'}</td>
+                  <td>{field.is_required ? t('fields.yes') : t('fields.no')}</td>
                   <td>
                     <span className={`badge ${field.is_active ? 'badge-success' : 'badge-danger'}`}>
-                      {field.is_active ? 'Active' : 'Inactive'}
+                      {field.is_active ? t('fields.active') : t('fields.inactive')}
                     </span>
                   </td>
                   <td>
                     <button className="btn btn-sm btn-primary" style={{ marginRight: '0.5rem' }} onClick={() => startEdit(field)}>
-                      Edit
+                      {t('fields.edit')}
                     </button>
                     <button
                       className={`btn btn-sm ${field.is_active ? 'btn-warning' : 'btn-success'}`}
@@ -337,7 +338,7 @@ export const FieldManager: React.FC = () => {
                         data: { is_active: !field.is_active } as any
                       })}
                     >
-                      {field.is_active ? 'Deactivate' : 'Activate'}
+                      {field.is_active ? t('fields.deactivate') : t('fields.activate')}
                     </button>
                   </td>
                 </tr>
@@ -349,16 +350,16 @@ export const FieldManager: React.FC = () => {
 
       {showForm && (
         <div className="card" style={{ borderTop: '3px solid #3498db' }}>
-          <h3 className="card-title">{editingId ? 'Edit Field' : 'Create New Field'}</h3>
+          <h3 className="card-title">{editingId ? t('fields.editField') : t('fields.createNewField')}</h3>
           <form onSubmit={handleSubmit}>
             <div className="grid grid-2">
               <div ref={tableSearchRef} className="form-group" style={{ position: 'relative' }}>
-                <label className="form-label">Target Table *</label>
+                <label className="form-label">{t('fields.targetTable')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={tableSearch || (currentTableSchema?.display_name || formData.target_table)}
-                  placeholder="Search tables..."
+                  placeholder={t('fields.searchTablesPlaceholder')}
                   onChange={(e) => { setTableSearch(e.target.value); setShowTableDropdown(true) }}
                   onFocus={() => setShowTableDropdown(true)}
                   required
@@ -366,21 +367,21 @@ export const FieldManager: React.FC = () => {
                 {showTableDropdown && tableSchemas && (
                   <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 10, maxHeight: '200px', overflow: 'auto', background: 'var(--surface)', border: '1px solid #ddd', borderRadius: '4px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
                     {tableSchemas
-                      .filter(t => !tableSearch || t.display_name.toLowerCase().includes(tableSearch.toLowerCase()) || t.table.toLowerCase().includes(tableSearch.toLowerCase()))
-                      .map(t => (
+                      .filter(tbl => !tableSearch || tbl.display_name.toLowerCase().includes(tableSearch.toLowerCase()) || tbl.table.toLowerCase().includes(tableSearch.toLowerCase()))
+                      .map(tbl => (
                         <div
-                          key={t.table}
-                          onClick={() => { setFormData({ ...formData, target_table: t.table }); setTableSearch(''); setShowTableDropdown(false) }}
+                          key={tbl.table}
+                          onClick={() => { setFormData({ ...formData, target_table: tbl.table }); setTableSearch(''); setShowTableDropdown(false) }}
                           style={{ padding: '0.5rem', cursor: 'pointer', borderBottom: '1px solid #eee' }}
                           onMouseEnter={(e) => (e.currentTarget.style.background = '#f0f0f0')}
                           onMouseLeave={(e) => (e.currentTarget.style.background = 'white')}
                         >
-                          <strong>{t.display_name}</strong>
-                          <span style={{ color: '#999', marginLeft: '0.5rem', fontSize: '0.8rem' }}>{t.table}</span>
+                          <strong>{tbl.display_name}</strong>
+                          <span style={{ color: '#999', marginLeft: '0.5rem', fontSize: '0.8rem' }}>{tbl.table}</span>
                         </div>
                       ))}
-                    {tableSearch && tableSchemas.filter(t => t.display_name.toLowerCase().includes(tableSearch.toLowerCase()) || t.table.toLowerCase().includes(tableSearch.toLowerCase())).length === 0 && (
-                      <div style={{ padding: '0.5rem', color: '#999' }}>No tables found</div>
+                    {tableSearch && tableSchemas.filter(tbl => tbl.display_name.toLowerCase().includes(tableSearch.toLowerCase()) || tbl.table.toLowerCase().includes(tableSearch.toLowerCase())).length === 0 && (
+                      <div style={{ padding: '0.5rem', color: '#999' }}>{t('fields.noTablesFound')}</div>
                     )}
                   </div>
                 )}
@@ -389,15 +390,15 @@ export const FieldManager: React.FC = () => {
               {/* Table Schema Reference */}
               {schemasLoading && (
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <small style={{ color: '#7f8c8d' }}>Loading table schema...</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('fields.loadingSchema')}</small>
                 </div>
               )}
               {!schemasLoading && currentTableSchema && (
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">Existing Columns on "{currentTableSchema.display_name}"</label>
+                  <label className="form-label">{t('fields.existingColumns', { name: currentTableSchema.display_name })}</label>
                   <div style={{ background: 'var(--surface-alt)', border: '1px solid #ddd', borderRadius: '4px', padding: '0.75rem', maxHeight: '200px', overflow: 'auto' }}>
                     <div style={{ marginBottom: '0.5rem' }}>
-                      <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>Native Columns:</strong>
+                      <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>{t('fields.nativeColumns')}</strong>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
                         {currentTableSchema.native_columns.map(c => (
                           <code key={c.name} style={{ background: '#e9ecef', padding: '0.15rem 0.4rem', borderRadius: '3px', fontSize: '0.75rem' }}>
@@ -408,7 +409,7 @@ export const FieldManager: React.FC = () => {
                     </div>
                     {(currentTableSchema.custom_fields?.length || 0) > 0 && (
                       <div>
-                        <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>Custom Fields:</strong>
+                        <strong style={{ fontSize: '0.8rem', color: 'var(--text)' }}>{t('fields.customFields')}</strong>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
                           {currentTableSchema.custom_fields.map(cf => (
                             <code key={cf.field_key} style={{ background: '#d1ecf1', padding: '0.15rem 0.4rem', borderRadius: '3px', fontSize: '0.75rem' }}>
@@ -419,33 +420,33 @@ export const FieldManager: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <small style={{ color: '#7f8c8d' }}>Use this reference to avoid naming conflicts. Custom field keys should not duplicate native column names.</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('fields.schemaHint')}</small>
                 </div>
               )}
 
               <div className="form-group">
-                <label className="form-label">Scope *</label>
+                <label className="form-label">{t('fields.scope')}</label>
                 <select
                   className="form-select"
                   value={formData.scope}
                   onChange={(e) => setFormData({ ...formData, scope: e.target.value, scope_id: null })}
                   required
                 >
-                  <option value="global">Global (applies to all records in table)</option>
-                  <option value="workflow">Specific Workflow</option>
+                  <option value="global">{t('fields.scopeGlobal')}</option>
+                  <option value="workflow">{t('fields.scopeWorkflow')}</option>
                 </select>
               </div>
 
               {formData.scope === 'workflow' && (
                 <div className="form-group">
-                  <label className="form-label">Workflow *</label>
+                  <label className="form-label">{t('fields.workflow')}</label>
                   <select
                     className="form-select"
                     value={formData.scope_id || ''}
                     onChange={(e) => setFormData({ ...formData, scope_id: parseInt(e.target.value) || null })}
                     required
                   >
-                    <option value="">Select a workflow...</option>
+                    <option value="">{t('fields.selectWorkflow')}</option>
                     {(workflows || []).map((w: any) => (
                       <option key={w.id} value={w.id}>{w.name}</option>
                     ))}
@@ -454,54 +455,54 @@ export const FieldManager: React.FC = () => {
               )}
 
               <div className="form-group">
-                <label className="form-label">Label *</label>
+                <label className="form-label">{t('fields.label')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.label}
                   onChange={(e) => setFormData({ ...formData, label: e.target.value })}
-                  placeholder="Display name for the field"
+                  placeholder={t('fields.labelPlaceholder')}
                   required
                   onBlur={autoKey}
                 />
               </div>
 
               <div className="form-group">
-                <label className="form-label">Field Key *</label>
+                <label className="form-label">{t('fields.fieldKey')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.field_key}
                   onChange={(e) => setFormData({ ...formData, field_key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })}
-                  placeholder="auto_generated_from_label"
+                  placeholder={t('fields.keyPlaceholder')}
                   required
                   style={{ fontFamily: 'monospace', borderColor: hasNativeConflict || hasCustomConflict ? '#e74c3c' : undefined }}
                 />
                 {hasNativeConflict && (
                   <div className="error" style={{ marginTop: '0.25rem', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}>
-                    Conflict: "{formData.field_key}" is already a native column on this table. Choose a different key.
+                    {t('fields.nativeConflict', { key: formData.field_key })}
                   </div>
                 )}
                 {hasCustomConflict && (
                   <div style={{ marginTop: '0.25rem', padding: '0.4rem 0.6rem', fontSize: '0.8rem', background: '#fff3cd', color: '#856404', borderRadius: '4px' }}>
-                    Warning: "{formData.field_key}" already exists as a custom field on this table.
+                    {t('fields.customConflict', { key: formData.field_key })}
                   </div>
                 )}
                 {!hasNativeConflict && !hasCustomConflict && (
-                  <small style={{ color: '#7f8c8d' }}>Auto-generated from label. Use lowercase letters, numbers, underscores.</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('fields.keyHint')}</small>
                 )}
               </div>
 
               <div className="form-group">
-                <label className="form-label">Field Type *</label>
+                <label className="form-label">{t('fields.fieldType')}</label>
                 <select
                   className="form-select"
                   value={formData.field_type}
                   onChange={(e) => handleFieldTypeChange(e.target.value)}
                   required
                 >
-                  {FIELD_TYPES.map(t => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
+                  {FIELD_TYPES.map(ft => (
+                    <option key={ft.value} value={ft.value}>{t(ft.labelKey)}</option>
                   ))}
                 </select>
               </div>
@@ -509,20 +510,20 @@ export const FieldManager: React.FC = () => {
               <div className="form-group">
                 <label className="form-label">
                   <input type="checkbox" checked={formData.is_required} onChange={(e) => setFormData({ ...formData, is_required: e.target.checked })} />
-                  {' '}Required field
+                  {' '}{t('fields.requiredField')}
                 </label>
               </div>
             </div>
 
             {formData.field_type === 'select' && (
               <div className="form-group" style={{ marginTop: '1rem' }}>
-                <label className="form-label">Dropdown Options</label>
+                <label className="form-label">{t('fields.dropdownOptions')}</label>
                 {selectOptions.map((opt, idx) => (
                   <div key={idx} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Value"
+                      placeholder={t('fields.optionValue')}
                       value={opt.value}
                       onChange={(e) => updateSelectOption(idx, 'value', e.target.value)}
                       style={{ flex: 1 }}
@@ -530,7 +531,7 @@ export const FieldManager: React.FC = () => {
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="Label"
+                      placeholder={t('fields.optionLabel')}
                       value={opt.label}
                       onChange={(e) => updateSelectOption(idx, 'label', e.target.value)}
                       style={{ flex: 1 }}
@@ -540,28 +541,28 @@ export const FieldManager: React.FC = () => {
                     )}
                   </div>
                 ))}
-                <button type="button" className="btn btn-sm btn-secondary" onClick={addSelectOption}>+ Add Option</button>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={addSelectOption}>{t('fields.addOption')}</button>
               </div>
             )}
 
             {formData.field_type === 'relationship' && (
               <div className="form-group" style={{ marginTop: '1rem' }}>
-                <label className="form-label">Relationship Configuration</label>
+                <label className="form-label">{t('fields.relationshipConfig')}</label>
                 <div className="grid grid-4">
                   <div>
-                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>Target Table</small>
+                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>{t('fields.relTargetTable')}</small>
                     <select
                       className="form-select"
                       value={relTargetTable}
                       onChange={(e) => setRelTargetTable(e.target.value)}
                     >
-                      {TARGET_TABLES.filter(t => t.value !== formData.target_table).map(t => (
-                        <option key={t.value} value={t.value}>{t.label}</option>
+                      {TARGET_TABLES.filter(tbl => tbl.value !== formData.target_table).map(tbl => (
+                        <option key={tbl.value} value={tbl.value}>{t(tbl.labelKey)}</option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>Target Column (FK)</small>
+                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>{t('fields.targetColumn')}</small>
                     <input
                       type="text"
                       className="form-input"
@@ -571,7 +572,7 @@ export const FieldManager: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>Display Column</small>
+                    <small style={{ display: 'block', marginBottom: '0.25rem' }}>{t('fields.displayColumn')}</small>
                     <input
                       type="text"
                       className="form-input"
@@ -586,9 +587,9 @@ export const FieldManager: React.FC = () => {
 
             <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem' }}>
               <button type="submit" className="btn btn-success" disabled={createMutation.isPending || updateMutation.isPending || hasNativeConflict}>
-                {createMutation.isPending || updateMutation.isPending ? 'Saving...' : (editingId ? 'Update Field' : 'Create Field')}
+                {createMutation.isPending || updateMutation.isPending ? t('fields.saving') : (editingId ? t('fields.updateField') : t('fields.createField'))}
               </button>
-              <button type="button" className="btn btn-secondary" onClick={resetForm}>Cancel</button>
+              <button type="button" className="btn btn-secondary" onClick={resetForm}>{t('fields.cancel')}</button>
             </div>
           </form>
         </div>

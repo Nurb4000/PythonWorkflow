@@ -5,6 +5,7 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { roleApi, rolePermissionApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface Role {
   id: number
@@ -52,6 +53,7 @@ const parseFields = (value: string) =>
 
 export const RolePermissionsPage: React.FC = () => {
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const [roleFilter, setRoleFilter] = useState<string>('')
   const [tableFilter, setTableFilter] = useState('')
   const [appliedTable, setAppliedTable] = useState('')
@@ -72,7 +74,7 @@ export const RolePermissionsPage: React.FC = () => {
     queryFn: async () => (await roleApi.list({ page_size: 200 })).data as { items: Role[]; total: number },
   })
   const roles = rolesData?.items || []
-  const roleName = (id: number) => roles.find((r) => r.id === id)?.name || `Role #${id}`
+  const roleName = (id: number) => roles.find((r) => r.id === id)?.name || t('rolePermissions.roleFallback', { id })
 
   const { data: permissionsData, isLoading } = useQuery({
     queryKey: ['role-permissions', roleFilter, appliedTable, page],
@@ -107,18 +109,18 @@ export const RolePermissionsPage: React.FC = () => {
       setShowForm(false)
       setEditing(null)
       setForm(emptyForm)
-      flash(setSuccess, 'Permission saved')
+      flash(setSuccess, t('rolePermissions.saved'))
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to save permission'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('rolePermissions.saveFailed')),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => rolePermissionApi.remove(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['role-permissions'] })
-      flash(setSuccess, 'Permission deleted')
+      flash(setSuccess, t('rolePermissions.deleted'))
     },
-    onError: (err: any) => flash(setError, err.response?.data?.detail || 'Failed to delete permission'),
+    onError: (err: any) => flash(setError, err.response?.data?.detail || t('rolePermissions.deleteFailed')),
   })
 
   const openCreate = () => {
@@ -145,7 +147,7 @@ export const RolePermissionsPage: React.FC = () => {
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.role_id || !form.table_name.trim()) {
-      flash(setError, 'Role and table name are required')
+      flash(setError, t('rolePermissions.roleRequired'))
       return
     }
     saveMutation.mutate(form)
@@ -158,19 +160,19 @@ export const RolePermissionsPage: React.FC = () => {
     <div>
       <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div>
-          <h2>Role Permissions</h2>
+          <h2>{t('rolePermissions.title')}</h2>
           <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-            Table and field access per custom role. No matching permission means access is denied.
+            {t('rolePermissions.subtitle')}
           </p>
         </div>
         <button className="btn btn-primary" onClick={openCreate} disabled={roles.length === 0}>
-          Add Permission
+          {t('rolePermissions.addPermission')}
         </button>
       </div>
 
       {roles.length === 0 && (
         <div className="card" style={{ marginBottom: '1rem' }}>
-          Create a custom role on the Roles page first, then add table permissions here.
+          {t('rolePermissions.noRolesHint')}
         </div>
       )}
 
@@ -180,41 +182,41 @@ export const RolePermissionsPage: React.FC = () => {
       <div className="card" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="form-group" style={{ minWidth: '180px' }}>
-            <label htmlFor="rp-role-filter">Role</label>
+            <label htmlFor="rp-role-filter">{t('rolePermissions.role')}</label>
             <select
               id="rp-role-filter"
               className="form-input"
               value={roleFilter}
               onChange={(e) => { setRoleFilter(e.target.value); setPage(1) }}
             >
-              <option value="">All roles</option>
+              <option value="">{t('rolePermissions.allRoles')}</option>
               {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </div>
           <div className="form-group" style={{ minWidth: '220px' }}>
-            <label htmlFor="rp-table-filter">Table name</label>
+            <label htmlFor="rp-table-filter">{t('rolePermissions.tableName')}</label>
             <input
               id="rp-table-filter"
               className="form-input"
-              placeholder="e.g. workflows"
+              placeholder={t('rolePermissions.tablePlaceholder')}
               value={tableFilter}
               onChange={(e) => setTableFilter(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { setAppliedTable(tableFilter.trim()); setPage(1) } }}
             />
           </div>
           <button className="btn btn-secondary" onClick={() => { setAppliedTable(tableFilter.trim()); setPage(1) }}>
-            Filter
+            {t('rolePermissions.filter')}
           </button>
         </div>
       </div>
 
       {showForm && (
         <div className="card" style={{ marginBottom: '1rem' }}>
-          <h3>{editing ? 'Edit Permission' : 'New Permission'}</h3>
+          <h3>{editing ? t('rolePermissions.editTitle') : t('rolePermissions.newTitle')}</h3>
           <form onSubmit={submit}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
               <div className="form-group">
-                <label htmlFor="rp-role">Role *</label>
+                <label htmlFor="rp-role">{t('rolePermissions.roleRequiredLabel')}</label>
                 <select
                   id="rp-role"
                   className="form-input"
@@ -222,37 +224,37 @@ export const RolePermissionsPage: React.FC = () => {
                   onChange={(e) => setForm({ ...form, role_id: e.target.value ? Number(e.target.value) : '' })}
                   required
                 >
-                  <option value="">Select a role</option>
+                  <option value="">{t('rolePermissions.selectRole')}</option>
                   {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
               </div>
               <div className="form-group">
-                <label htmlFor="rp-table">Table name *</label>
+                <label htmlFor="rp-table">{t('rolePermissions.tableNameRequired')}</label>
                 <input
                   id="rp-table"
                   className="form-input"
-                  placeholder="e.g. workflows, configuration_items"
+                  placeholder={t('rolePermissions.tablePlaceholderLong')}
                   value={form.table_name}
                   onChange={(e) => setForm({ ...form, table_name: e.target.value })}
                   required
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="rp-visible">Visible fields (comma separated, * = all)</label>
+                <label htmlFor="rp-visible">{t('rolePermissions.visibleFields')}</label>
                 <input
                   id="rp-visible"
                   className="form-input"
-                  placeholder="* or id, name, status"
+                  placeholder={t('rolePermissions.visiblePlaceholder')}
                   value={form.visible_fields}
                   onChange={(e) => setForm({ ...form, visible_fields: e.target.value })}
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="rp-editable">Editable fields (comma separated, * = all)</label>
+                <label htmlFor="rp-editable">{t('rolePermissions.editableFields')}</label>
                 <input
                   id="rp-editable"
                   className="form-input"
-                  placeholder="e.g. status, assignee"
+                  placeholder={t('rolePermissions.editablePlaceholder')}
                   value={form.editable_fields}
                   onChange={(e) => setForm({ ...form, editable_fields: e.target.value })}
                 />
@@ -261,27 +263,27 @@ export const RolePermissionsPage: React.FC = () => {
             <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', margin: '0.75rem 0' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <input type="checkbox" checked={form.can_view} onChange={(e) => setForm({ ...form, can_view: e.target.checked })} />
-                Can view
+                {t('rolePermissions.canView')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <input type="checkbox" checked={form.can_edit} onChange={(e) => setForm({ ...form, can_edit: e.target.checked })} />
-                Can edit
+                {t('rolePermissions.canEdit')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <input type="checkbox" checked={form.can_delete} onChange={(e) => setForm({ ...form, can_delete: e.target.checked })} />
-                Can delete
+                {t('rolePermissions.canDelete')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
-                Active
+                {t('rolePermissions.active')}
               </label>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button type="submit" className="btn btn-primary" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? 'Saving...' : 'Save'}
+                {saveMutation.isPending ? t('rolePermissions.saving') : t('rolePermissions.save')}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditing(null) }}>
-                Cancel
+                {t('rolePermissions.cancel')}
               </button>
             </div>
           </form>
@@ -289,23 +291,23 @@ export const RolePermissionsPage: React.FC = () => {
       )}
 
       {isLoading ? (
-        <div className="loading">Loading permissions...</div>
+        <div className="loading">{t('rolePermissions.loading')}</div>
       ) : permissions.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-          No role permissions found.
+          {t('rolePermissions.empty')}
         </div>
       ) : (
         <div className="card" style={{ overflowX: 'auto' }}>
           <table className="table">
             <thead>
               <tr>
-                <th>Role</th>
-                <th>Table</th>
-                <th>Access</th>
-                <th>Visible fields</th>
-                <th>Editable fields</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th>{t('rolePermissions.role')}</th>
+                <th>{t('rolePermissions.colTable')}</th>
+                <th>{t('rolePermissions.colAccess')}</th>
+                <th>{t('rolePermissions.colVisibleFields')}</th>
+                <th>{t('rolePermissions.colEditableFields')}</th>
+                <th>{t('rolePermissions.colStatus')}</th>
+                <th>{t('rolePermissions.colActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -314,30 +316,30 @@ export const RolePermissionsPage: React.FC = () => {
                   <td>{roleName(perm.role_id)}</td>
                   <td><code>{perm.table_name}</code></td>
                   <td>
-                    {perm.can_view && <span className="badge badge-info" style={{ marginRight: '0.25rem' }}>view</span>}
-                    {perm.can_edit && <span className="badge badge-success" style={{ marginRight: '0.25rem' }}>edit</span>}
-                    {perm.can_delete && <span className="badge badge-danger">delete</span>}
-                    {!perm.can_view && !perm.can_edit && !perm.can_delete && <span className="badge badge-neutral">none</span>}
+                    {perm.can_view && <span className="badge badge-info" style={{ marginRight: '0.25rem' }}>{t('rolePermissions.badgeView')}</span>}
+                    {perm.can_edit && <span className="badge badge-success" style={{ marginRight: '0.25rem' }}>{t('rolePermissions.badgeEdit')}</span>}
+                    {perm.can_delete && <span className="badge badge-danger">{t('rolePermissions.badgeDelete')}</span>}
+                    {!perm.can_view && !perm.can_edit && !perm.can_delete && <span className="badge badge-neutral">{t('rolePermissions.badgeNone')}</span>}
                   </td>
                   <td>{(perm.visible_fields || []).join(', ') || '-'}</td>
                   <td>{(perm.editable_fields || []).join(', ') || '-'}</td>
                   <td>
                     <span className={`badge ${perm.is_active ? 'badge-success' : 'badge-neutral'}`}>
-                      {perm.is_active ? 'active' : 'inactive'}
+                      {perm.is_active ? t('rolePermissions.activeLower') : t('rolePermissions.inactiveLower')}
                     </span>
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className="btn btn-sm btn-secondary" onClick={() => openEdit(perm)}>Edit</button>
+                      <button className="btn btn-sm btn-secondary" onClick={() => openEdit(perm)}>{t('rolePermissions.edit')}</button>
                       <button
                         className="btn btn-sm btn-danger"
                         onClick={() => {
-                          if (confirm(`Delete permission for ${roleName(perm.role_id)} on ${perm.table_name}?`)) {
+                          if (confirm(t('rolePermissions.deleteConfirm', { role: roleName(perm.role_id), table: perm.table_name }))) {
                             deleteMutation.mutate(perm.id)
                           }
                         }}
                       >
-                        Delete
+                        {t('rolePermissions.delete')}
                       </button>
                     </div>
                   </td>
@@ -347,9 +349,9 @@ export const RolePermissionsPage: React.FC = () => {
           </table>
           {pages > 1 && (
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.75rem' }}>
-              <button className="btn btn-sm btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-              <span>Page {page} of {pages}</span>
-              <button className="btn btn-sm btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+              <button className="btn btn-sm btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('rolePermissions.previous')}</button>
+              <span>{t('rolePermissions.pageOf', { page, pages })}</span>
+              <button className="btn btn-sm btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('rolePermissions.next')}</button>
             </div>
           )}
         </div>

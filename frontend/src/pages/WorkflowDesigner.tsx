@@ -19,9 +19,20 @@ import { workflowApi, authApi, aiApi, dataQueryApi, marketplaceApi, cmdbApi } fr
 import { QueryBuilder, VisualQuery, TableInfo } from '../components/QueryBuilder'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
 import axios from 'axios'
+import { useTranslation, translate, Locale } from '../i18n'
 import '@xyflow/react/dist/style.css'
 
 const API_URL = '/api'
+
+// Translation helper for module-level node renderers (no React hook available).
+const tr = (key: string, vars?: Record<string, string | number>) => {
+  let locale: Locale = 'en'
+  try {
+    const stored = localStorage.getItem('language')
+    if (stored === 'de' || stored === 'en') locale = stored
+  } catch { /* ignore */ }
+  return translate(locale, key, vars)
+}
 
 interface WorkflowStep {
   id: number
@@ -274,32 +285,32 @@ const renderStepNode = (data: any, cfg: { icon: string; title: string; subtitle?
 
 const nodeTypes = {
   apiCall: ({ data }: any) => renderStepNode(data, {
-    icon: '🌐', title: 'API Call',
+    icon: '🌐', title: tr('workflowDesigner.nodeApiCall'),
     subtitle: `${data.method || 'GET'} ${data.url || ''}`,
     style: getNodeStyle('apiCall', data.instanceStatus)
   }),
   databaseQuery: ({ data }: any) => renderStepNode(data, {
-    icon: '🗄️', title: 'Database',
+    icon: '🗄️', title: tr('workflowDesigner.nodeDatabase'),
     subtitle: `${data.query_type || 'SELECT'} ${data.table || ''}`,
     style: getNodeStyle('databaseQuery', data.instanceStatus)
   }),
   email: ({ data }: any) => renderStepNode(data, {
-    icon: '📧', title: 'Email',
-    subtitle: `To: ${data.to || 'N/A'}`,
+    icon: '📧', title: tr('workflowDesigner.nodeEmail'),
+    subtitle: tr('workflowDesigner.toValue', { value: data.to || 'N/A' }),
     style: getNodeStyle('email', data.instanceStatus)
   }),
   form: ({ data }: any) => renderStepNode(data, {
-    icon: '📝', title: 'Form',
-    subtitle: `${data.form_name || `Form #${data.form_id || ''}`}`,
+    icon: '📝', title: tr('workflowDesigner.nodeForm'),
+    subtitle: `${data.form_name || tr('workflowDesigner.formHash', { id: data.form_id || '' })}`,
     style: getNodeStyle('form', data.instanceStatus)
   }),
   delay: ({ data }: any) => renderStepNode(data, {
-    icon: '⏱', title: 'Delay',
+    icon: '⏱', title: tr('workflowDesigner.nodeDelay'),
     subtitle: `${data.seconds || 0}s`,
     style: getNodeStyle('delay', data.instanceStatus)
   }),
   condition: ({ data }: any) => {
-    const displayTitle = data.title || 'Condition'
+    const displayTitle = data.title || tr('workflowDesigner.nodeCondition')
     // P4.1: Show first route expression on the node
     const firstRoute = data.routes?.[0]
     const displayExpr = firstRoute?.expression || data.condition_expr || ''
@@ -325,7 +336,7 @@ const nodeTypes = {
   },
   start: ({ data }: any) => (
     <div style={{ padding: '10px 24px', borderRadius: '20px', minWidth: '120px', textAlign: 'center', cursor: 'pointer', ...getNodeStyle('start') }}>
-      <strong>▶ Start</strong>
+      <strong>▶ {tr('workflowDesigner.nodeStart')}</strong>
       {data.startStepIds?.map((_: any, i: number) => (
         <Handle key={i} type="source" position={Position.Bottom} id={`start-out-${i}`}
           style={{ left: `${((i + 1) * 100) / ((data.startStepIds?.length || 1) + 1)}%`, background: '#27ae60' }} />
@@ -335,85 +346,85 @@ const nodeTypes = {
   end: ({ data }: any) => (
     <div style={{ padding: '10px 24px', borderRadius: '20px', minWidth: '120px', textAlign: 'center', cursor: 'pointer', ...getNodeStyle('end') }}>
       <Handle type="target" position={Position.Top} />
-      <strong>■ End</strong>
+      <strong>■ {tr('workflowDesigner.nodeEnd')}</strong>
     </div>
   ),
   humanTask: ({ data }: any) => {
-    const assignee = data.assigned_user_name || (data.assigned_group_name ? `Group: ${data.assigned_group_name}` : 'Unassigned')
+    const assignee = data.assigned_user_name || (data.assigned_group_name ? tr('workflowDesigner.groupValue', { value: data.assigned_group_name }) : tr('workflowDesigner.unassigned'))
     return renderStepNode(data, {
-      icon: '👤', title: 'Human Task',
-      subtitle: data.description || `To: ${assignee}`,
+      icon: '👤', title: tr('workflowDesigner.nodeHumanTask'),
+      subtitle: data.description || tr('workflowDesigner.toValue', { value: assignee }),
       style: getNodeStyle('human_task', data.instanceStatus)
     })
   },
   approval: ({ data }: any) => {
-    const assignee = data.assigned_user_name || (data.assigned_group_name ? `Group: ${data.assigned_group_name}` : 'Unassigned')
-    const formLabel = data.form_name ? `Form: ${data.form_name}` : (data.form_id ? `Form #${data.form_id}` : 'No form')
+    const assignee = data.assigned_user_name || (data.assigned_group_name ? tr('workflowDesigner.groupValue', { value: data.assigned_group_name }) : tr('workflowDesigner.unassigned'))
+    const formLabel = data.form_name ? tr('workflowDesigner.formNameLabel', { name: data.form_name }) : (data.form_id ? tr('workflowDesigner.formHash', { id: data.form_id }) : tr('workflowDesigner.noForm'))
     return renderStepNode(data, {
-      icon: '✅', title: 'Approval',
+      icon: '✅', title: tr('workflowDesigner.nodeApproval'),
       subtitle: data.description || `${assignee} · ${formLabel}`,
       style: getNodeStyle('approval', data.instanceStatus)
     })
   },
   webhook: ({ data }: any) => renderStepNode(data, {
-    icon: '🔗', title: 'Webhook',
-    subtitle: data.url || 'No URL',
+    icon: '🔗', title: tr('workflowDesigner.nodeWebhook'),
+    subtitle: data.url || tr('workflowDesigner.noUrl'),
     style: getNodeStyle('webhook', data.instanceStatus)
   }),
   customCode: ({ data }: any) => renderStepNode(data, {
-    icon: '💻', title: 'Custom Code',
-    subtitle: data.code ? 'Code step' : 'No code',
+    icon: '💻', title: tr('workflowDesigner.nodeCustomCode'),
+    subtitle: data.code ? tr('workflowDesigner.codeStep') : tr('workflowDesigner.noCode'),
     style: getNodeStyle('custom_code', data.instanceStatus)
   }),
   calculation: ({ data }: any) => renderStepNode(data, {
-    icon: '🧮', title: 'Calculation',
-    subtitle: data.expression || 'No expression',
+    icon: '🧮', title: tr('workflowDesigner.nodeCalculation'),
+    subtitle: data.expression || tr('workflowDesigner.noExpression'),
     style: getNodeStyle('calculation', data.instanceStatus)
   }),
   report: ({ data }: any) => renderStepNode(data, {
-    icon: '📊', title: 'Report',
-    subtitle: data.report_type === 'sql_query' ? 'SQL Query' : (data.report_type || 'Table Report'),
+    icon: '📊', title: tr('workflowDesigner.nodeReport'),
+    subtitle: data.report_type === 'sql_query' ? tr('workflowDesigner.sqlQuery') : (data.report_type || tr('workflowDesigner.tableReport')),
     style: getNodeStyle('report', data.instanceStatus)
   }),
   loop: ({ data }: any) => renderStepNode(data, {
-    icon: '🔁', title: 'Loop',
-    subtitle: data.inner_step?.step_type || 'Iterate a collection',
+    icon: '🔁', title: tr('workflowDesigner.nodeLoop'),
+    subtitle: data.inner_step?.step_type || tr('workflowDesigner.iterateCollection'),
     style: getNodeStyle('loop', data.instanceStatus)
   }),
   cmdbLookup: ({ data }: any) => renderStepNode(data, {
-    icon: '🔍', title: 'CMDB Lookup',
-    subtitle: data.ci_type_name || `Output: ${data.output_var || 'cmdb_result'}`,
+    icon: '🔍', title: tr('workflowDesigner.nodeCmdbLookup'),
+    subtitle: data.ci_type_name || tr('workflowDesigner.outputPrefix', { name: data.output_var || 'cmdb_result' }),
     style: getNodeStyle('cmdbLookup', data.instanceStatus)
   }),
   cmdbUpdate: ({ data }: any) => renderStepNode(data, {
-    icon: '✏️', title: 'CMDB Update',
-    subtitle: data.ci_id ? `CI #${data.ci_id}` : (data.output_var || 'Update CI'),
+    icon: '✏️', title: tr('workflowDesigner.nodeCmdbUpdate'),
+    subtitle: data.ci_id ? tr('workflowDesigner.ciHash', { id: data.ci_id }) : (data.output_var || tr('workflowDesigner.updateCi')),
     style: getNodeStyle('cmdbUpdate', data.instanceStatus)
   }),
   transform: ({ data }: any) => renderStepNode(data, {
-    icon: '🗂️', title: 'Transform',
+    icon: '🗂️', title: tr('workflowDesigner.nodeTransform'),
     subtitle: Array.isArray(data.operations) && data.operations.length
-      ? `${data.operations.length} operation${data.operations.length === 1 ? '' : 's'}`
-      : 'Rename / map / merge / join',
+      ? tr(data.operations.length === 1 ? 'workflowDesigner.opCountOne' : 'workflowDesigner.opCountMany', { count: data.operations.length })
+      : tr('workflowDesigner.transformHint'),
     style: getNodeStyle('transform', data.instanceStatus)
   }),
   tryCatch: ({ data }: any) => renderStepNode(data, {
-    icon: '🛡️', title: 'Try / Catch',
+    icon: '🛡️', title: tr('workflowDesigner.nodeTryCatch'),
     subtitle: data.catch_steps?.length
-      ? `${data.try_steps?.length || 0} try · ${data.catch_steps.length} catch`
-      : 'Catch a failed subgraph',
+      ? tr('workflowDesigner.tryCount', { tryCount: data.try_steps?.length || 0, catchCount: data.catch_steps.length })
+      : tr('workflowDesigner.catchFailedSubgraph'),
     style: getNodeStyle('tryCatch', data.instanceStatus)
   }),
   join: ({ data }: any) => renderStepNode(data, {
-    icon: '🧬', title: 'Join',
+    icon: '🧬', title: tr('workflowDesigner.nodeJoin'),
     subtitle: Array.isArray(data.sources) && data.sources.length
-      ? `${data.sources.length} branch source${data.sources.length === 1 ? '' : 's'} → ${data.output_key || 'joined'}`
-      : `Collect inputs → ${data.output_key || 'joined'}`,
+      ? tr(data.sources.length === 1 ? 'workflowDesigner.branchCountOne' : 'workflowDesigner.branchCountMany', { count: data.sources.length, key: data.output_key || 'joined' })
+      : tr('workflowDesigner.collectInputs', { key: data.output_key || 'joined' }),
     style: getNodeStyle('join', data.instanceStatus)
   }),
   subWorkflow: ({ data }: any) => renderStepNode(data, {
-    icon: '🔗', title: 'Sub-Workflow',
-    subtitle: `${data.workflow_id ? `Workflow #${data.workflow_id}` : 'Select a workflow'} · ${data.execution_mode === 'async' ? 'async (fire-and-forget)' : 'sync (wait)'}`,
+    icon: '🔗', title: tr('workflowDesigner.nodeSubWorkflow'),
+    subtitle: `${data.workflow_id ? tr('workflowDesigner.workflowHash', { id: data.workflow_id }) : tr('workflowDesigner.selectWorkflow')} · ${data.execution_mode === 'async' ? tr('workflowDesigner.asyncShort') : tr('workflowDesigner.syncShort')}`,
     style: {
       ...getNodeStyle('subWorkflow', data.instanceStatus),
       border: data.execution_mode === 'async'
@@ -422,8 +433,8 @@ const nodeTypes = {
     }
   }),
   readonlyForm: ({ data }: any) => renderStepNode(data, {
-    icon: '📄', title: 'Read-only Form',
-    subtitle: data.form_id ? `Form #${data.form_id}` : (data.title || 'Select a form'),
+    icon: '📄', title: tr('workflowDesigner.nodeReadonlyForm'),
+    subtitle: data.form_id ? tr('workflowDesigner.formHash', { id: data.form_id }) : (data.title || tr('workflowDesigner.selectForm')),
     style: getNodeStyle('readonlyForm', data.instanceStatus)
   })
 }
@@ -435,6 +446,7 @@ const END_TARGET = -1
 
 // My Nodes Library component — fetches and displays saved node templates
 const MyNodesList: React.FC<{ onSelect: (node: any) => void }> = ({ onSelect }) => {
+  const { t } = useTranslation()
   const [nodes, setNodes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -442,13 +454,13 @@ const MyNodesList: React.FC<{ onSelect: (node: any) => void }> = ({ onSelect }) 
   useEffect(() => {
     marketplaceApi.listMyNodes()
       .then(res => setNodes(res.data))
-      .catch(() => setError('Failed to load My Nodes'))
+      .catch(() => setError(t('workflowDesigner.failedLoadMyNodes')))
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <div style={{ textAlign: 'center', padding: '1rem', color: '#95a5a6' }}>Loading...</div>
+  if (loading) return <div style={{ textAlign: 'center', padding: '1rem', color: '#95a5a6' }}>{t('workflowDesigner.loading')}</div>
   if (error) return <div style={{ textAlign: 'center', padding: '1rem', color: '#e74c3c' }}>{error}</div>
-  if (nodes.length === 0) return <div style={{ textAlign: 'center', padding: '1rem', color: '#95a5a6' }}>No saved nodes yet. Save a node from the step editor.</div>
+  if (nodes.length === 0) return <div style={{ textAlign: 'center', padding: '1rem', color: '#95a5a6' }}>{t('workflowDesigner.noSavedNodes')}</div>
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '0.75rem' }}>
@@ -478,7 +490,7 @@ const MyNodesList: React.FC<{ onSelect: (node: any) => void }> = ({ onSelect }) 
               {node.description.length > 80 ? node.description.substring(0, 80) + '...' : node.description}
             </p>
           )}
-          <small style={{ color: '#95a5a6' }}>Click to insert into workflow</small>
+          <small style={{ color: '#95a5a6' }}>{t('workflowDesigner.clickToInsert')}</small>
         </div>
       ))}
     </div>
@@ -567,6 +579,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t } = useTranslation()
   const workflowId = parseInt(id!)
 
   const [nodes, setNodes] = useState<Node[]>([])
@@ -639,7 +652,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     queryKey: ['data-tables'],
     queryFn: async () => {
       const res = await dataQueryApi.listTables()
-      return res.data as TableInfo[]
+      return (res.data.tables || res.data) as TableInfo[]
     },
   })
 
@@ -763,8 +776,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
     // Phase 4.3: date targets keyed by originating workflow step id
     const targetByStepId = new Map<number, DateTargetInfo>()
-    ;(dateTargets || []).forEach(t => {
-      if (t.step_id != null) targetByStepId.set(Number(t.step_id), t)
+    ;(dateTargets || []).forEach(dt => {
+      if (dt.step_id != null) targetByStepId.set(Number(dt.step_id), dt)
     })
 
     const startPos = nodePositions.current['start'] || (configDraft?.start_node_pos as { x: number; y: number } | undefined) || { x: 250, y: 0 }
@@ -856,14 +869,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           if (numTarget && (numTarget === END_TARGET || stepMap.has(numTarget))) {
             hasRoute = true
             const taken = routeTaken.includes(numTarget)
-            addEdgeFor(step.id, `route-${i}`, numTarget, route.expression || `Route ${i + 1}`, taken ? '#27ae60' : '#95a5a6', taken)
+            addEdgeFor(step.id, `route-${i}`, numTarget, route.expression || tr('workflowDesigner.edgeRoute', { n: i + 1 }), taken ? '#27ae60' : '#95a5a6', taken)
           }
         })
         const numDefault = toNum(def.default_target_step_id)
         if (numDefault && (numDefault === END_TARGET || stepMap.has(numDefault))) {
           hasRoute = true
           const taken = routeTaken.includes(numDefault)
-          addEdgeFor(step.id, 'default', numDefault, 'Else', taken ? '#e74c3c' : '#95a5a6', taken)
+          addEdgeFor(step.id, 'default', numDefault, tr('workflowDesigner.edgeElse'), taken ? '#e74c3c' : '#95a5a6', taken)
         }
         if (hasRoute) hasOutgoing.add(step.id)
       } else {
@@ -874,7 +887,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           if (numTarget && (numTarget === END_TARGET || stepMap.has(numTarget))) {
             hasTarget = true
             const taken = routeTaken.includes(numTarget)
-            addEdgeFor(step.id, `out-${i}`, numTarget, numTarget === END_TARGET ? 'End' : '', taken ? '#1565c0' : '#95a5a6', taken)
+            addEdgeFor(step.id, `out-${i}`, numTarget, numTarget === END_TARGET ? tr('workflowDesigner.nodeEnd') : '', taken ? '#1565c0' : '#95a5a6', taken)
           }
         })
         if (hasTarget) hasOutgoing.add(step.id)
@@ -885,7 +898,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       const failureTarget = toNum(def.on_failure_target_step_id)
       if (failureTarget && (failureTarget === END_TARGET || stepMap.has(failureTarget))) {
         const taken = routeTaken.includes(failureTarget)
-        addEdgeFor(step.id, 'on-failure', failureTarget, 'On failure', taken ? '#c62828' : '#e74c3c', taken)
+        addEdgeFor(step.id, 'on-failure', failureTarget, tr('workflowDesigner.edgeOnFailure'), taken ? '#c62828' : '#e74c3c', taken)
         hasOutgoing.add(step.id)
       }
     })
@@ -1121,14 +1134,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     setAiDiagnoseResult(null)
     try {
       const res = await aiApi.explainError({
-        error_message: selectedInstance.error_message || 'Step failed',
+        error_message: selectedInstance.error_message || t('workflowDesigner.stepFailed'),
         step_type: selectedInstance.step_type,
         step_config: selectedInstance.custom_data || {},
         input_data_sample: selectedInstance.input_data,
       })
       setAiDiagnoseResult(res.data.result)
     } catch (err: any) {
-      setAiDiagnoseError(err.response?.data?.detail || 'AI diagnose failed')
+      setAiDiagnoseError(err.response?.data?.detail || t('workflowDesigner.aiDiagnoseFailed'))
     } finally {
       setAiDiagnoseLoading(false)
     }
@@ -1160,33 +1173,33 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <h3 className="card-title" style={{ margin: 0 }}>
-              {isNotExecuted ? 'Step Definition' : 'Step Instance Details'}
+              {isNotExecuted ? t('workflowDesigner.stepDefinition') : t('workflowDesigner.stepInstanceDetails')}
             </h3>
-            <button className="btn btn-sm btn-secondary" onClick={() => setSelectedInstance(null)}>✕ Close</button>
+            <button className="btn btn-sm btn-secondary" onClick={() => setSelectedInstance(null)}>✕ {t('workflowDesigner.close')}</button>
           </div>
 
           {isNotExecuted && (
             <div style={{ padding: '0.75rem', background: '#fef9e7', borderRadius: '4px', border: '1px solid #f9e79f', marginBottom: '1rem' }}>
-              <strong>This step was not executed in this run.</strong>
+              <strong>{t('workflowDesigner.notExecutedTitle')}</strong>
               <span style={{ marginLeft: '0.5rem', color: '#666' }}>
-                It may have been skipped by a conditional branch, or the run failed before reaching it.
+                {t('workflowDesigner.notExecutedHint')}
               </span>
             </div>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
-            <div><strong>Step:</strong> {inst.title || inst.step_type}</div>
-            {!isNotExecuted && <div><strong>Status:</strong> <span className={`badge badge-${statusBadge}`}>{inst.status}</span></div>}
-            {isNotExecuted && <div><strong>Type:</strong> {inst.step_type}</div>}
-            {!isNotExecuted && <div><strong>Position:</strong> {inst.position}</div>}
-            {!isNotExecuted && <div><strong>Duration:</strong> {inst.duration_seconds != null ? `${inst.duration_seconds.toFixed(3)}s` : '-'}</div>}
-            {!isNotExecuted && <div><strong>Started:</strong> {inst.started_at ? new Date(inst.started_at).toLocaleString() : '-'}</div>}
-            {!isNotExecuted && <div><strong>Completed:</strong> {inst.completed_at ? new Date(inst.completed_at).toLocaleString() : '-'}</div>}
-            {!isNotExecuted && <div><strong>Retries:</strong> {inst.retry_count} / {inst.max_retries}</div>}
-            {!isNotExecuted && <div><strong>Route to:</strong> {inst.route_taken?.length ? inst.route_taken.join(', ') : '-'}</div>}
+            <div><strong>{t('workflowDesigner.stepLabel')}</strong> {inst.title || inst.step_type}</div>
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.statusLabel')}</strong> <span className={`badge badge-${statusBadge}`}>{inst.status}</span></div>}
+            {isNotExecuted && <div><strong>{t('workflowDesigner.typeLabel')}</strong> {inst.step_type}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.positionLabel')}</strong> {inst.position}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.durationLabel')}</strong> {inst.duration_seconds != null ? `${inst.duration_seconds.toFixed(3)}s` : '-'}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.startedLabel')}</strong> {inst.started_at ? new Date(inst.started_at).toLocaleString() : '-'}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.completedLabel')}</strong> {inst.completed_at ? new Date(inst.completed_at).toLocaleString() : '-'}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.retriesLabel')}</strong> {inst.retry_count} / {inst.max_retries}</div>}
+            {!isNotExecuted && <div><strong>{t('workflowDesigner.routeToLabel')}</strong> {inst.route_taken?.length ? inst.route_taken.join(', ') : '-'}</div>}
             {inst.dateTarget && (
               <div>
-                <strong>Date Target:</strong>{' '}
+                <strong>{t('workflowDesigner.dateTargetLabel')}</strong>{' '}
                 <DateTargetBadge target={inst.dateTarget} />
                 <span style={{ marginLeft: '0.35rem', fontSize: '0.8rem', opacity: 0.8 }}>
                   {new Date(inst.dateTarget.target_datetime).toLocaleString()}
@@ -1197,14 +1210,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
           {isNotExecuted && inst.description && (
             <div style={{ marginBottom: '0.75rem' }}>
-              <strong>Description:</strong>
+              <strong>{t('workflowDesigner.description')}:</strong>
               <p style={{ margin: '0.25rem 0', color: '#555' }}>{inst.description}</p>
             </div>
           )}
 
           {isNotExecuted && (inst.definition || inst.config) && (
             <details style={{ marginBottom: '0.5rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Step Configuration</summary>
+              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.stepConfiguration')}</summary>
               <pre style={{ background: 'var(--surface-alt)', padding: '0.75rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>
                 {JSON.stringify(inst.definition || inst.config, null, 2)}
               </pre>
@@ -1215,14 +1228,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             <>
           {inst.last_error && (
             <div style={{ marginBottom: '0.75rem' }}>
-              <strong>Last Error:</strong>
+              <strong>{t('workflowDesigner.lastErrorLabel')}</strong>
               <pre style={{ background: '#fdf2f2', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', marginTop: '0.25rem', overflow: 'auto', maxHeight: '100px' }}>{inst.last_error}</pre>
             </div>
           )}
 
           {inst.error_message && (
             <div style={{ marginBottom: '0.75rem' }}>
-              <strong>Error:</strong>
+              <strong>{t('workflowDesigner.errorLabel')}</strong>
               <pre style={{ background: '#fdf2f2', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', marginTop: '0.25rem', overflow: 'auto', maxHeight: '100px' }}>{inst.error_message}</pre>
               <button
                 className="btn btn-sm btn-warning"
@@ -1230,7 +1243,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 disabled={aiDiagnoseLoading}
                 style={{ marginTop: '0.5rem' }}
               >
-                {aiDiagnoseLoading ? 'Analyzing...' : '🤖 AI Diagnose'}
+                {aiDiagnoseLoading ? t('workflowDesigner.analyzing') : t('workflowDesigner.aiDiagnose')}
               </button>
             </div>
           )}
@@ -1239,25 +1252,25 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
           {aiDiagnoseResult && (
             <div style={{ marginBottom: '0.75rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
-              <strong>AI Analysis:</strong>
+              <strong>{t('workflowDesigner.aiAnalysis')}</strong>
               {aiDiagnoseResult.explanation && <p style={{ margin: '0.25rem 0' }}>{aiDiagnoseResult.explanation}</p>}
-              {aiDiagnoseResult.root_cause && <p style={{ margin: '0.25rem 0' }}><strong>Root cause:</strong> {aiDiagnoseResult.root_cause}</p>}
-              {aiDiagnoseResult.suggested_fix && <p style={{ margin: '0.25rem 0' }}><strong>Suggested fix:</strong> {aiDiagnoseResult.suggested_fix}</p>}
+              {aiDiagnoseResult.root_cause && <p style={{ margin: '0.25rem 0' }}><strong>{t('workflowDesigner.rootCause')}</strong> {aiDiagnoseResult.root_cause}</p>}
+              {aiDiagnoseResult.suggested_fix && <p style={{ margin: '0.25rem 0' }}><strong>{t('workflowDesigner.suggestedFix')}</strong> {aiDiagnoseResult.suggested_fix}</p>}
             </div>
           )}
 
           {/* Input→Output delta */}
           <details style={{ marginBottom: '0.5rem' }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Input → Output Delta</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.inputOutputDelta')}</summary>
             <div style={{ padding: '0.5rem', fontSize: '0.8rem' }}>
               {(() => {
                 const input = inst.input_data || {}
                 const output = inst.output_data || {}
                 const allKeys = new Set([...Object.keys(input), ...Object.keys(output)])
-                if (allKeys.size === 0) return <span style={{ color: '#95a5a6' }}>No data</span>
+                if (allKeys.size === 0) return <span style={{ color: '#95a5a6' }}>{t('workflowDesigner.noData')}</span>
                 return (
                   <table className="table" style={{ fontSize: '0.75rem', margin: 0 }}>
-                    <thead><tr><th>Key</th><th>Input</th><th>Output</th><th>Changed</th></tr></thead>
+                    <thead><tr><th>{t('workflowDesigner.colKey')}</th><th>{t('workflowDesigner.colInput')}</th><th>{t('workflowDesigner.colOutput')}</th><th>{t('workflowDesigner.colChanged')}</th></tr></thead>
                     <tbody>
                       {Array.from(allKeys).map(key => {
                         const inVal = input[key]
@@ -1284,12 +1297,12 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           </details>
 
           <details style={{ marginBottom: '0.5rem' }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Input Data</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.inputData')}</summary>
             <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.input_data, null, 2)}</pre>
           </details>
 
           <details style={{ marginBottom: '0.5rem' }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Output Data</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.outputData')}</summary>
             <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '200px' }}>{JSON.stringify(inst.output_data, null, 2)}</pre>
           </details>
 
@@ -1302,7 +1315,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             if (statusCode != null) {
               return (
                 <div style={{ marginBottom: '0.5rem', padding: '0.5rem', background: '#e8f6f3', borderRadius: '4px', fontSize: '0.8rem' }}>
-                  <strong>API Response:</strong>{' '}
+                  <strong>{t('workflowDesigner.apiResponse')}</strong>{' '}
                   <span className={`badge ${statusCode >= 200 && statusCode < 300 ? 'badge-success' : 'badge-danger'}`}>
                     {statusCode}
                   </span>
@@ -1315,7 +1328,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
           {inst.custom_data && Object.keys(inst.custom_data).length > 0 && (
             <details>
-              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Custom Data</summary>
+              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.customData')}</summary>
               <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.8rem', overflow: 'auto', maxHeight: '150px' }}>{JSON.stringify(inst.custom_data, null, 2)}</pre>
             </details>
           )}
@@ -1323,7 +1336,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           {/* Step timeline — shows all steps for this run in order */}
           {inspectorData && (
             <details style={{ marginTop: '0.5rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>Run Timeline (all steps)</summary>
+              <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>{t('workflowDesigner.runTimeline')}</summary>
               <div style={{ padding: '0.5rem', fontSize: '0.8rem' }}>
                 {inspectorData.steps
                   .sort((a: any, b: any) => a.position - b.position)
@@ -1378,7 +1391,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       })
       setSaveNodeSuccess(true)
     } catch (err: any) {
-      setSaveNodeError(err.response?.data?.detail || 'Failed to save node')
+      setSaveNodeError(err.response?.data?.detail || t('workflowDesigner.failedSaveNode'))
     }
   }
 
@@ -1399,7 +1412,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         retry_delay_seconds: selectedStep.retry_delay_seconds || 0,
         failure_hook_url: selectedStep.failure_hook_url || '',
       })
-      const tagsArray = saveNodeForm.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
+      const tagsArray = saveNodeForm.tags.split(',').map((tag: string) => tag.trim()).filter(Boolean)
       await marketplaceApi.createItem({
         item_type: 'node',
         name: saveNodeForm.name || saveNodeForm.title || selectedStep.title || `${selectedStep.step_type} node`,
@@ -1413,7 +1426,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       })
       setSaveNodeSuccess(true)
     } catch (err: any) {
-      setSaveNodeError(err.response?.data?.detail || 'Failed to publish node')
+      setSaveNodeError(err.response?.data?.detail || t('workflowDesigner.failedPublishNode'))
     }
   }
 
@@ -1471,7 +1484,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     if (!selectedStep) return
     const def = { ...editingDef }
     if (Array.isArray(def.next_step_ids)) {
-      def.next_step_ids = def.next_step_ids.filter((t: any) => t)
+      def.next_step_ids = def.next_step_ids.filter((target: any) => target)
     }
     setDraftSteps(prev => prev.map(s =>
       s.id === selectedStep.id
@@ -1492,13 +1505,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const handleDeleteStep = () => {
     if (!selectedStep) return
     const stepId = selectedStep.id
-    if (!confirm(`Delete step "${selectedStep.step_type}"?`)) return
+    if (!confirm(t('workflowDesigner.deleteStepConfirm', { type: selectedStep.step_type }))) return
 
     setDraftSteps(prev => prev.map(s => {
       if (s.id === stepId) return s
       const def = { ...s.definition }
       if (Array.isArray(def.next_step_ids)) {
-        def.next_step_ids = def.next_step_ids.filter((t: any) => t !== stepId)
+        def.next_step_ids = def.next_step_ids.filter((target: any) => target !== stepId)
       }
       if (def.next_step_id === stepId) delete def.next_step_id
       if (Array.isArray(def.routes)) {
@@ -1534,10 +1547,10 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         await handleAddStep(result.step.step_type, result.step.definition || {})
         setAiPrompt('')
       } else {
-        setAiError('AI returned an empty step')
+        setAiError(t('workflowDesigner.aiEmptyStep'))
       }
     } catch (err: any) {
-      setAiError(err.response?.data?.detail || 'AI generation failed')
+      setAiError(err.response?.data?.detail || t('workflowDesigner.aiGenerationFailed'))
     } finally {
       setAiLoading(false)
     }
@@ -1566,7 +1579,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       const res = await aiApi.assistNode(body)
       setNodeAiResponse(res.data.result)
     } catch (err: any) {
-      setNodeAiError(err.response?.data?.detail || 'AI assist failed')
+      setNodeAiError(err.response?.data?.detail || t('workflowDesigner.aiAssistFailed'))
     } finally {
       setNodeAiLoading(false)
     }
@@ -1588,7 +1601,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     return (
       <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-          <strong>AI Assist — {selectedStep.step_type}</strong>
+          <strong>{t('workflowDesigner.aiAssistTitle', { type: selectedStep.step_type })}</strong>
           <button className="btn btn-sm btn-secondary" onClick={() => { setNodeAiPanelOpen(false); setNodeAiResponse(null); setNodeAiError('') }}>✕</button>
         </div>
 
@@ -1598,7 +1611,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             type="text"
             value={nodeAiPrompt}
             onChange={(e) => setNodeAiPrompt(e.target.value)}
-            placeholder="Describe what you need..."
+            placeholder={t('workflowDesigner.aiAssistPlaceholder')}
             style={{ flex: 1 }}
           />
           <button
@@ -1606,21 +1619,21 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             onClick={() => handleNodeAiAssist('generate')}
             disabled={nodeAiLoading || !nodeAiPrompt.trim()}
           >
-            {nodeAiLoading ? '...' : 'Generate'}
+            {nodeAiLoading ? '...' : t('workflowDesigner.generate')}
           </button>
           <button
             className="btn btn-info btn-sm"
             onClick={() => handleNodeAiAssist('explain')}
             disabled={nodeAiLoading}
           >
-            {nodeAiLoading ? '...' : 'Explain'}
+            {nodeAiLoading ? '...' : t('workflowDesigner.explain')}
           </button>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => handleNodeAiAssist('optimize')}
             disabled={nodeAiLoading}
           >
-            {nodeAiLoading ? '...' : 'Optimize'}
+            {nodeAiLoading ? '...' : t('workflowDesigner.optimize')}
           </button>
         </div>
 
@@ -1630,29 +1643,29 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           <div style={{ padding: '0.75rem', background: 'var(--surface)', borderRadius: '4px', border: '1px solid #ddd', fontSize: '0.85rem' }}>
             {nodeAiResponse.action === 'generate' && nodeAiResponse.config && (
               <div>
-                <strong>Generated Configuration:</strong>
+                <strong>{t('workflowDesigner.generatedConfig')}</strong>
                 <pre style={{ whiteSpace: 'pre-wrap', marginTop: '0.5rem', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>
                   {JSON.stringify(nodeAiResponse.config, null, 2)}
                 </pre>
                 <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>
-                  Apply to Node
+                  {t('workflowDesigner.applyToNode')}
                 </button>
               </div>
             )}
             {nodeAiResponse.action === 'explain' && nodeAiResponse.result && (
               <div>
-                <strong>Explanation:</strong>
+                <strong>{t('workflowDesigner.explanation')}</strong>
                 <p style={{ marginTop: '0.5rem' }}>{nodeAiResponse.result.explanation || JSON.stringify(nodeAiResponse.result)}</p>
                 {nodeAiResponse.result.variables_used?.length > 0 && (
                   <div>
-                    <strong>Variables used:</strong> {nodeAiResponse.result.variables_used.join(', ')}
+                    <strong>{t('workflowDesigner.variablesUsed')}</strong> {nodeAiResponse.result.variables_used.join(', ')}
                   </div>
                 )}
               </div>
             )}
             {nodeAiResponse.action === 'fix' && nodeAiResponse.result && (
               <div>
-                <strong>Fix:</strong>
+                <strong>{t('workflowDesigner.fix')}</strong>
                 <p style={{ marginTop: '0.5rem' }}>{nodeAiResponse.result.explanation || ''}</p>
                 {nodeAiResponse.result.fixed_config && (
                   <>
@@ -1660,7 +1673,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       {JSON.stringify(nodeAiResponse.result.fixed_config, null, 2)}
                     </pre>
                     <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>
-                      Apply Fix
+                      {t('workflowDesigner.applyFix')}
                     </button>
                   </>
                 )}
@@ -1668,20 +1681,20 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             )}
             {nodeAiResponse.action === 'optimize' && nodeAiResponse.result && (
               <div>
-                <strong>Optimization Suggestions:</strong>
+                <strong>{t('workflowDesigner.optimizationSuggestions')}</strong>
                 <ul style={{ marginTop: '0.5rem' }}>
                   {(nodeAiResponse.result.suggestions || []).map((s: string, i: number) => (
                     <li key={i}>{s}</li>
                   ))}
                 </ul>
-                {nodeAiResponse.result.benefits && <p><strong>Benefits:</strong> {nodeAiResponse.result.benefits}</p>}
+                {nodeAiResponse.result.benefits && <p><strong>{t('workflowDesigner.benefits')}</strong> {nodeAiResponse.result.benefits}</p>}
                 {nodeAiResponse.result.optimized_config && (
                   <>
                     <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px' }}>
                       {JSON.stringify(nodeAiResponse.result.optimized_config, null, 2)}
                     </pre>
                     <button className="btn btn-sm btn-success" style={{ marginTop: '0.5rem' }} onClick={applyNodeAiConfig}>
-                      Apply Optimization
+                      {t('workflowDesigner.applyOptimization')}
                     </button>
                   </>
                 )}
@@ -1736,7 +1749,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         if (!def || typeof def !== 'object') return def
         const d = { ...def }
         if (Array.isArray(d.next_step_ids)) {
-          d.next_step_ids = d.next_step_ids.map((t: any) => idMap.has(t) ? idMap.get(t) : t)
+          d.next_step_ids = d.next_step_ids.map((target: any) => idMap.has(target) ? idMap.get(target) : target)
         }
         if (d.next_step_id != null && idMap.has(d.next_step_id)) d.next_step_id = idMap.get(d.next_step_id)
         if (Array.isArray(d.routes)) {
@@ -1784,16 +1797,16 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       await queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })
       setDeletedStepIds([])
       setIsDirty(false)
-      setSavedMessage('Workflow saved successfully')
+      setSavedMessage(t('workflowDesigner.savedSuccess'))
     } catch (err: any) {
-      setSaveError(err.response?.data?.detail || err.message || 'Failed to save workflow')
+      setSaveError(err.response?.data?.detail || err.message || t('workflowDesigner.saveFailed'))
     } finally {
       setSaving(false)
     }
   }
 
   const handleCancel = () => {
-    if (isDirty && !confirm('Discard unsaved changes?')) return
+    if (isDirty && !confirm(t('workflowDesigner.discardConfirm'))) return
     navigate(`/workflows/${workflowId}`)
   }
 
@@ -1805,26 +1818,26 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         <button
           className="btn btn-sm btn-secondary"
           onClick={() => navigate(`/forms?preview=${formId}`)}
-          title="Preview this form"
+          title={t('workflowDesigner.previewFormTitle')}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
         >
-          👁 Preview
+          {t('workflowDesigner.preview')}
         </button>
         <button
           className="btn btn-sm btn-secondary"
           onClick={() => navigate(`/forms?editing=1&id=${formId}`)}
-          title="Edit this form"
+          title={t('workflowDesigner.editFormTitle')}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
         >
-          ✏️ Edit
+          {t('workflowDesigner.edit')}
         </button>
         <button
           className="btn btn-sm btn-primary"
           onClick={() => navigate('/forms?editing=1')}
-          title="Create a new form"
+          title={t('workflowDesigner.createFormTitle')}
           style={{ padding: '2px 8px', fontSize: '0.75rem' }}
         >
-          + New Form
+          {t('workflowDesigner.newForm')}
         </button>
       </div>
     )
@@ -1852,7 +1865,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       return (
         <div className="form-group" style={{ marginBottom: '1rem', padding: '0.75rem', background: '#f0f4f8', borderRadius: '6px' }}>
           <label className="form-label" style={{ fontWeight: 'bold' }}>
-            Outputs (run in parallel after completion)
+            {t('workflowDesigner.outputsLabel')}
           </label>
           {targets.map((targetId, i) => (
             <div key={i} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
@@ -1866,8 +1879,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   updateTargets(updated)
                 }}
                 style={{ flex: 1 }}>
-                <option value="">-- Disconnected --</option>
-                <option value={END_TARGET}>■ End (stop here)</option>
+                <option value="">{t('workflowDesigner.disconnected')}</option>
+                <option value={END_TARGET}>{t('workflowDesigner.endStopHere')}</option>
                 {draftSteps
                   ?.filter((s: any) => s.id !== selectedStep.id)
                   .map((s: any) => (
@@ -1876,27 +1889,27 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     </option>
                   ))}
               </select>
-              <button className="btn btn-sm btn-danger" title="Remove output"
+              <button className="btn btn-sm btn-danger" title={t('workflowDesigner.removeOutput')}
                 onClick={() => updateTargets(targets.filter((_, idx) => idx !== i))}>
                 ✕
               </button>
             </div>
           ))}
           <button className="btn btn-sm btn-primary" onClick={() => updateTargets([...targets, null])}>
-            + Add Output
+            {t('workflowDesigner.addOutput')}
           </button>
 
           {/* M6: route a failed step to a handler instead of failing the run */}
           <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid #d6dde5' }}>
             <label className="form-label" style={{ fontWeight: 'bold', color: '#b71c1c' }}>
-              On failure (optional)
+              {t('workflowDesigner.onFailureOptional')}
             </label>
             <small style={{ display: 'block', color: '#666', marginBottom: '0.5rem' }}>
-              If this step fails after all retries, jump to the selected step and continue the run.
+              {t('workflowDesigner.onFailureHint')}
             </small>
             <select className="form-select" value={editingDef?.on_failure_target_step_id ?? ''}
               onChange={(e) => handleUpdateStepField('on_failure_target_step_id', e.target.value ? Number(e.target.value) : null)}>
-              <option value="">-- No handler (failure is terminal) --</option>
+              <option value="">{t('workflowDesigner.noHandler')}</option>
               {draftSteps
                 ?.filter((s: any) => s.id !== selectedStep.id)
                 .map((s: any) => (
@@ -1908,9 +1921,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             <input className="form-input" type="text" style={{ marginTop: '0.5rem' }}
               value={editingDef?.on_failure_filter || ''}
               onChange={(e) => handleUpdateStepField('on_failure_filter', e.target.value || null)}
-              placeholder="Optional filter, e.g. data['error_type'] == 'HTTPError'" />
+              placeholder={t('workflowDesigner.filterPlaceholder')} />
             <small style={{ color: '#7f8c8d' }}>
-              Available in filters: <code>error</code>, <code>error_type</code>, <code>_last_error</code>, <code>_failed_step_id</code>.
+              {t('workflowDesigner.availableInFilters')} <code>error</code>, <code>error_type</code>, <code>_last_error</code>, <code>_failed_step_id</code>.
             </small>
           </div>
         </div>
@@ -1923,7 +1936,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Method</label>
+                <label className="form-label">{t('workflowDesigner.method')}</label>
                 <select className="form-select" value={editingDef.method || 'GET'}
                   onChange={(e) => handleUpdateStepField('method', e.target.value)}>
                   <option value="GET">GET</option>
@@ -1934,13 +1947,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">URL</label>
+                <label className="form-label">{t('workflowDesigner.url')}</label>
                 <input className="form-input" type="text" value={editingDef.url || ''}
                   onChange={(e) => handleUpdateStepField('url', e.target.value)}
                   placeholder="https://api.example.com/endpoint" />
               </div>
               <div className="form-group">
-                <label className="form-label">Headers (JSON)</label>
+                <label className="form-label">{t('workflowDesigner.headersJson')}</label>
                 <textarea className="form-textarea" rows={3}
                   value={typeof editingDef.headers === 'object' ? JSON.stringify(editingDef.headers, null, 2) : editingDef.headers || ''}
                   onChange={(e) => {
@@ -1950,7 +1963,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   placeholder='{"Authorization": "Bearer ..."}' />
               </div>
               <div className="form-group">
-                <label className="form-label">Body (JSON)</label>
+                <label className="form-label">{t('workflowDesigner.bodyJson')}</label>
                 <textarea className="form-textarea" rows={4}
                   value={typeof editingDef.body === 'object' ? JSON.stringify(editingDef.body, null, 2) : editingDef.body || ''}
                   onChange={(e) => {
@@ -1965,7 +1978,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Query Type</label>
+                <label className="form-label">{t('workflowDesigner.queryType')}</label>
                 <select className="form-select" value={editingDef.query_type || 'select'}
                   onChange={(e) => {
                     handleUpdateStepField('query_type', e.target.value)
@@ -1990,7 +2003,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       onChange={(e) => setDbVisualMode(e.target.checked)}
                       style={{ width: '18px', height: '18px' }}
                     />
-                    <span className="form-label" style={{ margin: 0 }}>Use Visual Query Builder</span>
+                    <span className="form-label" style={{ margin: 0 }}>{t('workflowDesigner.useVisualBuilder')}</span>
                   </label>
                 </div>
               )}
@@ -2010,13 +2023,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               ) : (
                 <>
                   <div className="form-group">
-                    <label className="form-label">Table</label>
+                    <label className="form-label">{t('workflowDesigner.table')}</label>
                     <input className="form-input" type="text" value={editingDef.table || ''}
                       onChange={(e) => handleUpdateStepField('table', e.target.value)}
                       placeholder="users" />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Query / Condition</label>
+                    <label className="form-label">{t('workflowDesigner.queryCondition')}</label>
                     <textarea className="form-textarea" rows={3} value={editingDef.query || ''}
                       onChange={(e) => handleUpdateStepField('query', e.target.value)}
                       placeholder="WHERE status = 'active'" />
@@ -2026,7 +2039,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
               {(editingDef.query_type === 'insert' || editingDef.query_type === 'update' || editingDef.query_type === 'upsert') && (
                 <div className="form-group">
-                  <label className="form-label">Data (JSON)</label>
+                  <label className="form-label">{t('workflowDesigner.dataJson')}</label>
                   <textarea className="form-textarea" rows={4}
                     value={typeof editingDef.data === 'object' ? JSON.stringify(editingDef.data, null, 2) : editingDef.data || ''}
                     onChange={(e) => {
@@ -2039,7 +2052,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
               {(editingDef.query_type === 'update' || editingDef.query_type === 'delete') && (
                 <div className="form-group">
-                  <label className="form-label">Conditions (JSON)</label>
+                  <label className="form-label">{t('workflowDesigner.conditionsJson')}</label>
                   <textarea className="form-textarea" rows={3}
                     value={typeof editingDef.conditions === 'object' ? JSON.stringify(editingDef.conditions, null, 2) : editingDef.conditions || ''}
                     onChange={(e) => {
@@ -2055,22 +2068,22 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">To</label>
+                <label className="form-label">{t('workflowDesigner.to')}</label>
                 <input className="form-input" type="text" value={editingDef.to || ''}
                   onChange={(e) => handleUpdateStepField('to', e.target.value)}
                   placeholder="user@example.com" />
               </div>
               <div className="form-group">
-                <label className="form-label">Subject</label>
+                <label className="form-label">{t('workflowDesigner.subject')}</label>
                 <input className="form-input" type="text" value={editingDef.subject || ''}
                   onChange={(e) => handleUpdateStepField('subject', e.target.value)}
-                  placeholder="Workflow Notification" />
+                  placeholder={t('workflowDesigner.subjectPlaceholder')} />
               </div>
               <div className="form-group">
-                <label className="form-label">Body</label>
+                <label className="form-label">{t('workflowDesigner.body')}</label>
                 <textarea className="form-textarea" rows={4} value={editingDef.body || ''}
                   onChange={(e) => handleUpdateStepField('body', e.target.value)}
-                  placeholder="Email body text..." />
+                  placeholder={t('workflowDesigner.emailBodyPlaceholder')} />
               </div>
             </>
           )
@@ -2078,26 +2091,26 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="alert alert-info" style={{ marginBottom: '1rem', padding: '0.75rem', background: '#e3f2fd', borderRadius: '6px', fontSize: '0.85rem' }}>
-                <strong>P1.1 Model B:</strong> Conditions use per-route expressions. Each route must have a non-empty Python expression evaluated against <code>data</code> (step input). Empty expressions will fail at runtime.
+                {t('workflowDesigner.conditionAlert')}
               </div>
               <div className="form-group">
-                <label className="form-label">Routes (connect handles on the node to target steps)</label>
+                <label className="form-label">{t('workflowDesigner.routesLabel')}</label>
                 {(editingDef.routes || []).map((route: any, i: number) => (
                   <div key={i} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 'bold', minWidth: '60px', fontSize: '0.8rem' }}>Route {i + 1}:</span>
+                    <span style={{ fontWeight: 'bold', minWidth: '60px', fontSize: '0.8rem' }}>{t('workflowDesigner.routeN', { n: i + 1 })}</span>
                     <input className="form-input" type="text" value={route.expression || ''}
                       onChange={(e) => updateRoute(i, 'expression', e.target.value)}
                       placeholder="e.g., data['amount'] > 100" 
                       style={{ flex: 1, borderColor: !route.expression ? '#e74c3c' : undefined }} />
                     {(!route.expression || route.expression.trim() === '') && (
-                      <span style={{ color: '#e74c3c', fontSize: '0.75rem', minWidth: '80px' }}>⚠ Empty!</span>
+                      <span style={{ color: '#e74c3c', fontSize: '0.75rem', minWidth: '80px' }}>{t('workflowDesigner.emptyBang')}</span>
                     )}
                     <select className="form-select"
                       value={route.target_step_id || ''}
                       onChange={(e) => updateRoute(i, 'target_step_id', e.target.value ? Number(e.target.value) : null)}
                       style={{ minWidth: '140px' }}>
-                      <option value="">-- Select step --</option>
-                      <option value={END_TARGET}>■ End (stop here)</option>
+                      <option value="">{t('workflowDesigner.selectStep')}</option>
+                      <option value={END_TARGET}>{t('workflowDesigner.endStopHere')}</option>
                       {draftSteps
                         ?.filter((s: any) => s.id !== selectedStep.id)
                         .map((s: any) => (
@@ -2109,16 +2122,16 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     <button className="btn btn-sm btn-danger" onClick={() => removeRoute(i)}>×</button>
                   </div>
                 ))}
-                <button className="btn btn-sm btn-primary" onClick={addRoute}>+ Add Route</button>
+                <button className="btn btn-sm btn-primary" onClick={addRoute}>{t('workflowDesigner.addRoute')}</button>
               </div>
               <div className="form-group">
-                <label className="form-label">Else (default) → Target Step</label>
+                <label className="form-label">{t('workflowDesigner.elseTarget')}</label>
                 <select className="form-select"
                   value={editingDef.default_target_step_id || ''}
                   onChange={(e) => handleUpdateStepField('default_target_step_id', e.target.value ? Number(e.target.value) : null)}
                   style={{ width: '100%' }}>
-                  <option value="">-- No default --</option>
-                  <option value={END_TARGET}>■ End (stop here)</option>
+                  <option value="">{t('workflowDesigner.noDefault')}</option>
+                  <option value={END_TARGET}>{t('workflowDesigner.endStopHere')}</option>
                   {draftSteps
                     ?.filter((s: any) => s.id !== selectedStep.id)
                     .map((s: any) => (
@@ -2127,7 +2140,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       </option>
                     ))}
                 </select>
-                <small style={{ color: '#666' }}>If no route matches, go here. Leave empty to stop the run.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.elseHint')}</small>
               </div>
             </>
           )
@@ -2135,7 +2148,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Select Form</label>
+                <label className="form-label">{t('workflowDesigner.selectFormLabel')}</label>
                 <select className="form-select" value={editingDef.form_id || ''}
                   onChange={(e) => {
                     const fid = Number(e.target.value)
@@ -2143,9 +2156,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     handleUpdateStepField('form_id', fid)
                     handleUpdateStepField('form_name', f?.name || '')
                   }}>
-                  <option value="">-- Select form --</option>
+                  <option value="">{t('workflowDesigner.selectFormDash')}</option>
                   {(forms || []).map((f) => (
-                    <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : ' (draft)'}</option>
+                    <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : t('workflowDesigner.draftSuffix')}</option>
                   ))}
                 </select>
                 {renderFormActions(editingDef.form_id)}
@@ -2157,28 +2170,28 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Assign to User (optional)</label>
+                <label className="form-label">{t('workflowDesigner.assignUser')}</label>
                 <select className="form-select" value={editingDef.assigned_to_user_id || ''}
                   onChange={(e) => handleUpdateStepField('assigned_to_user_id', e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">-- Unassigned (anyone can take) --</option>
+                  <option value="">{t('workflowDesigner.unassignedOption')}</option>
                   {(users || []).map((u: UserOption) => (
                     <option key={u.id} value={u.id}>{u.full_name || u.username} ({u.email})</option>
                   ))}
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Assign to Group (optional)</label>
+                <label className="form-label">{t('workflowDesigner.assignGroup')}</label>
                 <select className="form-select" value={editingDef.assigned_group_id || ''}
                   onChange={(e) => handleUpdateStepField('assigned_group_id', e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">-- No group --</option>
+                  <option value="">{t('workflowDesigner.noGroupOption')}</option>
                   {(groups || []).map((g: GroupOption) => (
                     <option key={g.id} value={g.id}>{g.name}</option>
                   ))}
                 </select>
-                <small style={{ color: '#666' }}>When a group is assigned, any member of that group can take the task.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.groupHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">Form (optional, for approval steps)</label>
+                <label className="form-label">{t('workflowDesigner.formOptionalLabel')}</label>
                 <select className="form-select" value={editingDef.form_id || ''}
                   onChange={(e) => {
                     const fid = Number(e.target.value)
@@ -2186,21 +2199,21 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     handleUpdateStepField('form_id', fid || null)
                     handleUpdateStepField('form_name', f?.name || '')
                   }}>
-                  <option value="">-- No form --</option>
+                  <option value="">{t('workflowDesigner.noFormOption')}</option>
                   {(forms || []).map((f) => (
-                    <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : ' (draft)'}</option>
+                    <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : t('workflowDesigner.draftSuffix')}</option>
                   ))}
                 </select>
                 {renderFormActions(editingDef.form_id)}
               </div>
               <div className="form-group">
-                <label className="form-label">Task Description</label>
+                <label className="form-label">{t('workflowDesigner.taskDescription')}</label>
                 <textarea className="form-textarea" rows={3} value={editingDef.description || ''}
                   onChange={(e) => handleUpdateStepField('description', e.target.value)}
-                  placeholder="What action is required?" />
+                  placeholder={t('workflowDesigner.taskDescriptionPlaceholder')} />
               </div>
               <div className="form-group">
-                <label className="form-label">Task Data (JSON, optional)</label>
+                <label className="form-label">{t('workflowDesigner.taskDataJson')}</label>
                 <textarea className="form-textarea" rows={3}
                   value={typeof editingDef.task_data === 'object' ? JSON.stringify(editingDef.task_data, null, 2) : editingDef.task_data || ''}
                   onChange={(e) => {
@@ -2215,13 +2228,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Webhook URL</label>
+                <label className="form-label">{t('workflowDesigner.webhookUrl')}</label>
                 <input className="form-input" type="text" value={editingDef.url || ''}
                   onChange={(e) => handleUpdateStepField('url', e.target.value)}
                   placeholder="https://example.com/webhook" />
               </div>
               <div className="form-group">
-                <label className="form-label">HTTP Method</label>
+                <label className="form-label">{t('workflowDesigner.httpMethod')}</label>
                 <select className="form-select" value={editingDef.method || 'POST'}
                   onChange={(e) => handleUpdateStepField('method', e.target.value)}>
                   <option value="POST">POST</option>
@@ -2231,7 +2244,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Timeout (seconds)</label>
+                <label className="form-label">{t('workflowDesigner.timeoutSeconds')}</label>
                 <input className="form-input" type="number" value={editingDef.timeout || 30}
                   onChange={(e) => handleUpdateStepField('timeout', Number(e.target.value))}
                   min={1} max={300} />
@@ -2242,16 +2255,16 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Python Code</label>
+                <label className="form-label">{t('workflowDesigner.pythonCode')}</label>
                 <textarea className="form-textarea" rows={10}
                   value={editingDef.code || ''}
                   onChange={(e) => handleUpdateStepField('code', e.target.value)}
                   placeholder="# Access input_data, write to output dict&#10;output['result'] = input_data.get('value', 0) * 2"
                   style={{ fontFamily: 'monospace', fontSize: '0.85rem' }} />
-                <small style={{ color: '#666' }}>Code runs in a sandboxed thread. Only <code>input_data</code> and <code>output</code> dict are available.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.codeSandboxHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">Timeout (seconds)</label>
+                <label className="form-label">{t('workflowDesigner.timeoutSeconds')}</label>
                 <input className="form-input" type="number" value={editingDef.timeout || 30}
                   onChange={(e) => handleUpdateStepField('timeout', Number(e.target.value))}
                   min={1} max={300} />
@@ -2262,11 +2275,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Calculation Expression</label>
+                <label className="form-label">{t('workflowDesigner.calculationExpression')}</label>
                 <input className="form-input" type="text" value={editingDef.expression || ''}
                   onChange={(e) => handleUpdateStepField('expression', e.target.value)}
                   placeholder="e.g., data['amount'] * 1.1" />
-                <small style={{ color: '#666' }}>Python expression evaluated against step input data (accessible as <code>data</code>)</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.calculationHint')}</small>
               </div>
             </>
           )
@@ -2274,39 +2287,39 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Collection Source</label>
+                <label className="form-label">{t('workflowDesigner.collectionSource')}</label>
                 <select className="form-select" value={editingDef.collection_source || 'explicit'}
                   onChange={(e) => handleUpdateStepField('collection_source', e.target.value)}>
-                  <option value="explicit">Explicit list</option>
-                  <option value="input">From input data</option>
-                  <option value="query">Database query</option>
+                  <option value="explicit">{t('workflowDesigner.explicitList')}</option>
+                  <option value="input">{t('workflowDesigner.fromInputData')}</option>
+                  <option value="query">{t('workflowDesigner.databaseQueryOption')}</option>
                 </select>
-                <small style={{ color: '#666' }}>How the loop obtains the list to iterate over.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.collectionSourceHint')}</small>
               </div>
 
               {(editingDef.collection_source || 'explicit') === 'explicit' ? (
                 <div className="form-group">
-                  <label className="form-label">Collection (JSON array)</label>
+                  <label className="form-label">{t('workflowDesigner.collectionJson')}</label>
                   <textarea className="form-textarea" rows={3}
                     value={JSON.stringify(editingDef.collection ?? '', null, 2)}
                     onChange={(e) => {
                       try { handleUpdateStepField('collection', JSON.parse(e.target.value)) } catch { /* keep invalid input */ }
                     }}
                     placeholder='["alice", "bob", "carol"]' />
-                  <small style={{ color: '#666' }}>A JSON array of items to iterate.</small>
+                  <small style={{ color: '#666' }}>{t('workflowDesigner.collectionJsonHint')}</small>
                 </div>
               ) : (editingDef.collection_source || 'explicit') === 'input' ? (
                 <div className="form-group">
-                  <label className="form-label">Input List Reference</label>
+                  <label className="form-label">{t('workflowDesigner.inputListRef')}</label>
                   <input className="form-input" type="text" value={editingDef.collection || ''}
                     onChange={(e) => handleUpdateStepField('collection', e.target.value)}
                     placeholder="list_key or $input.my_list" />
-                  <small style={{ color: '#666' }}>Key name in step input, or an <code>$input.*</code> reference.</small>
+                  <small style={{ color: '#666' }}>{t('workflowDesigner.inputListRefHint')}</small>
                 </div>
               ) : (
                 <>
                   <div className="form-group">
-                    <label className="form-label">Table</label>
+                    <label className="form-label">{t('workflowDesigner.table')}</label>
                     <input className="form-input" type="text" value={editingDef.query_table || ''}
                       onChange={(e) => handleUpdateStepField('query_table', e.target.value)}
                       placeholder="incidents" />
@@ -2316,7 +2329,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       <input type="checkbox" checked={!!editingDef.query_visual}
                         onChange={(e) => handleUpdateStepField('query_visual', e.target.checked)}
                         style={{ width: '18px', height: '18px' }} />
-                      <span className="form-label" style={{ margin: 0 }}>Use Visual Query Builder</span>
+                      <span className="form-label" style={{ margin: 0 }}>{t('workflowDesigner.useVisualBuilder')}</span>
                     </label>
                   </div>
                   {editingDef.query_visual ? (
@@ -2324,7 +2337,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       onChange={(q) => { handleUpdateStepField('query_query', q); handleUpdateStepField('query_limit', q.limit) }} />
                   ) : (
                     <div className="form-group">
-                      <label className="form-label">Filter Conditions (JSON)</label>
+                      <label className="form-label">{t('workflowDesigner.filterConditionsJson')}</label>
                       <textarea className="form-textarea" rows={3}
                         value={JSON.stringify(editingDef.query_conditions ?? '', null, 2)}
                         onChange={(e) => { try { handleUpdateStepField('query_conditions', JSON.parse(e.target.value)) } catch {} }}
@@ -2332,7 +2345,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     </div>
                   )}
                   <div className="form-group">
-                    <label className="form-label">Row Limit</label>
+                    <label className="form-label">{t('workflowDesigner.rowLimit')}</label>
                     <input className="form-input" type="number" value={editingDef.query_limit || 100}
                       onChange={(e) => handleUpdateStepField('query_limit', Number(e.target.value))}
                       min={1} max={10000} />
@@ -2341,23 +2354,23 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               )}
 
               <div className="form-group">
-                <label className="form-label">Inner Step Type</label>
+                <label className="form-label">{t('workflowDesigner.innerStepType')}</label>
                 <select className="form-select" value={editingDef.inner_step?.step_type || 'custom_code'}
                   onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), step_type: e.target.value, definition: { ...(prev.inner_step?.definition || {}) } } }))}>
-                  <option value="custom_code">Custom Code</option>
-                  <option value="calculation">Calculation</option>
-                  <option value="api_call">API Call</option>
-                  <option value="email">Email</option>
-                  <option value="database_query">Database Query</option>
-                  <option value="webhook">Webhook</option>
-                  <option value="delay">Delay</option>
+                  <option value="custom_code">{t('workflowDesigner.nodeCustomCode')}</option>
+                  <option value="calculation">{t('workflowDesigner.nodeCalculation')}</option>
+                  <option value="api_call">{t('workflowDesigner.nodeApiCall')}</option>
+                  <option value="email">{t('workflowDesigner.nodeEmail')}</option>
+                  <option value="database_query">{t('workflowDesigner.databaseQueryOption')}</option>
+                  <option value="webhook">{t('workflowDesigner.nodeWebhook')}</option>
+                  <option value="delay">{t('workflowDesigner.nodeDelay')}</option>
                 </select>
-                <small style={{ color: '#666' }}>Runs once per item. Each item is injected as <code>data['item']</code> (index as <code>data['index']</code>).</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.innerStepHint')}</small>
               </div>
 
               {editingDef.inner_step?.step_type === 'custom_code' && (
                 <div className="form-group">
-                  <label className="form-label">Python Code</label>
+                  <label className="form-label">{t('workflowDesigner.pythonCode')}</label>
                   <textarea className="form-textarea" rows={8}
                     value={editingDef.inner_step?.definition?.code || ''}
                     onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), code: e.target.value } } }))}
@@ -2367,7 +2380,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               )}
               {editingDef.inner_step?.step_type === 'calculation' && (
                 <div className="form-group">
-                  <label className="form-label">Expression</label>
+                  <label className="form-label">{t('workflowDesigner.expression')}</label>
                   <input className="form-input" type="text" value={editingDef.inner_step?.definition?.expression || ''}
                     onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), expression: e.target.value } } }))}
                     placeholder="e.g., data['item'] * 2" />
@@ -2376,14 +2389,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               {editingDef.inner_step?.step_type === 'api_call' && (
                 <>
                   <div className="form-group">
-                    <label className="form-label">Method</label>
+                    <label className="form-label">{t('workflowDesigner.method')}</label>
                     <select className="form-select" value={editingDef.inner_step?.definition?.method || 'GET'}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), method: e.target.value } } }))}>
                       <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">URL</label>
+                    <label className="form-label">{t('workflowDesigner.url')}</label>
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.url || ''}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), url: e.target.value } } }))}
                       placeholder="https://api.example.com/endpoint" />
@@ -2393,13 +2406,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               {editingDef.inner_step?.step_type === 'email' && (
                 <>
                   <div className="form-group">
-                    <label className="form-label">To</label>
+                    <label className="form-label">{t('workflowDesigner.to')}</label>
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.to || ''}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), to: e.target.value } } }))}
                       placeholder="recipient@example.com" />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Subject</label>
+                    <label className="form-label">{t('workflowDesigner.subject')}</label>
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.subject || ''}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), subject: e.target.value } } }))} />
                   </div>
@@ -2408,13 +2421,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               {editingDef.inner_step?.step_type === 'database_query' && (
                 <>
                   <div className="form-group">
-                    <label className="form-label">Table</label>
+                    <label className="form-label">{t('workflowDesigner.table')}</label>
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.table || ''}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), table: e.target.value } } }))}
                       placeholder="incidents" />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Query Type</label>
+                    <label className="form-label">{t('workflowDesigner.queryType')}</label>
                     <select className="form-select" value={editingDef.inner_step?.definition?.type || 'select'}
                       onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), type: e.target.value } } }))}>
                       <option>select</option><option>insert</option><option>update</option><option>delete</option><option>upsert</option>
@@ -2424,7 +2437,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               )}
               {editingDef.inner_step?.step_type === 'webhook' && (
                 <div className="form-group">
-                  <label className="form-label">Webhook URL</label>
+                  <label className="form-label">{t('workflowDesigner.webhookUrl')}</label>
                   <input className="form-input" type="text" value={editingDef.inner_step?.definition?.url || ''}
                     onChange={(e) => setEditingDef(prev => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), url: e.target.value } } }))}
                     placeholder="https://example.com/hook" />
@@ -2433,42 +2446,42 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
               <div className="form-row" style={{ display: 'flex', gap: '0.75rem' }}>
                 <div className="form-group" style={{ flex: 1 }}>
-                  <label className="form-label">Item Key</label>
+                  <label className="form-label">{t('workflowDesigner.itemKey')}</label>
                   <input className="form-input" type="text" value={editingDef.item_key || 'item'}
                     onChange={(e) => handleUpdateStepField('item_key', e.target.value)} />
                 </div>
                 <div className="form-group" style={{ flex: 1 }}>
-                  <label className="form-label">Index Key</label>
+                  <label className="form-label">{t('workflowDesigner.indexKey')}</label>
                   <input className="form-input" type="text" value={editingDef.index_key || 'index'}
                     onChange={(e) => handleUpdateStepField('index_key', e.target.value)} />
                 </div>
               </div>
 
               <div className="form-group">
-                <label className="form-label">Max Items (optional)</label>
+                <label className="form-label">{t('workflowDesigner.maxItems')}</label>
                 <input className="form-input" type="number" value={editingDef.max_items ?? ''}
                   onChange={(e) => handleUpdateStepField('max_items', e.target.value === '' ? null : Number(e.target.value))}
-                  min={0} placeholder="Unbounded" />
+                  min={0} placeholder={t('workflowDesigner.unbounded')} />
               </div>
 
               <div className="form-group">
-                <label className="form-label">Break Condition (optional)</label>
+                <label className="form-label">{t('workflowDesigner.breakCondition')}</label>
                 <input className="form-input" type="text" value={editingDef.break_condition || ''}
                   onChange={(e) => handleUpdateStepField('break_condition', e.target.value)}
                   placeholder="e.g., data['index'] >= 5" />
-                <small style={{ color: '#666' }}>When true, iteration stops early.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.breakConditionHint')}</small>
               </div>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', marginBottom: '0.75rem' }}>
                 <input type="checkbox" checked={!!editingDef.concurrent}
                   onChange={(e) => handleUpdateStepField('concurrent', e.target.checked)}
                   style={{ width: '18px', height: '18px' }} />
-                <span className="form-label" style={{ margin: 0 }}>Run inner steps concurrently</span>
+                <span className="form-label" style={{ margin: 0 }}>{t('workflowDesigner.runConcurrently')}</span>
               </label>
 
               {editingDef.concurrent ? (
                 <div className="form-group">
-                  <label className="form-label">Max Workers</label>
+                  <label className="form-label">{t('workflowDesigner.maxWorkers')}</label>
                   <input className="form-input" type="number" value={editingDef.max_workers || 5}
                     onChange={(e) => handleUpdateStepField('max_workers', Number(e.target.value))}
                     min={1} max={50} />
@@ -2479,7 +2492,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 <input type="checkbox" checked={editingDef.collect !== false}
                   onChange={(e) => handleUpdateStepField('collect', e.target.checked)}
                   style={{ width: '18px', height: '18px' }} />
-                <span className="form-label" style={{ margin: 0 }}>Collect per-item results (loop_results / loop_items)</span>
+                <span className="form-label" style={{ margin: 0 }}>{t('workflowDesigner.collectPerItem')}</span>
               </label>
             </>
           )
@@ -2487,19 +2500,19 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Report Title</label>
+                <label className="form-label">{t('workflowDesigner.reportTitle')}</label>
                 <input className="form-input" type="text" value={editingDef.title || ''}
                   onChange={(e) => handleUpdateStepField('title', e.target.value)}
-                  placeholder="Monthly Sales Report" />
+                  placeholder={t('workflowDesigner.reportTitlePlaceholder')} />
               </div>
               <div className="form-group">
-                <label className="form-label">Report Type</label>
+                <label className="form-label">{t('workflowDesigner.reportType')}</label>
                 <select className="form-select" value={editingDef.report_type || 'table'}
                   onChange={(e) => handleUpdateStepField('report_type', e.target.value)}>
-                  <option value="table">Table</option>
-                  <option value="graph">Graph/Chart</option>
-                  <option value="readonly_form">Read-only Form</option>
-                  <option value="sql_query">SQL Query</option>
+                  <option value="table">{t('workflowDesigner.reportTable')}</option>
+                  <option value="graph">{t('workflowDesigner.reportGraph')}</option>
+                  <option value="readonly_form">{t('workflowDesigner.reportReadonlyForm')}</option>
+                  <option value="sql_query">{t('workflowDesigner.sqlQuery')}</option>
                 </select>
               </div>
               {editingDef.report_type === 'sql_query' ? (
@@ -2512,7 +2525,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                         onChange={(e) => setReportVisualMode(e.target.checked)}
                         style={{ width: '18px', height: '18px' }}
                       />
-                      <span className="form-label" style={{ margin: 0 }}>Use Visual Query Builder</span>
+                      <span className="form-label" style={{ margin: 0 }}>{t('workflowDesigner.useVisualBuilder')}</span>
                     </label>
                   </div>
 
@@ -2531,17 +2544,17 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   ) : (
                     <>
                       <div className="form-group">
-                        <label className="form-label">SQL Query</label>
+                        <label className="form-label">{t('workflowDesigner.sqlQueryLabel')}</label>
                         <textarea className="form-textarea" rows={6} value={editingDef.sql_query || ''}
                           onChange={(e) => handleUpdateStepField('sql_query', e.target.value)}
                           placeholder="SELECT name, email FROM users WHERE status = 'active' ORDER BY name"
                           style={{ fontFamily: 'monospace', fontSize: '0.85rem' }} />
                         <small style={{ color: '#7f8c8d' }}>
-                          SELECT queries only. Use $input.field_name to reference data from previous steps.
+                          {t('workflowDesigner.sqlQueryHint')}
                         </small>
                       </div>
                       <div className="form-group">
-                        <label className="form-label">Row Limit</label>
+                        <label className="form-label">{t('workflowDesigner.rowLimit')}</label>
                         <input className="form-input" type="number" min={1} max={10000}
                           value={editingDef.sql_limit || 100}
                           onChange={(e) => handleUpdateStepField('sql_limit', parseInt(e.target.value) || 100)}
@@ -2552,10 +2565,10 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 </>
               ) : (
                 <div className="form-group">
-                  <label className="form-label">Data Source (step ID that provides data)</label>
+                  <label className="form-label">{t('workflowDesigner.dataSourceLabel')}</label>
                   <select className="form-select" value={editingDef.data_source_step_id || ''}
                     onChange={(e) => handleUpdateStepField('data_source_step_id', e.target.value ? Number(e.target.value) : null)}>
-                    <option value="">-- Select step --</option>
+                    <option value="">{t('workflowDesigner.selectStep')}</option>
                     {draftSteps
                       ?.filter((s: any) => s.id !== selectedStep?.id)
                       .map((s: any) => (
@@ -2572,38 +2585,38 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">CI Type *</label>
+                <label className="form-label">{t('workflowDesigner.ciTypeRequired')}</label>
                 <select className="form-select" value={editingDef.ci_type_id || ''}
                   onChange={(e) => {
                     const val = e.target.value ? Number(e.target.value) : null
                     handleUpdateStepField('ci_type_id', val)
-                    const selectedType = cmdbTypes?.find(t => t.id === val)
+                    const selectedType = cmdbTypes?.find(ty => ty.id === val)
                     handleUpdateStepField('ci_type_name', selectedType?.name || '')
                   }}>
-                  <option value="">-- Select CI Type --</option>
-                  {cmdbTypes?.map(t => (
-                    <option key={t.id} value={t.id}>{t.icon ? t.icon + ' ' : ''}{t.name} ({t.key})</option>
+                  <option value="">{t('workflowDesigner.selectCiType')}</option>
+                  {cmdbTypes?.map(ty => (
+                    <option key={ty.id} value={ty.id}>{ty.icon ? ty.icon + ' ' : ''}{ty.name} ({ty.key})</option>
                   ))}
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Output Variable Name</label>
+                <label className="form-label">{t('workflowDesigner.outputVarName')}</label>
                 <input className="form-input" type="text" value={editingDef.output_var || 'cmdb_result'}
                   onChange={(e) => handleUpdateStepField('output_var', e.target.value)}
                   placeholder="cmdb_result" />
-                <small style={{ color: '#7f8c8d' }}>Result will be available as $input.{editingDef.output_var || 'cmdb_result'} in downstream steps</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.outputVarHint', { name: editingDef.output_var || 'cmdb_result' })}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">Match Mode</label>
+                <label className="form-label">{t('workflowDesigner.matchMode')}</label>
                 <select className="form-select" value={editingDef.match_mode || 'first'}
                   onChange={(e) => handleUpdateStepField('match_mode', e.target.value)}>
-                  <option value="first">First Match (single item)</option>
-                  <option value="all">All Matches (array of items)</option>
+                  <option value="first">{t('workflowDesigner.firstMatch')}</option>
+                  <option value="all">{t('workflowDesigner.allMatches')}</option>
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label" style={{ fontWeight: 'bold' }}>Lookup Criteria</label>
-                <small style={{ color: '#7f8c8d' }}>Match CIs where these field conditions are all true. Use $input.field_name for dynamic values.</small>
+                <label className="form-label" style={{ fontWeight: 'bold' }}>{t('workflowDesigner.lookupCriteria')}</label>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.lookupCriteriaHint')}</small>
                 {(editingDef.lookup_fields || []).map((lf: any, idx: number) => (
                   <div key={idx} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
                     <select className="form-select" value={lf.field_key || ''}
@@ -2613,12 +2626,12 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                         handleUpdateStepField('lookup_fields', fields)
                       }}
                       style={{ flex: 1 }}>
-                      <option value="">-- Field --</option>
-                      {(cmdbTypes?.find(t => t.id === editingDef.ci_type_id)?.field_schema || []).map((fs: any) => (
+                      <option value="">{t('workflowDesigner.fieldDash')}</option>
+                      {(cmdbTypes?.find(ty => ty.id === editingDef.ci_type_id)?.field_schema || []).map((fs: any) => (
                         <option key={fs.key} value={fs.key}>{fs.label} ({fs.key})</option>
                       ))}
-                      <option value="name">name (CI name)</option>
-                      <option value="status">status (CI status)</option>
+                      <option value="name">{t('workflowDesigner.ciNameOption')}</option>
+                      <option value="status">{t('workflowDesigner.ciStatusOption')}</option>
                     </select>
                     <select className="form-select" value={lf.operator || '='}
                       onChange={(e) => {
@@ -2629,9 +2642,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                       style={{ flex: '0 0 100px' }}>
                       <option value="=">=</option>
                       <option value="!=">!=</option>
-                      <option value="contains">contains</option>
-                      <option value="starts_with">starts with</option>
-                      <option value="ends_with">ends with</option>
+                      <option value="contains">{t('workflowDesigner.contains')}</option>
+                      <option value="starts_with">{t('workflowDesigner.startsWith')}</option>
+                      <option value="ends_with">{t('workflowDesigner.endsWith')}</option>
                       <option value=">">&gt;</option>
                       <option value="<">&lt;</option>
                       <option value=">=">&gt;=</option>
@@ -2643,7 +2656,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                         fields[idx] = { ...fields[idx], value: e.target.value }
                         handleUpdateStepField('lookup_fields', fields)
                       }}
-                      placeholder="value or $input.field"
+                      placeholder={t('workflowDesigner.valueOrInput')}
                       style={{ flex: 1 }} />
                     <button className="btn btn-sm" style={{ color: '#dc3545' }}
                       onClick={() => {
@@ -2655,7 +2668,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 <button className="btn btn-sm btn-secondary" onClick={() => {
                   const fields = [...(editingDef.lookup_fields || []), { field_key: '', operator: '=', value: '' }]
                   handleUpdateStepField('lookup_fields', fields)
-                }}>+ Add Criterion</button>
+                }}>{t('workflowDesigner.addCriterion')}</button>
               </div>
             </>
           )
@@ -2663,26 +2676,26 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">CI ID</label>
+                <label className="form-label">{t('workflowDesigner.ciId')}</label>
                 <input className="form-input" type="text" value={editingDef.ci_id || ''}
                   onChange={(e) => handleUpdateStepField('ci_id', e.target.value)}
                   placeholder="123 or $input.cmdb_result.id" />
-                <small style={{ color: '#7f8c8d' }}>Direct CI ID, or reference from upstream step (e.g. $input.lookup.item.id)</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.ciIdHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">CI Type (for lookup fallback)</label>
+                <label className="form-label">{t('workflowDesigner.ciTypeFallback')}</label>
                 <select className="form-select" value={editingDef.ci_type_id || ''}
                   onChange={(e) => handleUpdateStepField('ci_type_id', e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">-- Not set --</option>
-                  {cmdbTypes?.map(t => (
-                    <option key={t.id} value={t.id}>{t.icon ? t.icon + ' ' : ''}{t.name} ({t.key})</option>
+                  <option value="">{t('workflowDesigner.notSetOption')}</option>
+                  {cmdbTypes?.map(ty => (
+                    <option key={ty.id} value={ty.id}>{ty.icon ? ty.icon + ' ' : ''}{ty.name} ({ty.key})</option>
                   ))}
                 </select>
-                <small style={{ color: '#7f8c8d' }}>If ci_id is not set, finds CI matching these criteria</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.ciTypeFallbackHint')}</small>
               </div>
               {editingDef.ci_type_id && (
                 <div className="form-group">
-                  <label className="form-label" style={{ fontWeight: 'bold' }}>Lookup Criteria (fallback)</label>
+                  <label className="form-label" style={{ fontWeight: 'bold' }}>{t('workflowDesigner.lookupCriteriaFallback')}</label>
                   {(editingDef.lookup_fields || []).map((lf: any, idx: number) => (
                     <div key={idx} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
                       <select className="form-select" value={lf.field_key || ''}
@@ -2692,8 +2705,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                           handleUpdateStepField('lookup_fields', fields)
                         }}
                         style={{ flex: 1 }}>
-                        <option value="">-- Field --</option>
-                        {(cmdbTypes?.find(t => t.id === editingDef.ci_type_id)?.field_schema || []).map((fs: any) => (
+                        <option value="">{t('workflowDesigner.fieldDash')}</option>
+                        {(cmdbTypes?.find(ty => ty.id === editingDef.ci_type_id)?.field_schema || []).map((fs: any) => (
                           <option key={fs.key} value={fs.key}>{fs.label} ({fs.key})</option>
                         ))}
                         <option value="name">name</option>
@@ -2717,28 +2730,28 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const fields = [...(editingDef.lookup_fields || []), { field_key: '', value: '' }]
                     handleUpdateStepField('lookup_fields', fields)
-                  }}>+ Add Criterion</button>
+                  }}>{t('workflowDesigner.addCriterion')}</button>
                 </div>
               )}
               <div className="form-group">
-                <label className="form-label">Status Override</label>
+                <label className="form-label">{t('workflowDesigner.statusOverride')}</label>
                 <select className="form-select" value={editingDef.status || ''}
                   onChange={(e) => handleUpdateStepField('status', e.target.value || null)}>
-                  <option value="">-- Keep current --</option>
-                  <option value="active">Active</option>
-                  <option value="maintenance">Maintenance</option>
-                  <option value="retired">Retired</option>
-                  <option value="decommissioned">Decommissioned</option>
+                  <option value="">{t('workflowDesigner.keepCurrent')}</option>
+                  <option value="active">{t('workflowDesigner.activeOption')}</option>
+                  <option value="maintenance">{t('workflowDesigner.maintenanceOption')}</option>
+                  <option value="retired">{t('workflowDesigner.retiredOption')}</option>
+                  <option value="decommissioned">{t('workflowDesigner.decommissionedOption')}</option>
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Name Override</label>
+                <label className="form-label">{t('workflowDesigner.nameOverride')}</label>
                 <input className="form-input" type="text" value={editingDef.name || ''}
                   onChange={(e) => handleUpdateStepField('name', e.target.value || null)}
-                  placeholder="Leave empty to keep current name" />
+                  placeholder={t('workflowDesigner.nameOverridePlaceholder')} />
               </div>
               <div className="form-group">
-                <label className="form-label">Field Updates (JSON)</label>
+                <label className="form-label">{t('workflowDesigner.fieldUpdatesJson')}</label>
                 <textarea className="form-textarea" rows={4}
                   value={typeof editingDef.updates === 'object' ? JSON.stringify(editingDef.updates, null, 2) : (editingDef.updates || '')}
                   onChange={(e) => {
@@ -2746,7 +2759,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     catch { handleUpdateStepField('updates', e.target.value) }
                   }}
                   placeholder='{"hostname": "$input.new_hostname", "environment": "prod"}' />
-                <small style={{ color: '#7f8c8d' }}>JSON object mapping CI field keys to new values. Use $input.* for dynamic values.</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.fieldUpdatesHint')}</small>
               </div>
             </>
           )
@@ -2754,7 +2767,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Try Steps (JSON array)</label>
+                <label className="form-label">{t('workflowDesigner.tryStepsJson')}</label>
                 <textarea className="form-textarea" rows={6}
                   value={JSON.stringify(editingDef.try_steps || [], null, 2)}
                   onChange={(e) => {
@@ -2763,11 +2776,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   }}
                   placeholder='[{"step_type": "api_call", "definition": {"method": "GET", "url": "..."}}]' />
                 <small style={{ color: '#666' }}>
-                  Nested steps run in order. The first failure enters the catch path.
+                  {t('workflowDesigner.tryStepsHint')}
                 </small>
               </div>
               <div className="form-group">
-                <label className="form-label">Catch Steps (JSON array)</label>
+                <label className="form-label">{t('workflowDesigner.catchStepsJson')}</label>
                 <textarea className="form-textarea" rows={6}
                   value={JSON.stringify(editingDef.catch_steps || [], null, 2)}
                   onChange={(e) => {
@@ -2776,21 +2789,21 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   }}
                   placeholder={`[{"step_type": "custom_code", "definition": {"code": "output['error'] = input_data.get('error')"}}]`} />
                 <small style={{ color: '#666' }}>
-                  Catch input includes <code>error</code>, <code>error_type</code>, and <code>_last_error</code>.
+                  {t('workflowDesigner.catchStepsHint')}
                 </small>
               </div>
               <div className="form-group">
-                <label className="form-label">Error Filter (optional)</label>
+                <label className="form-label">{t('workflowDesigner.errorFilter')}</label>
                 <input className="form-input" type="text" value={editingDef.error_filter || ''}
                   onChange={(e) => handleUpdateStepField('error_filter', e.target.value || null)}
                   placeholder="data['error_type'] == 'HTTPError'" />
-                <small style={{ color: '#666' }}>Only catch when this expression is true; otherwise re-raise.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.errorFilterHint')}</small>
               </div>
               <div className="form-group">
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <input type="checkbox" checked={editingDef.compensate_try_steps !== false}
                     onChange={(e) => handleUpdateStepField('compensate_try_steps', e.target.checked)} />
-                  Compensate completed try steps before catch
+                  {t('workflowDesigner.compensateTry')}
                 </label>
               </div>
             </>
@@ -2799,7 +2812,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Transform Operations (JSON array)</label>
+                <label className="form-label">{t('workflowDesigner.transformOpsJson')}</label>
                 <textarea className="form-textarea" rows={8}
                   value={typeof editingDef.operations === 'object' ? JSON.stringify(editingDef.operations, null, 2) : (editingDef.operations || '')}
                   onChange={(e) => {
@@ -2807,48 +2820,48 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     catch { handleUpdateStepField('operations', e.target.value) }
                   }}
                   placeholder='[{"op": "rename", "fields": {"old_name": "new_name"}}]' />
-                <small style={{ color: '#7f8c8d' }}>Ordered list of field operations applied to step input. Result is returned as <code>transformed</code>.</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.transformOpsHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label" style={{ fontWeight: 'bold' }}>Add Operation</label>
+                <label className="form-label" style={{ fontWeight: 'bold' }}>{t('workflowDesigner.addOperation')}</label>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'rename', fields: {} })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Rename</button>
+                  }}>{t('workflowDesigner.opRename')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'remove', fields: [] })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Remove</button>
+                  }}>{t('workflowDesigner.opRemove')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'set', fields: {} })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Set</button>
+                  }}>{t('workflowDesigner.opSet')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'project', fields: [] })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Project</button>
+                  }}>{t('workflowDesigner.opProject')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'merge', fields: {} })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Merge</button>
+                  }}>{t('workflowDesigner.opMerge')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'map', items_field: '', operations: [] })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Map</button>
+                  }}>{t('workflowDesigner.opMap')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     const ops = [...(editingDef.operations || [])]
                     ops.push({ op: 'join', left_field: '', right: [], on: '' })
                     handleUpdateStepField('operations', ops)
-                  }}>+ Join</button>
+                  }}>{t('workflowDesigner.opJoin')}</button>
                 </div>
-                <small style={{ color: '#7f8c8d' }}>Append a template, then edit the JSON above. Ops: rename, remove, set, project, merge, map, join.</small>
+                <small style={{ color: '#7f8c8d' }}>{t('workflowDesigner.opsHint')}</small>
               </div>
             </>
           )
@@ -2856,7 +2869,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
             <>
               <div className="form-group">
-                <label className="form-label">Branch Sources (JSON array)</label>
+                <label className="form-label">{t('workflowDesigner.branchSourcesJson')}</label>
                 <textarea className="form-textarea" rows={6}
                   value={JSON.stringify(editingDef.sources || [], null, 2)}
                   onChange={(e) => {
@@ -2864,16 +2877,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     catch { /* keep last valid JSON while typing */ }
                   }}
                   placeholder={'[{"step_id": 12, "as": "validation"}, {"key": "manual", "as": "manual"}]'} />
-                <small style={{ color: '#666' }}>
-                  Collects fan-in branch outputs. Wire the branches to this node with normal graph edges;
-                  sources only select and alias the outputs.
-                </small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.branchSourcesHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">Add source</label>
+                <label className="form-label">{t('workflowDesigner.addSource')}</label>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <select id="join-source-step" className="form-select" style={{ flex: 1, minWidth: '160px' }} defaultValue="">
-                    <option value="">— Select upstream step —</option>
+                    <option value="">{t('workflowDesigner.selectUpstreamStep')}</option>
                     {draftSteps
                       ?.filter((s: any) => s.id !== selectedStep.id)
                       .map((s: any) => (
@@ -2888,34 +2898,34 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     const id = Number(el.value)
                     handleUpdateStepField('sources', [...(editingDef.sources || []), { step_id: id, as: `step_${id}` }])
                     el.value = ''
-                  }}>+ Step output</button>
+                  }}>{t('workflowDesigner.addStepOutput')}</button>
                   <button className="btn btn-sm btn-secondary" onClick={() => {
                     handleUpdateStepField('sources', [...(editingDef.sources || []), { key: '', as: '' }])
-                  }}>+ $input key</button>
+                  }}>{t('workflowDesigner.addInputKey')}</button>
                 </div>
               </div>
               <div className="form-group">
-                <label className="form-label">Output Key</label>
+                <label className="form-label">{t('workflowDesigner.outputKey')}</label>
                 <input className="form-input" type="text" value={editingDef.output_key || 'joined'}
                   onChange={(e) => handleUpdateStepField('output_key', e.target.value || 'joined')}
                   placeholder="joined" />
-                <small style={{ color: '#666' }}>Downstream steps read the aggregate as <code>$input.joined</code> (or your custom key).</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.outputKeyHint')}</small>
               </div>
               <div className="form-group">
-                <label className="form-label">Missing sources</label>
+                <label className="form-label">{t('workflowDesigner.missingSources')}</label>
                 <select className="form-select" value={editingDef.missing || 'error'}
                   onChange={(e) => handleUpdateStepField('missing', e.target.value)}>
-                  <option value="error">Fail the join (default)</option>
-                  <option value="skip">Skip missing sources</option>
+                  <option value="error">{t('workflowDesigner.failJoin')}</option>
+                  <option value="skip">{t('workflowDesigner.skipMissing')}</option>
                 </select>
               </div>
               <div className="form-group">
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <input type="checkbox" checked={editingDef.include_input !== false}
                     onChange={(e) => handleUpdateStepField('include_input', e.target.checked)} />
-                  Also include existing $input fields
+                  {t('workflowDesigner.includeInput')}
                 </label>
-                <small style={{ color: '#666' }}>Automatically enabled when no sources are declared.</small>
+                <small style={{ color: '#666' }}>{t('workflowDesigner.includeInputHint')}</small>
               </div>
             </>
           )
@@ -2923,44 +2933,44 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           return (
              <>
                <div className="form-group">
-                 <label className="form-label">Target Workflow</label>
+                 <label className="form-label">{t('workflowDesigner.targetWorkflow')}</label>
                  <select className="form-select"
                    value={editingDef.workflow_id ?? ''}
                    onChange={(e) => handleUpdateStepField('workflow_id', e.target.value === '' ? null : Number(e.target.value))}>
-                   <option value="">— Select a workflow —</option>
+                   <option value="">{t('workflowDesigner.selectWorkflowOption')}</option>
                    {workflows.map((w: any) => (
                      <option key={w.id} value={w.id}>
-                       {w.name || `Workflow #${w.id}`}{w.is_active === false ? ' (inactive)' : ''}
+                       {w.name || t('workflowDesigner.workflowHash', { id: w.id })}{w.is_active === false ? t('workflowDesigner.inactiveSuffix') : ''}
                      </option>
                    ))}
                  </select>
-                 <small style={{ color: '#666' }}>{workflows.length} workflows available.</small>
+                 <small style={{ color: '#666' }}>{t('workflowDesigner.workflowsAvailable', { count: workflows.length })}</small>
                </div>
                <div className="form-group">
-                 <label className="form-label">Execution Mode</label>
+                 <label className="form-label">{t('workflowDesigner.executionMode')}</label>
                  <select className="form-select"
                    value={editingDef.execution_mode ?? 'sync'}
                    onChange={(e) => handleUpdateStepField('execution_mode', e.target.value)}>
-                   <option value="sync">Sync — call, wait, merge result</option>
-                   <option value="async">Async — fire-and-forget</option>
+                   <option value="sync">{t('workflowDesigner.syncModeOption')}</option>
+                   <option value="async">{t('workflowDesigner.asyncModeOption')}</option>
                  </select>
-                 <small style={{ color: '#666' }}>Async returns immediately with the child run id; child failures do not fail this run.</small>
+                 <small style={{ color: '#666' }}>{t('workflowDesigner.executionModeHint')}</small>
                </div>
                <div className="form-group">
-                 <label className="form-label">Input Data (JSON, <code>$input.*</code> supported)</label>
+                 <label className="form-label">{t('workflowDesigner.inputDataJson')}</label>
                  <textarea className="form-textarea" rows={4}
                    value={typeof editingDef.input_data === 'object' ? JSON.stringify(editingDef.input_data, null, 2) : (editingDef.input_data || '')}
                    onChange={(e) => { try { handleUpdateStepField('input_data', JSON.parse(e.target.value)) } catch { handleUpdateStepField('input_data', e.target.value) } }}
                    placeholder='{"user_id": "$input.user_id"}' />
-                 <small style={{ color: '#666' }}>Data passed to the sub-workflow. Supports <code>$input.*</code> references.</small>
+                 <small style={{ color: '#666' }}>{t('workflowDesigner.inputDataHint')}</small>
                </div>
                {(editingDef.execution_mode ?? 'sync') === 'sync' && (
                  <div className="form-group">
-                   <label className="form-label">Timeout (seconds)</label>
+                   <label className="form-label">{t('workflowDesigner.timeoutSeconds')}</label>
                    <input className="form-input" type="number" value={editingDef.timeout_seconds ?? 300}
                      onChange={(e) => handleUpdateStepField('timeout_seconds', Number(e.target.value))}
                      min={5} max={3600} />
-                   <small style={{ color: '#666' }}>Max time to wait for the sub-workflow to finish. Ignored in async mode.</small>
+                   <small style={{ color: '#666' }}>{t('workflowDesigner.subWorkflowTimeoutHint')}</small>
                  </div>
                )}
              </>
@@ -2969,7 +2979,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
            return (
              <>
                <div className="form-group">
-                 <label className="form-label">Select Form</label>
+                 <label className="form-label">{t('workflowDesigner.selectFormLabel')}</label>
                  <select className="form-select" value={editingDef.form_id || ''}
                    onChange={(e) => {
                      const fid = Number(e.target.value)
@@ -2977,25 +2987,25 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                      handleUpdateStepField('form_id', fid)
                      handleUpdateStepField('form_name', f?.name || '')
                    }}>
-                   <option value="">-- Select form --</option>
+                   <option value="">{t('workflowDesigner.selectFormDash')}</option>
                    {(forms || []).map((f) => (
-                     <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : ' (draft)'}</option>
+                     <option key={f.id} value={f.id}>{f.name}{f.is_published ? '' : t('workflowDesigner.draftSuffix')}</option>
                    ))}
                  </select>
                  {renderFormActions(editingDef.form_id)}
                </div>
                <div className="form-group">
-                 <label className="form-label">Title</label>
+                 <label className="form-label">{t('workflowDesigner.title')}</label>
                  <input className="form-input" type="text" value={editingDef.title || ''}
                    onChange={(e) => handleUpdateStepField('title', e.target.value)}
-                   placeholder="Read-only Form" />
+                   placeholder={t('workflowDesigner.readonlyFormTitlePlaceholder')} />
                </div>
              </>
            )
         default:
           return (
             <div className="form-group">
-              <label className="form-label">Definition (JSON)</label>
+              <label className="form-label">{t('workflowDesigner.definitionJson')}</label>
               <textarea className="form-textarea" rows={8}
                 value={JSON.stringify(editingDef, null, 2)}
                 onChange={(e) => {
@@ -3018,13 +3028,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           border: '2px solid #3498db', padding: '1.5rem'
         }} onClick={(e) => e.stopPropagation()}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 className="card-title" style={{ margin: 0 }}>Edit Step: {selectedStep.step_type}</h3>
+            <h3 className="card-title" style={{ margin: 0 }}>{t('workflowDesigner.editStep', { type: selectedStep.step_type })}</h3>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button
                 className={`btn btn-sm ${nodeAiPanelOpen ? 'btn-warning' : 'btn-secondary'}`}
                 onClick={() => setNodeAiPanelOpen(!nodeAiPanelOpen)}
               >
-                AI Assist
+                {t('workflowDesigner.aiAssist')}
               </button>
               <button
                 className="btn btn-sm btn-info"
@@ -3040,9 +3050,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   setSaveNodeSuccess(false)
                   setShowSaveNodeModal('my-nodes')
                 }}
-                title="Save this node config to your personal library"
+                title={t('workflowDesigner.saveToMyNodesTitle')}
               >
-                Save to My Nodes
+                {t('workflowDesigner.saveToMyNodes')}
               </button>
               <button
                 className="btn btn-sm btn-success"
@@ -3058,12 +3068,12 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                   setSaveNodeSuccess(false)
                   setShowSaveNodeModal('marketplace')
                 }}
-                title="Publish this node config to the marketplace"
+                title={t('workflowDesigner.publishToMarketplaceTitle')}
               >
-                ⊕ Marketplace
+                {t('workflowDesigner.marketplaceButton')}
               </button>
               <button className="btn btn-sm btn-danger" onClick={handleDeleteStep}>
-                Delete Step
+                {t('workflowDesigner.deleteStep')}
               </button>
             </div>
           </div>
@@ -3072,38 +3082,38 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           
           {/* Step Title and Description */}
           <div className="form-group">
-            <label className="form-label">Step Title (optional)</label>
+            <label className="form-label">{t('workflowDesigner.stepTitleOptional')}</label>
             <input 
               className="form-input" 
               type="text" 
               value={editingTitle}
               onChange={(e) => setEditingTitle(e.target.value)}
-              placeholder="e.g., Wait for approval"
+              placeholder={t('workflowDesigner.stepTitlePlaceholder')}
             />
           </div>
           
           <div className="form-group">
-            <label className="form-label">Description (optional)</label>
+            <label className="form-label">{t('workflowDesigner.descriptionOptional')}</label>
             <textarea 
               className="form-textarea" 
               rows={2}
               value={editingDescription}
               onChange={(e) => setEditingDescription(e.target.value)}
-              placeholder="What this step does..."
+              placeholder={t('workflowDesigner.descriptionPlaceholder')}
             />
           </div>
           
           {editorFields()}
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
             <button className="btn btn-success" onClick={handleSaveStep}>
-              Save Changes
+              {t('workflowDesigner.saveChanges')}
             </button>
             <button className="btn btn-secondary" onClick={() => setSelectedStep(null)}>
-              Cancel
+              {t('workflowDesigner.cancel')}
             </button>
           </div>
           <small style={{ display: 'block', marginTop: '0.5rem', color: '#7f8c8d' }}>
-            Changes are staged in the editor. Use "Save Workflow" to persist all changes, or "Cancel" to discard.
+            {t('workflowDesigner.stagedHint')}
           </small>
         </div>
       </div>
@@ -3123,12 +3133,12 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           maxWidth: '500px', width: '90%',
           border: '2px solid #27ae60', padding: '1.5rem'
         }} onClick={(e) => e.stopPropagation()}>
-          <h3 className="card-title" style={{ margin: '0 0 0.5rem 0' }}>Start Node: Outputs</h3>
+          <h3 className="card-title" style={{ margin: '0 0 0.5rem 0' }}>{t('workflowDesigner.startNodeOutputs')}</h3>
           <p style={{ color: '#666', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
-            Choose which step(s) run in parallel when the workflow is triggered.
+            {t('workflowDesigner.startNodeHint')}
           </p>
           {steps.length === 0 && (
-            <div className="error">Add a step first before configuring the start node.</div>
+            <div className="error">{t('workflowDesigner.addStepFirst')}</div>
           )}
           {steps.map((s: any) => (
             <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.4rem 0', cursor: 'pointer' }}>
@@ -3146,14 +3156,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           ))}
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
             <button className="btn btn-success" onClick={handleSaveStartConfig}>
-              Save
+              {t('workflowDesigner.save')}
             </button>
             <button className="btn btn-secondary" onClick={() => setShowStartConfig(false)}>
-              Cancel
+              {t('workflowDesigner.cancel')}
             </button>
           </div>
           <small style={{ display: 'block', marginTop: '0.5rem', color: '#7f8c8d' }}>
-            Changes are staged. Use "Save Workflow" to persist.
+            {t('workflowDesigner.startStagedHint')}
           </small>
         </div>
       </div>
@@ -3161,7 +3171,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   }
 
   if (isLoading && !readOnly) {
-    return <div className="loading">Loading workflow...</div>
+    return <div className="loading">{t('workflowDesigner.loadingWorkflow')}</div>
   }
 
   // Run inspector header
@@ -3177,14 +3187,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     return (
       <div className="card-header">
         <div>
-          <h2>Run Inspector: #{run.id} — {wf?.name || '(deleted workflow)'}</h2>
+          <h2>{t('workflowDesigner.runInspector', { id: run.id, name: wf?.name || t('workflowDesigner.deletedWorkflow') })}</h2>
           <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-            Click a node to see its run details. Colored borders show step status; highlighted edges show the route taken.
+            {t('workflowDesigner.runInspectorHint')}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
           <span className={`badge badge-${statusBadge}`} style={{ fontSize: '0.9rem' }}>{run.status}</span>
-          <button className="btn btn-secondary" onClick={() => navigate(-1)}>← Back</button>
+          <button className="btn btn-secondary" onClick={() => navigate(-1)}>{t('workflowDesigner.backArrow')}</button>
         </div>
       </div>
     )
@@ -3198,28 +3208,28 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         {!readOnly && (
           <div className="card-header">
             <div>
-              <h2>Design Workflow: {(workflow as any)?.name || 'Loading...'}</h2>
+              <h2>{t('workflowDesigner.designWorkflow', { name: (workflow as any)?.name || t('workflowDesigner.loading') })}</h2>
               <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-                Click a node to edit its settings and connections. Lines show what each step outputs to.
+                {t('workflowDesigner.designHint')}
               </p>
               {isDirty && !saving && (
                 <p style={{ color: '#b9770e', marginTop: '0.25rem', fontSize: '0.85rem' }}>
-                  Unsaved changes — click "Save Workflow" to persist or "Cancel" to discard.
+                  {t('workflowDesigner.unsavedHint')}
                 </p>
               )}
             </div>
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
               <button className="btn btn-primary" onClick={() => setShowAddStep(!showAddStep)}>
-                + Add Step
+                {t('workflowDesigner.addStep')}
               </button>
               <button className="btn btn-info" onClick={() => setShowMyNodesPanel(!showMyNodesPanel)}>
-                {showMyNodesPanel ? 'Hide' : 'My'} Nodes Library
+                {showMyNodesPanel ? t('workflowDesigner.hideNodesButton') : t('workflowDesigner.myNodesButton')}
               </button>
               <button className="btn btn-success" onClick={handleSave} disabled={saving || !isDirty}>
-                {saving ? 'Saving...' : 'Save Workflow'}
+                {saving ? t('workflowDesigner.saving') : t('workflowDesigner.saveWorkflow')}
               </button>
               <button className="btn btn-secondary" onClick={handleCancel}>
-                {isDirty ? 'Cancel' : 'Back'}
+                {isDirty ? t('workflowDesigner.cancel') : t('workflowDesigner.back')}
               </button>
             </div>
           </div>
@@ -3232,87 +3242,87 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
           {showAddStep && (
         <div className="card">
-          <h3 className="card-title">Add New Step</h3>
+          <h3 className="card-title">{t('workflowDesigner.addNewStep')}</h3>
 
           {aiError && <div className="error" style={{ marginBottom: '0.5rem' }}>{aiError}</div>}
 
           <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
-            <label className="form-label">AI Step Generator</label>
+            <label className="form-label">{t('workflowDesigner.aiStepGenerator')}</label>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <input className="form-input" type="text" value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Describe the step you want to create..."
+                placeholder={t('workflowDesigner.aiStepPlaceholder')}
                 style={{ flex: 1 }} />
               <button className="btn btn-warning" onClick={handleAiGenerate} disabled={aiLoading || !aiPrompt.trim()}>
-                {aiLoading ? 'Generating...' : 'AI Assist'}
+                {aiLoading ? t('workflowDesigner.generating') : t('workflowDesigner.aiAssist')}
               </button>
             </div>
           </div>
 
-          <p style={{ color: '#666', marginBottom: '0.75rem' }}>Or choose a step type:</p>
+          <p style={{ color: '#666', marginBottom: '0.75rem' }}>{t('workflowDesigner.orChooseStepType')}</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem' }}>
             <button className="btn btn-primary" onClick={() => handleAddStep('api_call', { method: 'GET', url: '' })}>
-              🌐 API Call
+              🌐 {t('workflowDesigner.nodeApiCall')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('database_query', { type: 'select', table: '' })}>
-              🗄️ Database Query
+              🗄️ {t('workflowDesigner.databaseQueryOption')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('email', { to: '', subject: '', body: '' })}>
-              📧 Email
+              📧 {t('workflowDesigner.nodeEmail')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('condition', { routes: [{ expression: '', target_step_id: null }], default_target_step_id: null })}>
-              ❓ Condition
+              ❓ {t('workflowDesigner.nodeCondition')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('form', { form_id: null })}>
-              📝 Form
+              📝 {t('workflowDesigner.nodeForm')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('delay', { seconds: 0 })}>
-              ⏱ Delay
+              ⏱ {t('workflowDesigner.nodeDelay')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('human_task', { assigned_to_user_id: null, form_id: null })}>
-              👤 Human Task
+              👤 {t('workflowDesigner.nodeHumanTask')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('approval', { assigned_to_user_id: null, form_id: null })}>
-              ✅ Approval
+              ✅ {t('workflowDesigner.nodeApproval')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('webhook', { url: '' })}>
-              🔗 Webhook
+              🔗 {t('workflowDesigner.nodeWebhook')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('custom_code', { code: '' })}>
-              💻 Custom Code
+              💻 {t('workflowDesigner.nodeCustomCode')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('calculation', { expression: '' })}>
-              🧮 Calculation
+              🧮 {t('workflowDesigner.nodeCalculation')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('report', { report_type: 'sql_query', title: '', sql_query: '', sql_limit: 100 })}>
-              📊 Report
+              📊 {t('workflowDesigner.nodeReport')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('cmdb_lookup', { ci_type_id: null, lookup_fields: [], output_var: 'cmdb_result', match_mode: 'first' })}
               style={{ background: '#00695c' }}>
-              🔍 CMDB Lookup
+              🔍 {t('workflowDesigner.nodeCmdbLookup')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('cmdb_update', { ci_id: '', updates: {}, status: null, name: null })}
               style={{ background: '#2e7d32' }}>
-              ✏️ CMDB Update
+              ✏️ {t('workflowDesigner.nodeCmdbUpdate')}
             </button>
             <button className="btn btn-primary" onClick={() => handleAddStep('transform', { operations: [] })}
               style={{ background: '#ff8f00' }}>
-              🗂️ Transform
+              🗂️ {t('workflowDesigner.nodeTransform')}
             </button>
 
              <button className="btn btn-primary" onClick={() => handleAddStep('loop', {
                collection_source: 'explicit', collection: [],
                inner_step: { step_type: 'custom_code', definition: { code: "output['result'] = input_data['item']" } },
              })} style={{ background: '#4527a0' }}>
-               🔁 Loop
+               🔁 {t('workflowDesigner.nodeLoop')}
              </button>
               <button className="btn btn-primary" onClick={() => handleAddStep('join', { sources: [], output_key: 'joined', missing: 'error' })}
                 style={{ background: '#0277bd' }}>
-                🧬 Join
+                🧬 {t('workflowDesigner.nodeJoin')}
               </button>
               <button className="btn btn-primary" onClick={() => handleAddStep('sub_workflow', { workflow_id: null, input_data: {}, execution_mode: 'sync', timeout_seconds: 300 })}
                 style={{ background: '#6a1b9a' }}>
-                🔗 Sub-Workflow
+                🔗 {t('workflowDesigner.nodeSubWorkflow')}
               </button>
               <button className="btn btn-primary" onClick={() => handleAddStep('try_catch', {
                 try_steps: [
@@ -3324,11 +3334,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                 error_filter: null,
                 compensate_try_steps: true,
               })} style={{ background: '#c62828' }}>
-                🛡️ Try / Catch
+                🛡️ {t('workflowDesigner.nodeTryCatch')}
               </button>
               <button className="btn btn-primary" onClick={() => handleAddStep('readonly_form', { form_id: null, title: 'Read-only Form' })}
                 style={{ background: '#00695c' }}>
-                📄 Read-only Form
+                📄 {t('workflowDesigner.nodeReadonlyForm')}
               </button>          </div>
         </div>
         )}
@@ -3352,11 +3362,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       {!readOnly && showMyNodesPanel && (
         <div className="card" style={{ marginTop: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <h3 className="card-title" style={{ margin: 0 }}>My Nodes Library</h3>
-            <button className="btn btn-sm btn-secondary" onClick={() => setShowMyNodesPanel(false)}>✕ Close</button>
+            <h3 className="card-title" style={{ margin: 0 }}>{t('workflowDesigner.myNodesLibrary')}</h3>
+            <button className="btn btn-sm btn-secondary" onClick={() => setShowMyNodesPanel(false)}>✕ {t('workflowDesigner.close')}</button>
           </div>
           <p style={{ color: '#666', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Click a node to insert it into the current workflow.
+            {t('workflowDesigner.myNodesPanelHint')}
           </p>
           <MyNodesList onSelect={handleInsertMyNode} />
         </div>
@@ -3379,14 +3389,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 className="card-title" style={{ margin: 0 }}>
-                {showSaveNodeModal === 'marketplace' ? 'Publish Node to Marketplace' : 'Save to My Nodes'}
+                {showSaveNodeModal === 'marketplace' ? t('workflowDesigner.publishNodeTitle') : t('workflowDesigner.saveToMyNodes')}
               </h3>
               <button onClick={() => setShowSaveNodeModal(null)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#999' }}>&times;</button>
             </div>
 
             {saveNodeSuccess && (
               <div style={{ padding: '0.75rem', background: '#f0fff4', borderRadius: '6px', marginBottom: '1rem', color: '#27ae60' }}>
-                {showSaveNodeModal === 'marketplace' ? 'Node published to marketplace!' : 'Node saved to your library!'}
+                {showSaveNodeModal === 'marketplace' ? t('workflowDesigner.nodePublished') : t('workflowDesigner.nodeSaved')}
               </div>
             )}
 
@@ -3399,42 +3409,42 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
             {!saveNodeSuccess && (
               <>
                 <div className="form-group">
-                  <label className="form-label">Title</label>
+                  <label className="form-label">{t('workflowDesigner.title')}</label>
                   <input
                     className="form-input"
                     type="text"
                     value={saveNodeForm.title}
                     onChange={(e) => setSaveNodeForm({ ...saveNodeForm, title: e.target.value })}
-                    placeholder="Node display name"
+                    placeholder={t('workflowDesigner.nodeDisplayName')}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Description</label>
+                  <label className="form-label">{t('workflowDesigner.description')}</label>
                   <textarea
                     className="form-textarea"
                     rows={2}
                     value={saveNodeForm.description}
                     onChange={(e) => setSaveNodeForm({ ...saveNodeForm, description: e.target.value })}
-                    placeholder="What this node does..."
+                    placeholder={t('workflowDesigner.nodeDescPlaceholder')}
                   />
                 </div>
 
                 {showSaveNodeModal === 'marketplace' && (
                   <>
                     <div className="form-group">
-                      <label className="form-label">Marketplace Name</label>
+                      <label className="form-label">{t('workflowDesigner.marketplaceName')}</label>
                       <input
                         className="form-input"
                         type="text"
                         value={saveNodeForm.name}
                         onChange={(e) => setSaveNodeForm({ ...saveNodeForm, name: e.target.value })}
-                        placeholder="Public listing name"
+                        placeholder={t('workflowDesigner.publicListingName')}
                       />
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Category</label>
+                      <label className="form-label">{t('workflowDesigner.category')}</label>
                       <select
                         className="form-select"
                         value={saveNodeForm.category}
@@ -3452,13 +3462,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Tags (comma-separated)</label>
+                      <label className="form-label">{t('workflowDesigner.tagsLabel')}</label>
                       <input
                         className="form-input"
                         type="text"
                         value={saveNodeForm.tags}
                         onChange={(e) => setSaveNodeForm({ ...saveNodeForm, tags: e.target.value })}
-                        placeholder="e.g., api, http, data"
+                        placeholder={t('workflowDesigner.tagsPlaceholder')}
                       />
                     </div>
                   </>
@@ -3469,15 +3479,15 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
                     className="btn btn-success"
                     onClick={showSaveNodeModal === 'marketplace' ? handleSaveToMarketplace : handleSaveToMyNodes}
                   >
-                    {showSaveNodeModal === 'marketplace' ? 'Publish to Marketplace' : 'Save to My Nodes'}
+                    {showSaveNodeModal === 'marketplace' ? t('workflowDesigner.publishToMarketplace') : t('workflowDesigner.saveToMyNodes')}
                   </button>
-                  <button className="btn btn-secondary" onClick={() => setShowSaveNodeModal(null)}>Cancel</button>
+                  <button className="btn btn-secondary" onClick={() => setShowSaveNodeModal(null)}>{t('workflowDesigner.cancel')}</button>
                 </div>
               </>
             )}
 
             {saveNodeSuccess && (
-              <button className="btn btn-secondary" onClick={() => setShowSaveNodeModal(null)}>Close</button>
+              <button className="btn btn-secondary" onClick={() => setShowSaveNodeModal(null)}>{t('workflowDesigner.close')}</button>
             )}
           </div>
         </div>

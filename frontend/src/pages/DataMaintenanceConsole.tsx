@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -19,6 +20,7 @@ interface DataTable {
 }
 
 export const DataMaintenanceConsole: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [selectedTable, setSelectedTable] = useState('')
   const [editingRow, setEditingRow] = useState<DataTableRow | null>(null)
@@ -61,12 +63,12 @@ export const DataMaintenanceConsole: React.FC = () => {
 
   return (
     <div style={{ padding: '1.5rem' }}>
-      <h2 style={{ marginBottom: '1.5rem' }}>Data Maintenance Console</h2>
+      <h2 style={{ marginBottom: '1.5rem' }}>{t('dataMaintenance.title')}</h2>
       
       <div className="grid grid-2 maintenance-layout" style={{ gap: '2rem' }}>
         {/* Table Selector */}
         <div>
-          <h3 style={{ marginBottom: '1rem' }}>Tables</h3>
+          <h3 style={{ marginBottom: '1rem' }}>{t('dataMaintenance.tables')}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {tables?.map(table => (
               <button
@@ -83,7 +85,7 @@ export const DataMaintenanceConsole: React.FC = () => {
 
         {/* Data Grid */}
         <div>
-          {selectedTable && tables?.find(t => t.name === selectedTable) && (
+          {selectedTable && tables?.find(tbl => tbl.name === selectedTable) && (
             <>
               <h3 style={{ marginBottom: '1rem' }}>{selectedTable}</h3>
               
@@ -91,10 +93,10 @@ export const DataMaintenanceConsole: React.FC = () => {
               {editingRow && (
                 <div className="card" style={{ marginBottom: '1rem', backgroundColor: 'var(--surface-alt)' }}>
                   <div className="card-header">
-                    <h4 className="card-title">Edit Row #{editingRow.id}</h4>
+                    <h4 className="card-title">{t('dataMaintenance.editRow', { id: editingRow.id })}</h4>
                   </div>
                   <div style={{ padding: '1rem' }}>
-                    {tables.find(t => t.name === selectedTable)!.columns.map(col => (
+                    {tables.find(tbl => tbl.name === selectedTable)!.columns.map(col => (
                       <div key={col.name} className="form-group">
                         <label className="form-label">{col.name}</label>
                         <input
@@ -107,9 +109,9 @@ export const DataMaintenanceConsole: React.FC = () => {
                     ))}
                     <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                       <button className="btn btn-success" onClick={handleSave} disabled={updateMutation.isPending}>
-                        {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+                        {updateMutation.isPending ? t('dataMaintenance.saving') : t('dataMaintenance.saveChanges')}
                       </button>
-                      <button className="btn btn-secondary" onClick={() => setEditingRow(null)}>Cancel</button>
+                      <button className="btn btn-secondary" onClick={() => setEditingRow(null)}>{t('dataMaintenance.cancel')}</button>
                     </div>
                   </div>
                 </div>
@@ -119,20 +121,20 @@ export const DataMaintenanceConsole: React.FC = () => {
               <table className="table">
                 <thead>
                   <tr>
-                    {tables.find(t => t.name === selectedTable)!.columns.map(col => (
+                    {tables.find(tbl => tbl.name === selectedTable)!.columns.map(col => (
                       <th key={col.name}>{col.name}</th>
                     ))}
-                    <th>Actions</th>
+                    <th>{t('dataMaintenance.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {tables.find(t => t.name === selectedTable)!.rows.map(row => (
+                  {tables.find(tbl => tbl.name === selectedTable)!.rows.map(row => (
                     <tr key={row.id}>
-                      {tables.find(t => t.name === selectedTable)!.columns.map(col => (
+                      {tables.find(tbl => tbl.name === selectedTable)!.columns.map(col => (
                         <td key={col.name}>{row[col.name]}</td>
                       ))}
                       <td>
-                        <button className="btn btn-sm btn-primary" onClick={() => handleEdit(row)}>Edit</button>
+                        <button className="btn btn-sm btn-primary" onClick={() => handleEdit(row)}>{t('dataMaintenance.edit')}</button>
                       </td>
                     </tr>
                   ))}
