@@ -1,12 +1,12 @@
-FROM node:18-alpine as builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
-COPY frontend/package.json ./
+# Copy package files (lockfile is committed; npm ci gives reproducible installs)
+COPY frontend/package.json frontend/package-lock.json ./
 
-# Install dependencies (no lockfile required)
-RUN npm install
+# Install dependencies exactly as locked
+RUN npm ci
 
 # Copy source code
 COPY frontend/ .

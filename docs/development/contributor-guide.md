@@ -78,8 +78,11 @@ docker compose up -d postgres backend
 
 ### 5. Create Admin User
 
+The app creates the first admin automatically on startup and stores a bootstrap
+password. Retrieve it with:
+
 ```bash
-docker compose exec backend python -m app.scripts.create_admin
+docker compose exec backend python /scripts/setup_admin.py --show
 # Or manually via API
 curl -X POST http://localhost:8000/auth/register \
   -H "Content-Type: application/json" \

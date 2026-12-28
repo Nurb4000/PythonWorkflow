@@ -1,6 +1,8 @@
 """
 Database connection and session management
 """
+import logging
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
@@ -69,13 +71,21 @@ async def get_db_manual() -> AsyncSession:
             await session.close()
 
 
-async def init_db():
-    """Initialize database tables (legacy fallback; migrations are the canonical path).
+logger = logging.getLogger(__name__)
 
-    Tables and schema are managed by alembic (see backend/alembic). This only
-    exists as a safety net for running the app directly without running
-    `alembic upgrade head` first.
+
+async def init_db():
+    """Initialize database tables for development only.
+
+    Tables and schema are managed by alembic (see backend/alembic). In production
+    (DEBUG=False) this is a no-op so a missing migration cannot be silently covered
+    up by create_all; apply the schema with `alembic upgrade head` instead (the
+    compose prod command does this before starting the app). With DEBUG=True the
+    legacy create_all safety net still runs for local development/preview.
     """
+    if not settings.debug:
+        logger.info("Skipping create_all in production; use 'alembic upgrade head'.")
+        return
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

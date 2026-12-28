@@ -1,18 +1,24 @@
-
-
+# Production override — use together with the base compose file:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# N9: requires SECRET_KEY and POSTGRES_PASSWORD to be set in .env (or the shell).
+# Compose stops with a clear error if either is missing instead of using a weak
+# default. Only the frontend nginx container is published on the host (port 9000);
+# it proxies /api/ to backend:8000 on the internal compose network.
 services:
   # Use PostgreSQL in production
   postgres:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-workflow_db}
       POSTGRES_USER: ${POSTGRES_USER:-workflow_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-workflow_password}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    # Drop the base compose host port mapping: the database stays on the compose network.
+    ports: !reset []
+    restart: unless-stopped
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-workflow_user}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-workflow_user} -d ${POSTGRES_DB:-workflow_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -20,16 +26,23 @@ services:
   # Backend with PostgreSQL
   backend:
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:-workflow_password}@postgres:5432/${POSTGRES_DB:-workflow_db}
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
       - DEBUG=False
-    ports:
-      - "8000:8000"
-    volumes:
-      # Persist runtime data across container replacement (prod has no code
-      # bind mount — these would otherwise be lost on rebuild/recreate)
+      - PYTHONPATH=/app
+    # Only the frontend is published; reach the API through its /api proxy.
+    ports: !reset []
+    # Run from the built image only: drop the dev source bind mounts from the base
+    # compose file and keep only persistent runtime data volumes.
+    volumes: !override
       - uploads_data:/app/uploads
       - backend_data:/app/backend_data
+    # Apply migrations, then serve with multiple workers (no auto-reload in production).
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4"
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped
 
 volumes:
   postgres_data:

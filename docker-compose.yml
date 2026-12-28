@@ -53,6 +53,14 @@ services:
       # is used instead of a nested /app/scripts mount because nested mounts under a
       # bind-mounted parent are unreliable (the parent overlay hides the sub-mount).
       - ./scripts:/scripts:ro
+      # N9: production deployment defaults/docs are checked by
+      # tests/test_n9_deployment_defaults.py. Mount them read-only at the top
+      # level (same flat-container pattern as README.md above) so those tests
+      # can read the real files inside the container.
+      - ./docs:/docs:ro
+      - ./docker-compose.prod.yml:/docker-compose.prod.yml:ro
+      - ./Dockerfile.frontend:/Dockerfile.frontend:ro
+      - ./Dockerfile.backend:/Dockerfile.backend:ro
     depends_on:
       postgres:
         condition: service_healthy

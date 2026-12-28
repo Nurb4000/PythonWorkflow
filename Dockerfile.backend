@@ -27,12 +27,19 @@ COPY --from=builder /install /usr/local
 
 # Copy application code
 COPY backend/ .
+# N9: bundle the knowledge base so the production image is self-contained
+# (the dev compose mounts ./knowledge-base from the host instead).
+COPY knowledge-base/ /knowledge-base/
 
 # Repo `scripts/` (setup_admin.py, seed_marketplace_demos.py) lives at the repo
 # root, which is not under backend/, so it is absent from the image by default.
 # findings #7 / N8: tests do `from scripts import setup_admin`; /app is on
 # PYTHONPATH, so copying scripts/ here makes that import resolve in-container.
 COPY scripts/ scripts/
+
+# N9: make `app` and the copied `scripts/` package importable in-container
+# (e.g. `python scripts/setup_admin.py --show`).
+ENV PYTHONPATH=/app
 
 # Create non-root user
 RUN useradd -m -u 1000 workflow && chown -R workflow:workflow /app

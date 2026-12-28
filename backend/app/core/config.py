@@ -165,17 +165,22 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_secret_key(self):
-        if self.secret_key == "change-me-in-production":
+        # N9: fail fast in production for empty/placeholder values too, not only the
+        # exact default, so copying .env.example (CHANGE_ME_...) cannot ship.
+        weak = (
+            not self.secret_key.strip()
+            or self.secret_key == "change-me-in-production"
+            or self.secret_key.startswith("CHANGE_ME")
+        )
+        if weak:
+            message = (
+                "SECRET_KEY is empty or still a placeholder. "
+                "Set SECRET_KEY to a long random value for production deployments."
+            )
             # H2 fix: raise in production (debug=False), warn in dev
             if not self.debug:
-                raise ValueError(
-                    "SECRET_KEY is still the default value. "
-                    "Set SECRET_KEY env var for production deployments."
-                )
-            logger.warning(
-                "SECRET_KEY is still the default value. "
-                "Set SECRET_KEY env var for production deployments."
-            )
+                raise ValueError(message)
+            logger.warning(message)
         return self
     
     # Database echo (separate from debug to avoid SQL spam in prod)
