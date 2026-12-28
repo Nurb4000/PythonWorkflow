@@ -8,6 +8,8 @@ import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
 import { ThemeToggle } from './components/ThemeToggle'
+import { LanguageSelector } from './components/LanguageSelector'
+import { I18nProvider, useTranslation } from './i18n'
 import { WorkflowList } from './pages/WorkflowList'
 import { WorkflowDetail } from './pages/WorkflowDetail'
 import { WorkflowDesigner } from './pages/WorkflowDesigner'
@@ -115,6 +117,7 @@ const SetupCheck: React.FC<{children: React.ReactNode}> = ({ children }) => {
 
 const RoleAwareNav: React.FC = () => {
   const { user } = useAuth()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   if (!user) return null
@@ -135,57 +138,57 @@ const RoleAwareNav: React.FC = () => {
   return (
     <>
       {/* ── Core links (always visible) ── */}
-      {user.role === 'admin' && <Link to="/admin">Dashboard</Link>}
-      {canSeeTasks && <Link to="/tasks">Tasks</Link>}
-      <Link to="/catalog">Catalog</Link>
-      <Link to="/offerings">Offerings</Link>
-      <Link to="/my-submissions">My Submissions</Link>
-      <Link to="/kb-browse">Knowledge Base</Link>
+      {user.role === 'admin' && <Link to="/admin">{t('nav.dashboard')}</Link>}
+      {canSeeTasks && <Link to="/tasks">{t('nav.tasks')}</Link>}
+      <Link to="/catalog">{t('nav.catalog')}</Link>
+      <Link to="/offerings">{t('nav.offerings')}</Link>
+      <Link to="/my-submissions">{t('nav.mySubmissions')}</Link>
+      <Link to="/kb-browse">{t('nav.knowledgeBase')}</Link>
 
       {/* ── Admin dropdown ── */}
       {user.role === 'admin' && (
-        <Dropdown label="Admin">
-          <Link to="/admin/runs" onClick={() => navigate('/admin/runs')}>Runs</Link>
-          <Link to="/admin/uploads" onClick={() => navigate('/admin/uploads')}>Uploads</Link>
-          <Link to="/admin/webhook-logs" onClick={() => navigate('/admin/webhook-logs')}>Webhook Logs</Link>
-          <Link to="/admin/users" onClick={() => navigate('/admin/users')}>Users</Link>
-          <Link to="/admin/groups" onClick={() => navigate('/admin/groups')}>Groups</Link>
-          <Link to="/admin/services" onClick={() => navigate('/admin/services')}>Services</Link>
-          <Link to="/admin/kb" onClick={() => navigate('/admin/kb')}>Knowledge Base</Link>
-          <Link to="/settings" onClick={() => navigate('/settings')}>Settings</Link>
-          <Link to="/admin/fields" onClick={() => navigate('/admin/fields')}>Field Manager</Link>
-          <Link to="/admin/dictionary" onClick={() => navigate('/admin/dictionary')}>Data Dictionary</Link>
-          <Link to="/admin/roles" onClick={() => navigate('/admin/roles')}>Roles</Link>
-          <Link to="/admin/user-roles" onClick={() => navigate('/admin/user-roles')}>User Roles</Link>
-          <Link to="/admin/role-permissions" onClick={() => navigate('/admin/role-permissions')}>Role Permissions</Link>
-          <Link to="/admin/tenants" onClick={() => navigate('/admin/tenants')}>Tenants</Link>
-          <Link to="/admin/bulk-operations" onClick={() => navigate('/admin/bulk-operations')}>Bulk Operations</Link>
-          <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>Reports</Link>
-          <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>Data Maintenance</Link>
+        <Dropdown label={t('nav.admin')}>
+          <Link to="/admin/runs" onClick={() => navigate('/admin/runs')}>{t('nav.runs')}</Link>
+          <Link to="/admin/uploads" onClick={() => navigate('/admin/uploads')}>{t('nav.uploads')}</Link>
+          <Link to="/admin/webhook-logs" onClick={() => navigate('/admin/webhook-logs')}>{t('nav.webhookLogs')}</Link>
+          <Link to="/admin/users" onClick={() => navigate('/admin/users')}>{t('nav.users')}</Link>
+          <Link to="/admin/groups" onClick={() => navigate('/admin/groups')}>{t('nav.groups')}</Link>
+          <Link to="/admin/services" onClick={() => navigate('/admin/services')}>{t('nav.services')}</Link>
+          <Link to="/admin/kb" onClick={() => navigate('/admin/kb')}>{t('nav.knowledgeBase')}</Link>
+          <Link to="/settings" onClick={() => navigate('/settings')}>{t('nav.settings')}</Link>
+          <Link to="/admin/fields" onClick={() => navigate('/admin/fields')}>{t('nav.fieldManager')}</Link>
+          <Link to="/admin/dictionary" onClick={() => navigate('/admin/dictionary')}>{t('nav.dataDictionary')}</Link>
+          <Link to="/admin/roles" onClick={() => navigate('/admin/roles')}>{t('nav.roles')}</Link>
+          <Link to="/admin/user-roles" onClick={() => navigate('/admin/user-roles')}>{t('nav.userRoles')}</Link>
+          <Link to="/admin/role-permissions" onClick={() => navigate('/admin/role-permissions')}>{t('nav.rolePermissions')}</Link>
+          <Link to="/admin/tenants" onClick={() => navigate('/admin/tenants')}>{t('nav.tenants')}</Link>
+          <Link to="/admin/bulk-operations" onClick={() => navigate('/admin/bulk-operations')}>{t('nav.bulkOperations')}</Link>
+          <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>{t('nav.reports')}</Link>
+          <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>{t('nav.dataMaintenance')}</Link>
         </Dropdown>
       )}
 
       {/* ── Develop dropdown ── */}
       {isPowerUser && (
-        <Dropdown label="Develop">
-          <Link to="/workflows" onClick={() => navigate('/workflows')}>Workflows</Link>
-          <a href="/forms" onClick={handleFormsClick} style={{ color: 'inherit', textDecoration: 'none' }}>Forms</a>
-          <Link to="/marketplace" onClick={() => navigate('/marketplace')}>Marketplace</Link>
-          <Link to="/admin/data" onClick={() => navigate('/admin/data')}>Data Explorer</Link>
-          <Link to="/admin/views" onClick={() => navigate('/admin/views')}>SQL Views</Link>
+        <Dropdown label={t('nav.develop')}>
+          <Link to="/workflows" onClick={() => navigate('/workflows')}>{t('nav.workflows')}</Link>
+          <a href="/forms" onClick={handleFormsClick} style={{ color: 'inherit', textDecoration: 'none' }}>{t('nav.forms')}</a>
+          <Link to="/marketplace" onClick={() => navigate('/marketplace')}>{t('nav.marketplace')}</Link>
+          <Link to="/admin/data" onClick={() => navigate('/admin/data')}>{t('nav.dataExplorer')}</Link>
+          <Link to="/admin/views" onClick={() => navigate('/admin/views')}>{t('nav.sqlViews')}</Link>
         </Dropdown>
       )}
 
       {/* ── CMDB dropdown ── */}
       {canAccessCmdb && (
-        <Dropdown label="CMDB">
-          <Link to="/cmdb/types" onClick={() => navigate('/cmdb/types')}>Types</Link>
-          <Link to="/cmdb/items" onClick={() => navigate('/cmdb/items')}>Items</Link>
+        <Dropdown label={t('nav.cmdb')}>
+          <Link to="/cmdb/types" onClick={() => navigate('/cmdb/types')}>{t('nav.types')}</Link>
+          <Link to="/cmdb/items" onClick={() => navigate('/cmdb/items')}>{t('nav.items')}</Link>
         </Dropdown>
       )}
 
       {/* ── My Tasks (user role only) ── */}
-      {user.role === 'user' && <Link to="/my-tasks">My Tasks</Link>}
+      {user.role === 'user' && <Link to="/my-tasks">{t('nav.myTasks')}</Link>}
     </>
   )
 }
@@ -270,6 +273,7 @@ const RoleDefault: React.FC = () => {
 
 const Navbar: React.FC = () => {
   const { branding } = useBranding()
+  const { t } = useTranslation()
   const { user, logout, tenants } = useAuth()
   const navigate = useNavigate()
   const [navSearch, setNavSearch] = useState('')
@@ -284,7 +288,7 @@ const Navbar: React.FC = () => {
     e.preventDefault()
     setPwdMsg('')
     if (pwdForm.new_password !== pwdForm.confirm_password) {
-      setPwdMsg('New passwords do not match')
+      setPwdMsg(t('password.mismatch'))
       return
     }
     setPwdLoading(true)
@@ -295,11 +299,11 @@ const Navbar: React.FC = () => {
         new_password: pwdForm.new_password,
       })
       if (!res.data) throw new Error('Failed to change password')
-      setPwdMsg('Password changed successfully')
+      setPwdMsg(t('password.success'))
       setPwdForm({ old_password: '', new_password: '', confirm_password: '' })
       setTimeout(() => setShowPwdModal(false), 1500)
     } catch (err: any) {
-      setPwdMsg(err.message || 'Failed to change password')
+      setPwdMsg(err.message || t('password.failed'))
     } finally {
       setPwdLoading(false)
     }
@@ -331,8 +335,8 @@ const Navbar: React.FC = () => {
           <input
             type="search"
             className="nav-search-input"
-            placeholder="Search…"
-            aria-label="Search workflows, forms and CMDB"
+            placeholder={t('nav.searchPlaceholder')}
+            aria-label={t('nav.searchLabel')}
             value={navSearch}
             onChange={(e) => setNavSearch(e.target.value)}
           />
@@ -345,7 +349,7 @@ const Navbar: React.FC = () => {
         aria-controls="main-nav"
         onClick={() => setMobileNavOpen((open) => !open)}
       >
-        {mobileNavOpen ? 'Close menu' : 'Menu'}
+        {mobileNavOpen ? t('nav.closeMenu') : t('nav.menu')}
       </button>
       <div id="main-nav" className={`nav-links${mobileNavOpen ? ' open' : ''}`}>
         {user && (
@@ -363,16 +367,19 @@ const Navbar: React.FC = () => {
             {user.full_name || user.username} ({user.role})
           </span>
           <button onClick={() => setShowPwdModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
-            Change Password
+            {t('nav.changePassword')}
           </button>
           <button onClick={() => setShowSessionsModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
-            Sessions
+            {t('nav.sessions')}
           </button>
+          <span style={{ marginLeft: '0.25rem' }}>
+            <LanguageSelector compact />
+          </span>
           <span style={{ marginLeft: '0.25rem' }}>
             <ThemeToggle compact />
           </span>
           <button onClick={logout} className="btn btn-sm btn-secondary">
-            Logout
+            {t('nav.logout')}
           </button>
         </div>
       )}
@@ -384,7 +391,7 @@ const Navbar: React.FC = () => {
           alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setShowPwdModal(false)}>
           <div className="card modal-card" onClick={e => e.stopPropagation()}>
-            <h3 className="card-title">Change Password</h3>
+            <h3 className="card-title">{t('password.title')}</h3>
             {pwdMsg && (
               <div style={{ marginBottom: '1rem', padding: '0.5rem', borderRadius: '4px', backgroundColor: pwdMsg.includes('successfully') ? '#d4edda' : '#f8d7da', color: pwdMsg.includes('successfully') ? '#155724' : '#721c24' }}>
                 {pwdMsg}
@@ -392,7 +399,7 @@ const Navbar: React.FC = () => {
             )}
             <form onSubmit={handlePasswordChange}>
               <div className="form-group">
-                <label className="form-label">Current Password</label>
+                <label className="form-label">{t('password.current')}</label>
                 <input
                   type="password"
                   className="form-input"
@@ -402,7 +409,7 @@ const Navbar: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">New Password</label>
+                <label className="form-label">{t('password.new')}</label>
                 <input
                   type="password"
                   className="form-input"
@@ -413,7 +420,7 @@ const Navbar: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Confirm New Password</label>
+                <label className="form-label">{t('password.confirm')}</label>
                 <input
                   type="password"
                   className="form-input"
@@ -425,9 +432,9 @@ const Navbar: React.FC = () => {
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                 <button type="submit" className="btn btn-primary" disabled={pwdLoading}>
-                  {pwdLoading ? 'Changing...' : 'Change Password'}
+                  {pwdLoading ? t('password.changing') : t('password.change')}
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowPwdModal(false)}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowPwdModal(false)}>{t('common.cancel')}</button>
               </div>
             </form>
           </div>
@@ -442,8 +449,8 @@ const Navbar: React.FC = () => {
         }} onClick={() => setShowSessionsModal(false)}>
           <div className="card modal-card" style={{ maxWidth: '640px', width: '90%' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 className="card-title" style={{ margin: 0 }}>Active Sessions</h3>
-              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowSessionsModal(false)}>Close</button>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('sessions.title')}</h3>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowSessionsModal(false)}>{t('common.close')}</button>
             </div>
             <SessionsPanel
               onSignOutAll={() => {
@@ -459,6 +466,7 @@ const Navbar: React.FC = () => {
 }
 
 const NotificationBell: React.FC = () => {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data } = useQuery({
@@ -473,7 +481,7 @@ const NotificationBell: React.FC = () => {
       to="/notifications"
       className="nav-link bell"
       style={{ position: 'relative', display: 'flex', alignItems: 'center', color: 'white', textDecoration: 'none', fontSize: '1.1rem' }}
-      title="Notifications"
+      title={t('notifications.title')}
     >
       🔔
       {unread > 0 && (
@@ -494,9 +502,10 @@ const NotificationBell: React.FC = () => {
 
 const AppContent: React.FC = () => {
   const { user, isAuthenticated, initializing } = useAuth()
+  const { t } = useTranslation()
 
   if (initializing) {
-    return <div className="loading">Loading...</div>
+    return <div className="loading">{t('common.loading')}</div>
   }
 
   if (!isAuthenticated || !user) {
@@ -570,11 +579,13 @@ const AppContent: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <BrandingProvider>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </BrandingProvider>
+    <I18nProvider>
+      <BrandingProvider>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </BrandingProvider>
+    </I18nProvider>
   )
 }
 

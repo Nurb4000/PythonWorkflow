@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAuth } from './Auth'
+import { useTranslation } from '../i18n'
 
 interface TenantSwitcherProps {
   /** Max rendered width of the dropdown. */
@@ -16,6 +17,7 @@ interface TenantSwitcherProps {
  */
 export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({ style }) => {
   const { tenants, activeTenantId, setActiveTenant } = useAuth()
+  const { t } = useTranslation()
 
   if (!tenants || tenants.length === 0) return null
   if (tenants.length === 1) return null
@@ -62,7 +64,7 @@ export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({ style }) => {
           maxWidth: '190px',
           cursor: 'pointer',
         }}
-        aria-label="Active tenant"
+        aria-label={t('common.activeTenant')}
       >
         {tenants.map((t) => (
           <option key={t.id} value={t.id} style={{ color: '#222' }}>

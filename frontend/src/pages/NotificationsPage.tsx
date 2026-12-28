@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../components/Auth'
 import { notificationApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface NotificationRow {
   id: number
@@ -44,6 +45,7 @@ const relLabel = (n: NotificationRow) => {
 }
 
 export const NotificationsPage: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const isAdminOrDev = user?.role === 'admin' || user?.role === 'developer'
@@ -95,7 +97,7 @@ export const NotificationsPage: React.FC = () => {
   const markAllMutation = useMutation({
     mutationFn: () => notificationApi.markAllRead(),
     onSuccess: (res: any) => {
-      alert(`Marked ${res.data?.marked_read ?? 0} as read.`)
+      alert(t('notifications.markedRead', { count: res.data?.marked_read ?? 0 }))
       invalidate()
     },
   })
@@ -106,11 +108,11 @@ export const NotificationsPage: React.FC = () => {
 
   return (
     <div className="page-container">
-      <h2>Notifications</h2>
+      <h2>{t('notifications.title')}</h2>
       <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-        Task assignments, SLA/OLA breaches, export alerts, and webhook failures are surfaced here.
+        {t('notifications.subtitle')}
         {unreadData != null && (
-          <span> You have <strong>{unreadData.unread}</strong> unread.</span>
+          <span> {t('notifications.unread', { count: unreadData.unread })}</span>
         )}
       </p>
 
@@ -119,15 +121,15 @@ export const NotificationsPage: React.FC = () => {
           className={`nav-tab ${tab === 'notifications' ? 'active' : ''}`}
           onClick={() => setTab('notifications')}
         >
-          Notifications
+          {t('notifications.tabNotifications')}
         </button>
         <button
           className={`nav-tab ${tab === 'channels' ? 'active' : ''}`}
           onClick={() => setTab('channels')}
           disabled={!isAdminOrDev}
-          title={isAdminOrDev ? '' : 'Admin/developer only'}
+          title={isAdminOrDev ? '' : t('common.adminOnly')}
         >
-          Channels
+          {t('notifications.tabChannels')}
         </button>
       </div>
 
@@ -136,12 +138,12 @@ export const NotificationsPage: React.FC = () => {
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1rem' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <input type="checkbox" checked={onlyUnread} onChange={(e) => { setOnlyUnread(e.target.checked); setPage(1) }} />
-              Unread only
+              {t('notifications.onlyUnread')}
             </label>
             <input
               className="form-input"
               style={{ maxWidth: '220px' }}
-              placeholder="Filter by type…"
+              placeholder={t('notifications.filterPlaceholder')}
               value={typeFilter}
               onChange={(e) => { setTypeFilter(e.target.value); setPage(1) }}
             />
@@ -151,22 +153,22 @@ export const NotificationsPage: React.FC = () => {
               disabled={markAllMutation.isPending}
               onClick={() => markAllMutation.mutate()}
             >
-              Mark all as read
+              {t('notifications.markAllRead')}
             </button>
           </div>
 
           {isLoading ? (
-            <p>Loading notifications…</p>
+            <p>{t('notifications.loading')}</p>
           ) : items.length === 0 ? (
-            <p style={{ color: '#7f8c8d' }}>No notifications{onlyUnread ? ' (unread)' : ''} yet.</p>
+            <p style={{ color: '#7f8c8d' }}>{onlyUnread ? t('notifications.empty') : t('notifications.empty')}</p>
           ) : (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Title</th>
-                  <th>Type</th>
-                  <th>Related</th>
-                  <th>Time</th>
+                  <th>{t('notifications.titleColumn')}</th>
+                  <th>{t('notifications.type')}</th>
+                  <th>{t('notifications.related')}</th>
+                  <th>{t('notifications.time')}</th>
                   <th />
                 </tr>
               </thead>
@@ -195,7 +197,7 @@ export const NotificationsPage: React.FC = () => {
                           className="btn btn-sm btn-secondary"
                           onClick={() => markReadMutation.mutate(n.id)}
                         >
-                          Mark read
+                          {t('notifications.markRead')}
                         </button>
                       )}
                       <button
@@ -203,10 +205,10 @@ export const NotificationsPage: React.FC = () => {
                         className="btn btn-sm btn-danger"
                         style={{ marginLeft: '0.5rem' }}
                         onClick={() => {
-                          if (window.confirm('Delete this notification?')) deleteMutation.mutate(n.id)
+                          if (window.confirm(t('notifications.deleteConfirm'))) deleteMutation.mutate(n.id)
                         }}
                       >
-                        Delete
+                        {t('notifications.delete')}
                       </button>
                     </td>
                   </tr>
@@ -216,9 +218,9 @@ export const NotificationsPage: React.FC = () => {
           )}
 
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
-            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Page {page} of {totalPages} — {data?.total ?? 0} notifications ({unreadOnPage} unread on this page)</span>
-            <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
+            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('common.previous')}</button>
+            <span>{t('notifications.pageSummary', { page, total: totalPages, count: data?.total ?? 0, unread: unreadOnPage })}</span>
+            <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t('common.next')}</button>
           </div>
         </>
       )}
@@ -236,6 +238,7 @@ interface ChannelMgmtProps {
 }
 
 const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) => {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const [slack, setSlack] = useState('')
   const [webhook, setWebhook] = useState('')
@@ -259,19 +262,19 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
       })
     },
     onSuccess: () => {
-      alert('Channel settings saved.')
+      alert(t('notifications.channelSaved'))
       qc.invalidateQueries({ queryKey: ['notification-channels'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || err.message || 'Save failed'),
+    onError: (err: any) => alert(err.response?.data?.detail || err.message || t('notifications.saveFailed')),
   })
 
   const runTest = async (channel: string) => {
     setTesting(channel)
     try {
       const res = await testChannel(channel)
-      alert(`Test sent through ${channel}:\n${JSON.stringify(res.data?.results, null, 2)}`)
+      alert(t('notifications.testSent', { channel, results: JSON.stringify(res.data?.results, null, 2) }))
     } catch (e: any) {
-      alert(`Test failed: ${e.response?.data?.detail || e.message}`)
+      alert(t('notifications.testFailed', { detail: e.response?.data?.detail || e.message }))
     } finally {
       setTesting(null)
     }
@@ -281,9 +284,9 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
 
   return (
     <div>
-      <h3>External channels</h3>
+      <h3>{t('notifications.channelsTitle')}</h3>
       <p style={{ color: '#7f8c8d' }}>
-        Configure where notifications are delivered. Secrets are encrypted at rest.
+        {t('notifications.channelsDesc')}
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
         {channels.map((c) => (
@@ -291,7 +294,7 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
             <strong>{c.name || c.type}</strong>
             <div>
               <span className={`badge ${c.configured ? 'badge-success' : 'badge-danger'}`}>
-                {c.configured ? 'configured' : 'not configured'}
+                {c.configured ? t('notifications.configured') : t('notifications.notConfigured')}
               </span>
             </div>
             <button
@@ -301,21 +304,21 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
               disabled={testing !== null}
               onClick={() => runTest(c.type)}
             >
-              {testing === c.type ? 'Testing…' : 'Test'}
+              {testing === c.type ? t('notifications.testing') : t('notifications.test')}
             </button>
           </div>
         ))}
       </div>
 
       <div className="card" style={{ maxWidth: '640px' }}>
-        <h4>Configuration</h4>
+        <h4>{t('notifications.configuration')}</h4>
         <div style={{ display: 'grid', gap: '0.5rem', marginBottom: '0.75rem' }}>
-          <input className="form-input" placeholder="Slack webhook URL" value={slack} onChange={(e) => setSlack(e.target.value)} />
-          <input className="form-input" placeholder="Generic outgoing webhook URL" value={webhook} onChange={(e) => setWebhook(e.target.value)} />
-          <input className="form-input" type="password" placeholder="Webhook signing secret (leave blank to keep)" value={secret} onChange={(e) => setSecret(e.target.value)} />
+          <input className="form-input" placeholder={t('notifications.slackPlaceholder')} value={slack} onChange={(e) => setSlack(e.target.value)} />
+          <input className="form-input" placeholder={t('notifications.webhookPlaceholder')} value={webhook} onChange={(e) => setWebhook(e.target.value)} />
+          <input className="form-input" type="password" placeholder={t('notifications.secretPlaceholder')} value={secret} onChange={(e) => setSecret(e.target.value)} />
         </div>
         <label style={{ display: 'block', fontWeight: '600', marginBottom: '0.25rem' }}>
-          Routing ({'{"type": ["channel", ...]}'})
+          {t('notifications.routing')}
         </label>
         <textarea
           className="form-input"
@@ -331,7 +334,7 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
           disabled={saveMutation.isPending}
           onClick={() => saveMutation.mutate()}
         >
-          {saveMutation.isPending ? 'Saving…' : 'Save channel settings'}
+          {saveMutation.isPending ? t('notifications.saving') : t('notifications.saveChannel')}
         </button>
       </div>
     </div>

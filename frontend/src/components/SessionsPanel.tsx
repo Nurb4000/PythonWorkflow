@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -25,6 +26,7 @@ interface SessionsPanelProps {
  * server-side refresh-token store, so revoking a session blacklists it immediately.
  */
 export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSignOutAll }) => {
+  const { t } = useTranslation()
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(true)
   const [revokingId, setRevokingId] = useState<number | null>(null)
@@ -41,7 +43,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
       })
       setSessions(Array.isArray(resp.data.sessions) ? resp.data.sessions : [])
     } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Failed to load sessions', type: 'error' })
+      setMessage({ text: err.response?.data?.detail || t('sessions.failedLoad'), type: 'error' })
     } finally {
       setLoading(false)
     }
@@ -65,10 +67,10 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
         headers: { Authorization: `Bearer ${token}` }
       })
       setSessions(prev => prev.filter(s => s.id !== id))
-      setMessage({ text: 'Session signed out', type: 'success' })
+      setMessage({ text: t('sessions.signedOutOne'), type: 'success' })
       onActivity?.()
     } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Failed to sign out session', type: 'error' })
+      setMessage({ text: err.response?.data?.detail || t('sessions.failedSignOutOne'), type: 'error' })
     } finally {
       setRevokingId(null)
     }
@@ -90,9 +92,9 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
       setSessions([])
       onActivity?.()
       onSignOutAll?.()
-      setMessage({ text: resp.data?.message || 'Signed out everywhere', type: 'success' })
+      setMessage({ text: resp.data?.message || t('sessions.signedOutAll'), type: 'success' })
     } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Failed to sign out everywhere', type: 'error' })
+      setMessage({ text: err.response?.data?.detail || t('sessions.failedSignOutAll'), type: 'error' })
     } finally {
       setSigningOutAll(false)
     }
@@ -102,29 +104,29 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <p style={{ color: '#6c757d', fontSize: '0.85rem', margin: 0 }}>
-          Devices currently signed in. Sign out a device to invalidate its session immediately.
+          {t('sessions.description')}
         </p>
         <button
           className="btn btn-sm btn-danger"
           onClick={handleSignOutAll}
           disabled={signingOutAll || loading}
-          title="Revoke every refresh token for this account"
+          title={t('sessions.signOutTitle')}
         >
-          {signingOutAll ? 'Signing out…' : 'Sign out everywhere'}
+          {signingOutAll ? t('sessions.signingOut') : t('sessions.signOutEverywhere')}
         </button>
       </div>
 
       {loading ? (
-        <p style={{ color: '#7f8c8d', marginTop: '0.75rem' }}>Loading sessions…</p>
+        <p style={{ color: '#7f8c8d', marginTop: '0.75rem' }}>{t('sessions.loading')}</p>
       ) : sessions.length === 0 ? (
-        <p style={{ color: '#7f8c8d', marginTop: '0.75rem' }}>No active sessions.</p>
+        <p style={{ color: '#7f8c8d', marginTop: '0.75rem' }}>{t('sessions.empty')}</p>
       ) : (
         <table className="table" style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>
           <thead>
             <tr>
-              <th>Signed in</th>
-              <th>Last used</th>
-              <th>Expires</th>
+              <th>{t('sessions.signedIn')}</th>
+              <th>{t('sessions.lastUsed')}</th>
+              <th>{t('sessions.expires')}</th>
               <th></th>
             </tr>
           </thead>
@@ -140,7 +142,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
                     onClick={() => handleRevoke(s.id)}
                     disabled={revokingId === s.id}
                   >
-                    {revokingId === s.id ? 'Signing out…' : 'Revoke'}
+                    {revokingId === s.id ? t('sessions.signingOut') : t('sessions.revoke')}
                   </button>
                 </td>
               </tr>

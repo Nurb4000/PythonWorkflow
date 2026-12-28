@@ -323,3 +323,7 @@ Contributors are recognized in:
 ---
 
 *Thank you for contributing to Instant Workflow!*
+
+## Related Documentation
+
+- [Internationalization (i18n)](./i18n.md)

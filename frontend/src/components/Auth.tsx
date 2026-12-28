@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { BrandingHeader } from './Branding'
+import { useTranslation } from '../i18n'
+import { LanguageSelector } from './LanguageSelector'
 
 const API_URL = '/api'
 
@@ -350,6 +352,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 }
 
 export const LoginForm: React.FC = () => {
+  const { t } = useTranslation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -367,20 +370,23 @@ export const LoginForm: React.FC = () => {
     if (result.success) {
       navigate(result.user ? roleDefaultPath(result.user.role) : '/workflows')
     } else {
-      setError(result.error || 'Login failed')
+      setError(result.error || t('auth.loginFailed'))
     }
     setLoading(false)
   }
 
   return (
     <div style={{ maxWidth: '400px', margin: '2rem auto' }}>
-      <BrandingHeader subtitle="Sign in to your account" />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <LanguageSelector compact />
+      </div>
+      <BrandingHeader subtitle={t('auth.signInSubtitle')} />
       <div className="card">
-        <h2 className="card-title">Login</h2>
+        <h2 className="card-title">{t('auth.login')}</h2>
         {error && <div className="error">{error}</div>}
         <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Username</label>
+              <label className="form-label">{t('auth.username')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -390,7 +396,7 @@ export const LoginForm: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Password</label>
+              <label className="form-label">{t('auth.password')}</label>
               <input
                 type="password"
                 className="form-input"
@@ -400,7 +406,7 @@ export const LoginForm: React.FC = () => {
               />
             </div>
           <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+            {loading ? t('auth.loggingIn') : t('auth.login')}
           </button>
         </form>
       </div>
@@ -409,6 +415,7 @@ export const LoginForm: React.FC = () => {
 }
 
 export const RegisterForm: React.FC = () => {
+  const { t } = useTranslation()
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -428,7 +435,7 @@ export const RegisterForm: React.FC = () => {
     if (result.success) {
       setSuccess(true)
     } else {
-      setError(result.error || 'Registration failed')
+      setError(result.error || t('auth.registerFailed'))
     }
   }
 
@@ -437,8 +444,8 @@ export const RegisterForm: React.FC = () => {
       <div style={{ maxWidth: '400px', margin: '2rem auto' }}>
         <BrandingHeader />
         <div className="card">
-          <h2 className="card-title">Registration Successful</h2>
-          <p>You can now log in with your credentials.</p>
+          <h2 className="card-title">{t('auth.registrationSuccessTitle')}</h2>
+          <p>{t('auth.registrationSuccessBody')}</p>
         </div>
       </div>
     )
@@ -446,13 +453,16 @@ export const RegisterForm: React.FC = () => {
 
   return (
     <div style={{ maxWidth: '400px', margin: '2rem auto' }}>
-      <BrandingHeader subtitle="Create your account" />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <LanguageSelector compact />
+      </div>
+      <BrandingHeader subtitle={t('auth.createAccountSubtitle')} />
       <div className="card">
-        <h2 className="card-title">Register</h2>
+        <h2 className="card-title">{t('auth.register')}</h2>
         {error && <div className="error">{error}</div>}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Full Name</label>
+            <label className="form-label">{t('auth.fullName')}</label>
             <input
               type="text"
               className="form-input"
@@ -461,7 +471,7 @@ export const RegisterForm: React.FC = () => {
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Username</label>
+            <label className="form-label">{t('auth.username')}</label>
             <input
               type="text"
               className="form-input"
@@ -471,7 +481,7 @@ export const RegisterForm: React.FC = () => {
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Email</label>
+            <label className="form-label">{t('auth.email')}</label>
             <input
               type="email"
               className="form-input"
@@ -481,7 +491,7 @@ export const RegisterForm: React.FC = () => {
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Password</label>
+            <label className="form-label">{t('auth.password')}</label>
             <input
               type="password"
               className="form-input"
@@ -491,7 +501,7 @@ export const RegisterForm: React.FC = () => {
             />
           </div>
           <button type="submit" className="btn btn-success" style={{ width: '100%' }}>
-            Register
+            {t('auth.register')}
           </button>
         </form>
       </div>

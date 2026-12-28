@@ -13,6 +13,10 @@
           var theme = dark ? 'dark' : 'light';
           document.documentElement.setAttribute('data-theme', theme);
           document.documentElement.style.colorScheme = theme;
+          var storedLang = localStorage.getItem('language');
+          if (storedLang === 'en' || storedLang === 'de') {
+            document.documentElement.setAttribute('lang', storedLang);
+          }
         } catch (e) {}
       })();
     </script>

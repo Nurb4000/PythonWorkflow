@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useTranslation } from '../i18n'
 
 type Theme = 'light' | 'dark'
 
@@ -15,6 +16,7 @@ function applyTheme(theme: Theme) {
 
 /** T5.6: light/dark theme toggle. Persists the choice in localStorage. */
 export const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact }) => {
+  const { t } = useTranslation()
   const [theme, setTheme] = useState<Theme>(() => {
     const attr = document.documentElement.getAttribute('data-theme')
     if (attr === 'light' || attr === 'dark') return attr
@@ -37,10 +39,10 @@ export const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact }) => {
       type="button"
       className={compact ? 'btn btn-sm btn-secondary' : 'btn btn-sm btn-secondary'}
       onClick={toggle}
-      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-      aria-label="Toggle dark mode"
+      title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+      aria-label={t('common.toggleDarkMode')}
     >
-      {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+      {theme === 'dark' ? `☀️ ${t('common.light')}` : `🌙 ${t('common.dark')}`}
     </button>
   )
 }

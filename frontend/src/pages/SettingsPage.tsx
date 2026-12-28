@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useBranding } from '../components/Branding'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { LanguageSelector } from '../components/LanguageSelector'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -10,13 +12,14 @@ function CollapsibleCard({ title, defaultOpen = false, children }: {
   defaultOpen?: boolean
   children: React.ReactNode
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(defaultOpen)
   return (
     <div className="card" style={{ marginTop: '1rem' }}>
       <div className="card-header">
         <h3 className="card-title">{title}</h3>
         <button className={`btn btn-sm ${open ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setOpen(!open)}>
-          {open ? 'Hide' : 'Show'}
+          {open ? t('common.hide') : t('common.show')}
         </button>
       </div>
       {open && children}
@@ -64,6 +67,7 @@ interface ImapSettings {
 }
 
 export const SettingsPage: React.FC = () => {
+  const { t } = useTranslation()
   const [settings, setSettings] = useState<Settings>({
     llama_cpp_url: '',
     llama_cpp_model: 'default',
@@ -632,22 +636,28 @@ export const SettingsPage: React.FC = () => {
   }
 
   if (loading || !brandingReady) {
-    return <div className="loading">Loading settings...</div>
+    return <div className="loading">{t('settings.loading')}</div>
   }
 
   return (
     <div>
       <div className="card-header">
-        <h2>System Settings</h2>
+        <h2>{t('settings.title')}</h2>
       </div>
 
       {message && <div className={messageType === 'error' ? 'error' : 'success'} style={{ marginBottom: '1rem' }}>{message}</div>}
 
-      <CollapsibleCard title="Appearance" defaultOpen={false}>
+      <CollapsibleCard title={t('settings.appearance')} defaultOpen={false}>
         <p style={{ color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
-          Switch between light and dark theme. Your choice is saved in this browser.
+          {t('settings.appearanceDesc')}
         </p>
-        <ThemeToggle />
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <ThemeToggle />
+          <LanguageSelector />
+        </div>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.75rem', marginBottom: 0 }}>
+          {t('settings.languageDesc')}
+        </p>
       </CollapsibleCard>
 
       <CollapsibleCard title="LLM Configuration" defaultOpen={false}>

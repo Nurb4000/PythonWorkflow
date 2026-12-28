@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface WebhookLogRow {
   id: number
@@ -89,6 +90,7 @@ const statusClass = (row: WebhookLogRow) => {
 const formatTime = (iso: string) => (iso ? new Date(iso).toLocaleString() : '-')
 
 const DeadLetterPanel: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [q, setQ] = useState('')
   const [filters, setFilters] = useState({ q: '' })
@@ -116,16 +118,16 @@ const DeadLetterPanel: React.FC = () => {
     mutationFn: (id: number) => adminApi.retryWebhookLog(id),
     onSuccess: (response) => {
       const r = response.data
-      alert(r.success ? `Retry succeeded (attempt ${r.attempt}).` : `Retry failed: ${r.detail || 'delivery failed'}`)
+      alert(r.success ? t('webhooks.retrySucceeded', { attempt: r.attempt }) : t('webhooks.retryFailed', { detail: r.detail || 'delivery failed' }))
       invalidate()
     },
-    onError: (err: any) => alert(err.response?.data?.detail || 'Retry failed'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.retryFailedShort')),
   })
 
   const discardMutation = useMutation({
     mutationFn: (id: number) => adminApi.discardWebhookLog(id),
     onSuccess: () => invalidate(),
-    onError: (err: any) => alert(err.response?.data?.detail || 'Discard failed'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.discardFailed')),
   })
 
   const items = useMemo(() => data?.items || [], [data])
@@ -134,8 +136,7 @@ const DeadLetterPanel: React.FC = () => {
   return (
     <div>
       <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-        Failed outgoing deliveries whose latest attempt did not succeed. Entries leave this
-        view after a successful retry or when discarded.
+        {t('webhooks.deadLetterDesc')}
       </p>
       <form
         onSubmit={(e) => { e.preventDefault(); setFilters({ q }); setPage(1) }}
@@ -144,34 +145,34 @@ const DeadLetterPanel: React.FC = () => {
         <input
           className="form-input"
           style={{ maxWidth: '300px' }}
-          placeholder="Search endpoint / detail / key..."
+          placeholder={t('webhooks.searchPlaceholder')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary">Filter</button>
+        <button type="submit" className="btn btn-primary">{t('webhooks.filter')}</button>
         <button
           type="button"
           className="btn btn-secondary"
           onClick={() => { setQ(''); setFilters({ q: '' }); setPage(1) }}
         >
-          Clear
+          {t('webhooks.clear')}
         </button>
       </form>
 
-      {isLoading ? <p>Loading...</p> : items.length === 0 ? (
-        <p className="card">No dead-letter deliveries.</p>
+      {isLoading ? <p>{t('common.loading')}</p> : items.length === 0 ? (
+        <p className="card">{t('webhooks.noDeadLetter')}</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="table">
             <thead>
               <tr>
-                <th>Time</th>
-                <th>Event</th>
-                <th>Endpoint</th>
-                <th>Attempts</th>
-                <th>Status</th>
+                <th>{t('webhooks.time')}</th>
+                <th>{t('webhooks.event')}</th>
+                <th>{t('webhooks.endpoint')}</th>
+                <th>{t('webhooks.attempts')}</th>
+                <th>{t('webhooks.status')}</th>
                 <th>Detail</th>
-                <th>Actions</th>
+                <th>{t('webhooks.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -191,7 +192,7 @@ const DeadLetterPanel: React.FC = () => {
                         disabled={retryMutation.isPending}
                         onClick={() => retryMutation.mutate(row.id)}
                       >
-                        Retry
+                        {t('webhooks.retry')}
                       </button>
                       <button
                         type="button"
@@ -199,7 +200,7 @@ const DeadLetterPanel: React.FC = () => {
                         disabled={discardMutation.isPending}
                         onClick={() => discardMutation.mutate(row.id)}
                       >
-                        Discard
+                        {t('webhooks.discard')}
                       </button>
                     </div>
                   </td>
@@ -211,15 +212,16 @@ const DeadLetterPanel: React.FC = () => {
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
-        <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {totalPages} — {data?.total ?? 0} dead-letter deliveries</span>
-        <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
+        <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('common.previous')}</button>
+        <span>{t('webhooks.deadLetterPage', { page, total: totalPages, count: data?.total ?? 0 })}</span>
+        <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t('common.next')}</button>
       </div>
     </div>
   )
 }
 
 const WebhookSettingsPanel: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
 
   // Retry policy form
@@ -275,26 +277,26 @@ const WebhookSettingsPanel: React.FC = () => {
   const policyMutation = useMutation({
     mutationFn: (data: any) => adminApi.saveWebhookRetryPolicy(data),
     onSuccess: () => {
-      alert('Retry policy saved.')
+      alert(t('webhooks.policySaved'))
       setEndpoint('')
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-retry-policies'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || 'Could not save retry policy'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.policySaveFailed')),
   })
 
   const deletePolicyMutation = useMutation({
     mutationFn: (ep: string) => adminApi.deleteWebhookRetryPolicy(ep),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-webhook-retry-policies'] }),
-    onError: (err: any) => alert(err.response?.data?.detail || 'Could not delete retry policy'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.policyDeleteFailed')),
   })
 
   const redactionMutation = useMutation({
     mutationFn: (data: any) => adminApi.updateWebhookRedaction(data),
     onSuccess: () => {
-      alert('Redaction settings updated.')
+      alert(t('webhooks.redactionSaved'))
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-redaction'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || 'Could not update redaction settings'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.redactionSaveFailed')),
   })
 
   const rotateMutation = useMutation({
@@ -303,7 +305,7 @@ const WebhookSettingsPanel: React.FC = () => {
       setNewSecret(response.data.value || '')
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-secret-status'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || 'Could not rotate signing secret'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.rotateFailed')),
   })
 
   const policiesList = Object.entries(policies?.policies || {})
@@ -312,10 +314,9 @@ const WebhookSettingsPanel: React.FC = () => {
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <div className="card">
-        <h3>Per-endpoint retry policy</h3>
+        <h3>{t('webhooks.retryPolicy')}</h3>
         <p style={{ color: '#7f8c8d' }}>
-          Defaults: {policies?.defaults ? `${policies.defaults.max_retries} attempts, base delay ${policies.defaults.base_delay}s, max delay ${policies.defaults.max_delay}s, timeout ${policies.defaults.timeout}s` : 'loading...'}.
-          Policies are stored under the endpoint URL with tokens and query strings removed.
+          {policies?.defaults ? t('webhooks.retryDefaults', { attempts: policies.defaults.max_retries, base: policies.defaults.base_delay, max: policies.defaults.max_delay, timeout: policies.defaults.timeout }) : t('common.loading')}
         </p>
         <form
           onSubmit={(e) => {
@@ -331,7 +332,7 @@ const WebhookSettingsPanel: React.FC = () => {
           style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}
         >
           <label style={{ flex: '1 1 260px' }}>
-            Endpoint URL
+            {t('webhooks.endpointUrl')}
             <input
               className="form-input"
               placeholder="https://hooks.example.com/services/..."
@@ -341,38 +342,38 @@ const WebhookSettingsPanel: React.FC = () => {
             />
           </label>
           <label>
-            Max attempts
+            {t('webhooks.maxAttempts')}
             <input className="form-input" style={{ width: '100px' }} type="number" min={1} max={10} value={maxRetries} onChange={(e) => setMaxRetries(e.target.value)} />
           </label>
           <label>
-            Base delay (s)
+            {t('webhooks.baseDelay')}
             <input className="form-input" style={{ width: '110px' }} type="number" step="0.1" min={0} max={60} value={baseDelay} onChange={(e) => setBaseDelay(e.target.value)} />
           </label>
           <label>
-            Max delay (s)
+            {t('webhooks.maxDelay')}
             <input className="form-input" style={{ width: '110px' }} type="number" step="0.1" min={0} max={600} value={maxDelay} onChange={(e) => setMaxDelay(e.target.value)} />
           </label>
           <label>
-            Timeout (s)
+            {t('webhooks.timeout')}
             <input className="form-input" style={{ width: '110px' }} type="number" step="0.1" min={0.1} max={120} value={timeout} onChange={(e) => setTimeoutValue(e.target.value)} />
           </label>
           <button type="submit" className="btn btn-primary" disabled={policyMutation.isPending || !endpoint.trim()}>
-            Save policy
+            {t('webhooks.savePolicy')}
           </button>
         </form>
 
         {policiesList.length === 0 ? (
-          <p style={{ marginTop: '0.75rem', color: '#7f8c8d' }}>No endpoint policies yet. All endpoints use the defaults.</p>
+          <p style={{ marginTop: '0.75rem', color: '#7f8c8d' }}>{t('webhooks.noPolicies')}</p>
         ) : (
           <div style={{ overflowX: 'auto', marginTop: '0.75rem' }}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Endpoint</th>
-                  <th>Max attempts</th>
-                  <th>Base delay</th>
-                  <th>Max delay</th>
-                  <th>Timeout</th>
+                  <th>{t('webhooks.endpoint')}</th>
+                  <th>{t('webhooks.maxAttempts')}</th>
+                  <th>{t('webhooks.baseDelay')}</th>
+                  <th>{t('webhooks.maxDelay')}</th>
+                  <th>{t('webhooks.timeout')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -391,7 +392,7 @@ const WebhookSettingsPanel: React.FC = () => {
                         disabled={deletePolicyMutation.isPending}
                         onClick={() => deletePolicyMutation.mutate(key)}
                       >
-                        Remove
+                        {t('webhooks.remove')}
                       </button>
                     </td>
                   </tr>
@@ -403,9 +404,9 @@ const WebhookSettingsPanel: React.FC = () => {
       </div>
 
       <div className="card">
-        <h3>Payload redaction</h3>
+        <h3>{t('webhooks.redaction')}</h3>
         <p style={{ color: '#7f8c8d' }}>
-          Passwords, secrets, tokens, API keys and signatures are always masked. Add extra sensitive field names here.
+          {t('webhooks.redactionDesc')}
         </p>
         <form
           onSubmit={(e) => {
@@ -419,7 +420,7 @@ const WebhookSettingsPanel: React.FC = () => {
           style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}
         >
           <label style={{ flex: '1 1 260px' }}>
-            Extra sensitive fields (comma-separated)
+            {t('webhooks.extraFields')}
             <input
               className="form-input"
               placeholder="ssn, employee_id, iban"
@@ -428,7 +429,7 @@ const WebhookSettingsPanel: React.FC = () => {
             />
           </label>
           <label>
-            Payload size cap (characters)
+            {t('webhooks.payloadCap')}
             <input
               className="form-input"
               style={{ width: '140px' }}
@@ -445,23 +446,23 @@ const WebhookSettingsPanel: React.FC = () => {
               checked={storePayloads}
               onChange={(e) => setStorePayloads(e.target.checked)}
             />
-            Store payloads (off disables replay)
+            {t('webhooks.storePayloads')}
           </label>
           <button type="submit" className="btn btn-primary" disabled={redactionMutation.isPending}>
-            Save redaction settings
+            {t('webhooks.saveRedaction')}
           </button>
         </form>
       </div>
 
       <div className="card">
-        <h3>Signing secret</h3>
+        <h3>{t('webhooks.signingSecret')}</h3>
         <p style={{ color: '#7f8c8d' }}>
-          Signs outgoing deliveries and verifies inbound webhooks (X-Signature). Rotate when the secret may have leaked.
+          {t('webhooks.signingSecretDesc')}
         </p>
         {webhookSecretState && (
           <p style={{ marginBottom: '0.75rem' }}>
-            Source: <strong>{webhookSecretState.source}</strong> | Encryption: <strong>{webhookSecretState.encryption}</strong>
-            {secretStatus?.secret_backend && <> | Secret backend: <strong>{secretStatus.secret_backend}</strong></>}
+            {t('webhooks.secretSource', { source: webhookSecretState.source, encryption: webhookSecretState.encryption })}
+            {secretStatus?.secret_backend && <> {t('webhooks.secretBackend', { backend: secretStatus.secret_backend })}</>}
           </p>
         )}
         <button
@@ -469,21 +470,21 @@ const WebhookSettingsPanel: React.FC = () => {
           className="btn btn-primary"
           disabled={rotateMutation.isPending || webhookSecretState?.source === 'external'}
           onClick={() => {
-            if (window.confirm('Rotate the shared webhook signing secret? Existing clients must be updated with the new secret.')) {
+            if (window.confirm(t('webhooks.rotateConfirm'))) {
               rotateMutation.mutate()
             }
           }}
         >
-          Rotate signing secret
+          {t('webhooks.rotate')}
         </button>
         {webhookSecretState?.source === 'external' && (
           <p style={{ marginTop: '0.5rem', color: '#7f8c8d' }}>
-            The secret comes from the external secret backend. Rotate it there instead.
+            {t('webhooks.externalSecret')}
           </p>
         )}
         {newSecret && (
           <div style={{ marginTop: '0.75rem' }}>
-            <strong>New signing secret (shown once):</strong>
+            <strong>{t('webhooks.newSecret')}</strong>
             <pre style={{ background: '#f4f6f7', padding: '0.75rem', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
               {newSecret}
             </pre>
@@ -495,6 +496,7 @@ const WebhookSettingsPanel: React.FC = () => {
 }
 
 export const WebhookLogsAdmin: React.FC = () => {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<'events' | 'dead_letter' | 'settings'>('events')
   const [direction, setDirection] = useState('')
@@ -539,11 +541,11 @@ export const WebhookLogsAdmin: React.FC = () => {
   const cleanupMutation = useMutation({
     mutationFn: (days: number) => adminApi.cleanupWebhookLogs(days),
     onSuccess: (response) => {
-      alert(`Deleted ${response.data.deleted} old log entries.`)
+      alert(t('webhooks.cleanupDone', { count: response.data.deleted }))
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-logs'] })
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-log-stats'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || 'Cleanup failed'),
+    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.cleanupFailed')),
   })
 
   const items = useMemo(() => logs?.items || [], [logs])
@@ -567,32 +569,31 @@ export const WebhookLogsAdmin: React.FC = () => {
 
   return (
     <div className="page-container">
-      <h2>Webhook Execution Log</h2>
+      <h2>{t('webhooks.title')}</h2>
       <p style={{ color: '#7f8c8d', marginTop: '0.5rem' }}>
-        Inbound invocations and outbound delivery attempts, including retries and idempotency keys.
-        Payloads are redacted and size-capped before storage.
+        {t('webhooks.subtitle')}
       </p>
 
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '1rem 0' }}>
-        <button type="button" style={tabStyle(tab === 'events')} onClick={() => setTab('events')}>Events</button>
+        <button type="button" style={tabStyle(tab === 'events')} onClick={() => setTab('events')}>{t('webhooks.tabEvents')}</button>
         <button type="button" style={tabStyle(tab === 'dead_letter')} onClick={() => setTab('dead_letter')}>
-          Dead-letter{stats?.dead_letter ? ` (${stats.dead_letter})` : ''}
+          {t('webhooks.tabDeadLetter')}{stats?.dead_letter ? ` (${stats.dead_letter})` : ''}
         </button>
         <button type="button" style={tabStyle(tab === 'settings')} onClick={() => setTab('settings')}>
-          Settings &amp; policies
+          {t('webhooks.tabSettings')}
         </button>
       </div>
 
       {tab === 'events' && (
         <>
           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', margin: '1rem 0' }}>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.total ?? '-'}</strong><div>Events (24h)</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.incoming ?? '-'}</strong><div>Incoming</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.outgoing ?? '-'}</strong><div>Outgoing</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.failed ?? '-'}</strong><div>Failed</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.dead_letter ?? '-'}</strong><div>Dead-letter</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.retries ?? '-'}</strong><div>Retries</div></div>
-            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.avg_duration_ms ?? '-'}{stats?.avg_duration_ms != null ? ' ms' : ''}</strong><div>Avg duration</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.total ?? '-'}</strong><div>{t('webhooks.events24h')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.incoming ?? '-'}</strong><div>{t('webhooks.incoming')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.outgoing ?? '-'}</strong><div>{t('webhooks.outgoing')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.failed ?? '-'}</strong><div>{t('webhooks.failed')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.dead_letter ?? '-'}</strong><div>{t('webhooks.deadLetter')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.retries ?? '-'}</strong><div>{t('webhooks.retries')}</div></div>
+            <div className="card" style={{ minWidth: '130px' }}><strong>{stats?.avg_duration_ms ?? '-'}{stats?.avg_duration_ms != null ? ' ms' : ''}</strong><div>{t('webhooks.avgDuration')}</div></div>
           </div>
 
           <form onSubmit={applyFilters} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
@@ -612,11 +613,11 @@ export const WebhookLogsAdmin: React.FC = () => {
             <input
               className="form-input"
               style={{ maxWidth: '300px' }}
-              placeholder="Search endpoint / detail / key..."
+              placeholder={t('webhooks.searchPlaceholder')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <button type="submit" className="btn btn-primary">Filter</button>
+            <button type="submit" className="btn btn-primary">{t('webhooks.filter')}</button>
             <button
               type="button"
               className="btn btn-secondary"
@@ -625,41 +626,41 @@ export const WebhookLogsAdmin: React.FC = () => {
                 setFilters({ direction: '', status: '', q: '' }); setPage(1)
               }}
             >
-              Clear
+              {t('webhooks.clear')}
             </button>
             <button
               type="button"
               className="btn btn-secondary"
               style={{ marginLeft: 'auto' }}
               onClick={() => {
-                if (window.confirm('Delete webhook log entries older than 30 days?')) {
+                if (window.confirm(t('webhooks.cleanupConfirm'))) {
                   cleanupMutation.mutate(30)
                 }
               }}
               disabled={cleanupMutation.isPending}
             >
-              Cleanup older than 30 days
+              {t('webhooks.cleanup')}
             </button>
           </form>
 
           {isLoading ? (
-            <p>Loading...</p>
+            <p>{t('common.loading')}</p>
           ) : items.length === 0 ? (
-            <p className="card">No webhook events found.</p>
+            <p className="card">{t('webhooks.noEvents')}</p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Time</th>
-                    <th>Direction</th>
-                    <th>Event</th>
-                    <th>Status</th>
-                    <th>Endpoint</th>
-                    <th>Attempts</th>
-                    <th>Code</th>
-                    <th>Duration</th>
-                    <th>Run</th>
+                    <th>{t('webhooks.time')}</th>
+                    <th>{t('webhooks.direction')}</th>
+                    <th>{t('webhooks.event')}</th>
+                    <th>{t('webhooks.status')}</th>
+                    <th>{t('webhooks.endpoint')}</th>
+                    <th>{t('webhooks.attempts')}</th>
+                    <th>{t('webhooks.code')}</th>
+                    <th>{t('webhooks.duration')}</th>
+                    <th>{t('webhooks.run')}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -675,7 +676,7 @@ export const WebhookLogsAdmin: React.FC = () => {
                       <td>{row.status_code ?? '-'}</td>
                       <td>{row.duration_ms != null ? `${row.duration_ms} ms` : '-'}</td>
                       <td>{row.run_id != null ? <a href={`/runs/${row.run_id}`}>#{row.run_id}</a> : '-'}</td>
-                      <td><button type="button" className="btn btn-sm btn-primary" onClick={() => setSelectedId(row.id)}>Details</button></td>
+                      <td><button type="button" className="btn btn-sm btn-primary" onClick={() => setSelectedId(row.id)}>{t('webhooks.details')}</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -684,16 +685,16 @@ export const WebhookLogsAdmin: React.FC = () => {
           )}
 
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '1rem' }}>
-            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Page {page} of {totalPages} — {logs?.total ?? 0} events</span>
-            <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
+            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('common.previous')}</button>
+            <span>{t('webhooks.eventsPage', { page, total: totalPages, count: logs?.total ?? 0 })}</span>
+            <button type="button" className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>{t('common.next')}</button>
           </div>
 
           {selectedId !== null && (
             <div className="card" style={{ marginTop: '1.5rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3>Event #{selectedId}</h3>
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setSelectedId(null)}>Close</button>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={() => setSelectedId(null)}>{t('common.close')}</button>
               </div>
               {detailLoading ? <p>Loading...</p> : detail && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>

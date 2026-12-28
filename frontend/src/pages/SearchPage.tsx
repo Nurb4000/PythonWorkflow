@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { searchApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface SearchResults {
   query: string
@@ -21,6 +22,7 @@ interface SearchResults {
 }
 
 export const SearchPage: React.FC = () => {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const appliedQuery = searchParams.get('q') || ''
@@ -54,9 +56,9 @@ export const SearchPage: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Search</h2>
+        <h2>{t('search.title')}</h2>
         <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-          Search workflows, forms, field definitions, CI types and CI items.
+          {t('search.subtitle')}
         </p>
       </div>
 
@@ -64,29 +66,29 @@ export const SearchPage: React.FC = () => {
         <input
           className="form-input"
           style={{ flex: 1, minWidth: '220px' }}
-          placeholder="Search by name or description..."
+          placeholder={t('search.placeholder')}
           value={term}
           onChange={(e) => setTerm(e.target.value)}
-          aria-label="Search query"
+          aria-label={t('search.queryLabel')}
         />
-        <button type="submit" className="btn btn-primary">Search</button>
+        <button type="submit" className="btn btn-primary">{t('search.button')}</button>
       </form>
 
       {!appliedQuery && (
         <div className="card" style={{ color: 'var(--text-muted)' }}>
-          Enter a search term above.
+          {t('search.enterTerm')}
         </div>
       )}
 
-      {isLoading && <div className="loading">Searching...</div>}
+      {isLoading && <div className="loading">{t('search.searching')}</div>}
       {isError && (
         <div className="alert alert-error">
-          Search failed: {(error as any)?.response?.data?.detail || (error as any)?.message}
+          {t('search.failed')}: {(error as any)?.response?.data?.detail || (error as any)?.message}
         </div>
       )}
       {empty && (
         <div className="card" style={{ color: 'var(--text-muted)' }}>
-          No results for “{appliedQuery}”.
+          {t('search.none', { query: appliedQuery })}
         </div>
       )}
 
@@ -94,7 +96,7 @@ export const SearchPage: React.FC = () => {
         <div style={{ display: 'grid', gap: '1rem' }}>
           {r.workflows.length > 0 && (
             <div className="card">
-              <h3>Workflows ({data?.totals?.workflows ?? r.workflows.length})</h3>
+              <h3>{t('search.workflows')} ({data?.totals?.workflows ?? r.workflows.length})</h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {r.workflows.map((w) => (
                   <li key={w.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
@@ -108,7 +110,7 @@ export const SearchPage: React.FC = () => {
 
           {r.forms.length > 0 && (
             <div className="card">
-              <h3>Forms ({data?.totals?.forms ?? r.forms.length})</h3>
+              <h3>{t('search.forms')} ({data?.totals?.forms ?? r.forms.length})</h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {r.forms.map((f) => (
                   <li key={f.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
@@ -122,7 +124,7 @@ export const SearchPage: React.FC = () => {
 
           {r.field_definitions.length > 0 && (
             <div className="card">
-              <h3>Field Definitions ({data?.totals?.field_definitions ?? r.field_definitions.length})</h3>
+              <h3>{t('search.fieldDefinitions')} ({data?.totals?.field_definitions ?? r.field_definitions.length})</h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {r.field_definitions.map((f) => (
                   <li key={f.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
@@ -136,7 +138,7 @@ export const SearchPage: React.FC = () => {
 
           {r.ci_types.length > 0 && (
             <div className="card">
-              <h3>CI Types ({data?.totals?.ci_types ?? r.ci_types.length})</h3>
+              <h3>{t('search.ciTypes')} ({data?.totals?.ci_types ?? r.ci_types.length})</h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {r.ci_types.map((c) => (
                   <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
@@ -150,7 +152,7 @@ export const SearchPage: React.FC = () => {
 
           {r.ci_items.length > 0 && (
             <div className="card">
-              <h3>CI Items ({data?.totals?.ci_items ?? r.ci_items.length})</h3>
+              <h3>{t('search.ciItems')} ({data?.totals?.ci_items ?? r.ci_items.length})</h3>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {r.ci_items.map((c) => (
                   <li key={c.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>

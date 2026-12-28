@@ -1,4 +1,5 @@
 import React from 'react'
+import { translate, detectLocale } from '../i18n'
 
 interface Props {
   children: React.ReactNode
@@ -30,10 +31,14 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      // Class component cannot use hooks; read the stored locale directly.
+      let stored: string | null = null
+      try { stored = localStorage.getItem('language') } catch { /* ignore */ }
+      const tr = (key: string) => translate(detectLocale(undefined, stored), key)
       return (
         this.props.fallback || (
           <div style={{ padding: '2rem', textAlign: 'center' }}>
-            <h2>Something went wrong</h2>
+            <h2>{tr('error.title')}</h2>
             <p style={{ color: '#666' }}>{this.state.error?.message}</p>
             <button
               onClick={() => this.setState({ hasError: false, error: null })}
@@ -43,7 +48,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 cursor: 'pointer',
               }}
             >
-              Try again
+              {tr('error.tryAgain')}
             </button>
           </div>
         )
