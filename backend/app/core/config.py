@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # retention and per-row payload size so the audit table cannot grow forever.
     webhook_log_retention_days: int = 30
     webhook_log_payload_chars: int = 4000
+    # N14: payload redaction controls. Admins can override these at runtime via
+    # /admin/webhook-logs/redaction (persisted in system_settings).
+    webhook_log_store_payloads: bool = True
+    webhook_log_redact_fields: str = ""  # extra comma-separated field-name fragments
 
     # T2.1 fix: scheduled report exports write CSV/JSON files under a base data
     # directory and are pruned after this many days. `data_dir` defaults next to

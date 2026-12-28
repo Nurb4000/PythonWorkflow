@@ -32,8 +32,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Delivery knobs. Retry/backoff are constructor-injectable (with sane defaults)
-# rather than admin-configured: the point is robust delivery, not tuning knobs.
+# Default delivery knobs. A per-endpoint policy stored through the admin API
+# (N14, app.services.webhook_ops_service) overrides these for that endpoint.
 DEFAULT_TIMEOUT: float = 10.0
 DEFAULT_MAX_RETRIES: int = 3
 DEFAULT_BASE_DELAY: float = 0.5  # seconds
@@ -97,7 +97,7 @@ class WebhookRequest:
     payload: dict[str, Any]
     secret: str = ""
     idempotency_key: Optional[str] = None
-    timeout: float = DEFAULT_TIMEOUT
+    timeout: Optional[float] = None  # None -> per-endpoint policy or DEFAULT_TIMEOUT
     max_retries: Optional[int] = None
     attempt_logger: AttemptLogger = None
     log_event_type: str = "outgoing_webhook"
@@ -143,10 +143,17 @@ class OutgoingWebhookSender:
         """Retry on server-side / overload / request-timeout status codes."""
         return code == 408 or code == 429 or 500 <= code < 600
 
-    def _backoff_delay(self, attempt: int) -> float:
+    def _backoff_delay(
+        self,
+        attempt: int,
+        base_delay: Optional[float] = None,
+        max_delay: Optional[float] = None,
+    ) -> float:
         """Exponential backoff with full jitter (AWS 'FullJitter' strategy)."""
+        base = self._base_delay if base_delay is None else base_delay
+        cap = self._max_delay if max_delay is None else max_delay
         # attempt is 1-based; cap the exponential term to avoid overflow.
-        exp = min(self._max_delay, self._base_delay * (2 ** (attempt - 1)))
+        exp = min(cap, base * (2 ** (attempt - 1)))
         if not self._jitter:
             return exp
         # Full jitter: sleep a random value in [0, exp]. Keeps total wait bounded
@@ -161,8 +168,27 @@ class OutgoingWebhookSender:
         may still override it for a single delivery. Every attempt is reported to
         ``request.attempt_logger`` when one is supplied (M4 execution log).
         """
-        max_retries = request.max_retries if request.max_retries is not None else self._max_retries
-        max_retries = max(1, max_retries)
+        # N14: per-endpoint retry/backoff/timeout policy (sanitized endpoint key).
+        # Lookup failure must never block delivery -- fall back to the sender
+        # defaults from the constructor.
+        policy: dict[str, Any] = {}
+        try:
+            from app.services.webhook_ops_service import get_retry_policy_for_url
+            policy = get_retry_policy_for_url(request.url) or {}
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.debug("Webhook retry policy lookup failed: %s", exc)
+
+        if request.max_retries is not None:
+            max_retries = request.max_retries
+        else:
+            max_retries = policy.get("max_retries", self._max_retries)
+        max_retries = max(1, int(max_retries))
+        base_delay = float(policy.get("base_delay", self._base_delay))
+        max_delay = float(policy.get("max_delay", self._max_delay))
+        if request.timeout is not None:
+            timeout = float(request.timeout)
+        else:
+            timeout = float(policy.get("timeout", DEFAULT_TIMEOUT))
         idem_key = make_idempotency_key(request.idempotency_key)
         body = json.dumps(request.payload).encode()
         signature = sign_payload(body, request.secret)
@@ -210,7 +236,7 @@ class OutgoingWebhookSender:
             try:
                 async with (self._client or httpx.AsyncClient()) as client:
                     resp = await client.post(
-                        request.url, content=body, headers=headers, timeout=request.timeout
+                        request.url, content=body, headers=headers, timeout=timeout
                     )
                 last_status = resp.status_code
                 if 200 <= resp.status_code < 300:
@@ -221,7 +247,7 @@ class OutgoingWebhookSender:
                 detail = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if self.is_retryable_status(resp.status_code) and attempt < max_retries:
                     await note(attempt, started, False, resp.status_code, detail, True)
-                    await asyncio.sleep(self._backoff_delay(attempt))
+                    await asyncio.sleep(self._backoff_delay(attempt, base_delay=base_delay, max_delay=max_delay))
                     continue
                 # Non-retryable status, or a retryable status on the final attempt.
                 await note(attempt, started, False, resp.status_code, detail, False)
@@ -231,7 +257,7 @@ class OutgoingWebhookSender:
                 detail = f"{type(e).__name__}: {e}"
                 if attempt < max_retries:
                     await note(attempt, started, False, None, detail, True)
-                    await asyncio.sleep(self._backoff_delay(attempt))
+                    await asyncio.sleep(self._backoff_delay(attempt, base_delay=base_delay, max_delay=max_delay))
                     continue
                 await note(attempt, started, False, None, detail, False)
                 return WebhookResult(False, None, attempt, idem_key, signature, detail)

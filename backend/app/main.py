@@ -171,6 +171,9 @@ async def lifespan(fastapi_app: FastAPI):
     await load_channel_overrides()
     async with async_session_factory() as db:
         await apply_routing(db)
+    # N14: re-apply DB-persisted webhook retry policies + payload redaction config.
+    from app.services.webhook_ops_service import load_webhook_ops_config
+    await load_webhook_ops_config()
     # M9 fix: re-apply DB-persisted LDAP config (incl. bind password) at startup
     # so admin edits survive restarts instead of resetting to env defaults.
     from app.services.ldap_service import load_ldap_overrides

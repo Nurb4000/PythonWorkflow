@@ -379,4 +379,7 @@ def test_index_migration_is_single_head_and_names_match_models():
             for parent in re.findall(r"['\"]([^'\"]+)['\"]", down):
                 children.add(parent)
     heads = [r for r in revisions if r not in children]
-    assert heads == ["x4y5z6a7b8c9"], f"expected single head x4y5z6a7b8c9, got {heads}"
+    # N14 added a later migration on top of this one; the chain must still have
+    # exactly one head and this revision must remain in it.
+    assert "x4y5z6a7b8c9" in revisions
+    assert len(heads) == 1, f"expected a single migration head, got {heads}"

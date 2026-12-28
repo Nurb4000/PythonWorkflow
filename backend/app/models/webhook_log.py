@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
 )
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 
@@ -77,6 +78,12 @@ class WebhookLog(Base):
     # credentials) while a replay still reaches the real endpoint. NULL for inbound
     # rows, which have no delivery to replay.
     retry_url = Column(String(2000), nullable=True)
+
+    # N14: dead-letter acknowledgement. An operator can discard a failed
+    # delivery so it leaves the dead-letter view without losing the audit row.
+    discarded = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True

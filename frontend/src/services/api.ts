@@ -166,6 +166,18 @@ export const adminApi = {
   getWebhookLog: (id: number) => api.get(`/admin/webhook-logs/${id}`),
   cleanupWebhookLogs: (olderThanDays: number) =>
     api.delete('/admin/webhook-logs', { params: { older_than_days: olderThanDays } }),
+  // N14: webhook dead-letter view, retry policies, redaction + secret rotation
+  listDeadLetterWebhooks: (params?: any) => api.get('/admin/webhook-logs/dead-letter', { params }),
+  retryWebhookLog: (id: number) => api.post(`/admin/webhook-logs/${id}/retry`),
+  discardWebhookLog: (id: number) => api.post(`/admin/webhook-logs/${id}/discard`),
+  getWebhookRetryPolicies: () => api.get('/admin/webhook-logs/retry-policies'),
+  saveWebhookRetryPolicy: (data: any) => api.put('/admin/webhook-logs/retry-policies', data),
+  deleteWebhookRetryPolicy: (endpoint: string) =>
+    api.delete('/admin/webhook-logs/retry-policies', { params: { endpoint } }),
+  getWebhookRedaction: () => api.get('/admin/webhook-logs/redaction'),
+  updateWebhookRedaction: (data: any) => api.put('/admin/webhook-logs/redaction', data),
+  getSecretsStatus: () => api.get('/settings/secrets'),
+  rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
 // Portal APIs

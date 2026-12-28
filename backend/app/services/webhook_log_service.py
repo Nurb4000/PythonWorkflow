@@ -67,13 +67,35 @@ _PRUNE_INTERVAL_SECONDS = 3600
 _last_prune: float = 0.0
 
 
+def _redaction_config() -> dict:
+    """Effective redaction config (imported lazily to avoid a module cycle)."""
+    try:
+        from app.services.webhook_ops_service import get_redaction_config
+        return get_redaction_config()
+    except Exception:  # pragma: no cover - defensive fallback
+        return {
+            "redact_fields": [],
+            "payload_chars": int(getattr(settings, "webhook_log_payload_chars", 4000)),
+            "store_payloads": True,
+        }
+
+
 def _is_secret_field(key: Any) -> bool:
     normalised = str(key).lower().replace("-", "_")
-    return any(part in normalised for part in _SECRET_FIELD_PARTS)
+    parts = list(_SECRET_FIELD_PARTS)
+    try:
+        parts.extend(_redaction_config().get("redact_fields") or [])
+    except Exception:
+        pass
+    return any(part in normalised for part in parts if part)
 
 
 def _payload_limit() -> int:
-    return max(256, int(getattr(settings, "webhook_log_payload_chars", 4000)))
+    try:
+        chars = int(_redaction_config().get("payload_chars", 4000))
+    except Exception:
+        chars = 4000
+    return max(256, min(50000, chars))
 
 
 def redact_payload(payload: Any, max_chars: Optional[int] = None) -> Any:
@@ -211,7 +233,11 @@ async def log_webhook_event(
             duration_ms=int(duration_ms) if duration_ms is not None else None,
             detail=snippet(detail),
             response_snippet=snippet(response_snippet),
-            request_payload=redact_payload(request_payload),
+            request_payload=(
+                redact_payload(request_payload)
+                if _redaction_config().get("store_payloads", True)
+                else None
+            ),
             retry_url=(stored_retry_url or "")[:2000] if is_outgoing else None,
         )
         async with async_session_factory() as db:
@@ -361,6 +387,7 @@ def serialize_log(row: WebhookLog, *, include_payload: bool = False) -> dict:
         "duration_ms": row.duration_ms,
         "detail": row.detail,
         "response_snippet": row.response_snippet,
+        "discarded": bool(getattr(row, "discarded", False)),
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
     if include_payload:

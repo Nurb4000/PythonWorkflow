@@ -10,15 +10,35 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.webhook_log import WebhookLog
 from app.services import webhook_log_service as webhook_logs
+from app.services import webhook_ops_service as webhook_ops
 from app.services.tenant_scoping import get_active_tenant_id, resolve_tenant_id
 
 router = APIRouter()
+
+
+class RetryPolicyUpdate(BaseModel):
+    """Per-endpoint retry/backoff policy. Omitted fields use the defaults."""
+
+    endpoint: str
+    max_retries: Optional[int] = None
+    base_delay: Optional[float] = None
+    max_delay: Optional[float] = None
+    timeout: Optional[float] = None
+
+
+class RedactionConfigUpdate(BaseModel):
+    """Payload redaction controls. Only provided fields are changed."""
+
+    redact_fields: Optional[object] = None  # comma-separated string or list of names
+    payload_chars: Optional[object] = None
+    store_payloads: Optional[object] = None
 
 
 def _effective_tenant_id(current_user: User) -> Optional[int]:
@@ -107,9 +127,10 @@ async def webhook_log_stats(
 ):
     """Summary counters for the dashboard over the last ``hours``."""
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    tenant_id = _effective_tenant_id(current_user)
     scoped = _scoped(
         select(WebhookLog).where(WebhookLog.created_at >= cutoff),
-        _effective_tenant_id(current_user),
+        tenant_id,
     ).subquery()
     grouped = (
         await db.execute(
@@ -145,7 +166,104 @@ async def webhook_log_stats(
         )
     ).scalar()
     stats["avg_duration_ms"] = round(avg_duration) if avg_duration is not None else None
+    # N14: current unresolved dead-letter count (all time, not just the window).
+    stats["dead_letter"] = await webhook_ops.dead_letter_count(db, tenant_id)
     return stats
+
+
+# ------------------------------------------------------------------
+# N14: dead-letter view, retry policies and payload redaction controls.
+# Static paths MUST be declared before /webhook-logs/{log_id} so FastAPI does
+# not parse "dead-letter", "retry-policies" or "redaction" as an integer id.
+# ------------------------------------------------------------------
+
+@router.get("/webhook-logs/dead-letter")
+async def list_dead_letter_webhooks(
+    event_type: Optional[str] = None,
+    q: Optional[str] = Query(None, description="Search endpoint, detail or idempotency key"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """List failed outgoing deliveries that are not retried, succeeded or discarded.
+
+    One entry per delivery (the latest attempt for its idempotency key). An entry
+    leaves the view after a successful replay or after it is discarded.
+    """
+    return await webhook_ops.list_dead_letter(
+        db,
+        _effective_tenant_id(current_user),
+        event_type=event_type,
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/webhook-logs/retry-policies")
+async def get_webhook_retry_policies(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """List per-endpoint retry/backoff policies and the defaults."""
+    return await webhook_ops.list_retry_policies(db)
+
+
+@router.put("/webhook-logs/retry-policies")
+async def put_webhook_retry_policy(
+    body: RetryPolicyUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """Create or replace the retry/backoff policy for one endpoint URL.
+
+    The policy is stored under the sanitized endpoint URL (no query/tokens), so
+    a Slack/webhook URL secret is never persisted in the policy list.
+    """
+    data = {k: v for k, v in body.model_dump().items() if k != "endpoint" and v is not None}
+    try:
+        saved = await webhook_ops.set_retry_policy(db, body.endpoint, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"message": "Webhook retry policy saved", **saved}
+
+
+@router.delete("/webhook-logs/retry-policies")
+async def delete_webhook_retry_policy(
+    endpoint: str = Query(..., description="Endpoint URL (or its sanitized key)"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """Delete the retry policy for one endpoint (falls back to defaults)."""
+    deleted = await webhook_ops.delete_retry_policy(db, endpoint)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Retry policy not found")
+    return {"deleted": True, "endpoint": webhook_ops.policy_key_for_url(endpoint) or endpoint}
+
+
+@router.get("/webhook-logs/redaction")
+async def get_webhook_redaction(
+    current_user: User = Depends(get_current_admin),
+):
+    """Show effective payload redaction settings plus the environment defaults."""
+    return webhook_ops.get_redaction_settings()
+
+
+@router.put("/webhook-logs/redaction")
+async def put_webhook_redaction(
+    body: RedactionConfigUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """Update payload redaction controls (extra sensitive fields, size cap,
+    whether payloads are stored at all)."""
+    data = body.model_dump(exclude_none=True)
+    try:
+        effective = await webhook_ops.set_redaction_config(db, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"message": "Webhook redaction settings updated", "effective": effective}
 
 
 @router.get("/webhook-logs/{log_id}")
@@ -193,6 +311,11 @@ async def retry_webhook_log(
         raise HTTPException(status_code=400, detail="Delivery already succeeded")
     if not row.retry_url:
         raise HTTPException(status_code=400, detail="No stored URL to replay")
+    if row.request_payload is None:
+        raise HTTPException(
+            status_code=400,
+            detail="No stored payload to replay (payload storage is disabled)",
+        )
 
     result = await webhook_logs.retry_outgoing_delivery(row)
     return {
@@ -204,6 +327,34 @@ async def retry_webhook_log(
         "new_log_ids": result["new_log_ids"],
         "detail": result["detail"],
     }
+
+
+@router.post("/webhook-logs/{log_id}/discard")
+async def discard_webhook_log(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
+):
+    """Acknowledge a dead-letter entry so it leaves the dead-letter view.
+
+    The audit row is kept (no history is deleted). A later successful replay or
+    a new manual retry still creates new rows as usual.
+    """
+    tenant_id = _effective_tenant_id(current_user)
+    row = (
+        await db.execute(
+            _scoped(select(WebhookLog), tenant_id).where(WebhookLog.id == log_id)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Webhook log not found")
+    if row.direction != webhook_logs.DIRECTION_OUTGOING:
+        raise HTTPException(status_code=400, detail="Only outgoing deliveries can be discarded")
+    if row.success:
+        raise HTTPException(status_code=400, detail="Delivery already succeeded")
+    row.discarded = True
+    await db.commit()
+    return {"id": log_id, "discarded": True}
 
 
 @router.delete("/webhook-logs")
