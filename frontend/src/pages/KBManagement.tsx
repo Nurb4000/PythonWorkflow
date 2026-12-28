@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { kbApi, authApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -41,6 +42,7 @@ interface ServiceItem {
 }
 
 export const KBManagement: React.FC = () => {
+  const { t } = useTranslation()
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [formData, setFormData] = useState({
@@ -99,7 +101,7 @@ export const KBManagement: React.FC = () => {
         params: { include_inactive: true },
         headers: { Authorization: `Bearer ${token}` }
       })
-      return response.data as ServiceItem[]
+      return (response.data.items || response.data) as ServiceItem[]
     },
     enabled: showForm,
   })
@@ -110,11 +112,11 @@ export const KBManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['kb-articles-admin'] })
       setShowForm(false)
       resetForm()
-      setSuccessMessage('Article created successfully')
+      setSuccessMessage(t('kbAdmin.created'))
       setTimeout(() => setSuccessMessage(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to create article')
+      setError(err.response?.data?.detail || t('kbAdmin.createFailed'))
     }
   })
 
@@ -125,11 +127,11 @@ export const KBManagement: React.FC = () => {
       setShowForm(false)
       setEditingId(null)
       resetForm()
-      setSuccessMessage('Article updated successfully')
+      setSuccessMessage(t('kbAdmin.updated'))
       setTimeout(() => setSuccessMessage(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to update article')
+      setError(err.response?.data?.detail || t('kbAdmin.updateFailed'))
     }
   })
 
@@ -137,11 +139,11 @@ export const KBManagement: React.FC = () => {
     mutationFn: (id: number) => kbApi.deleteArticle(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['kb-articles-admin'] })
-      setSuccessMessage('Article unpublished')
+      setSuccessMessage(t('kbAdmin.deleted'))
       setTimeout(() => setSuccessMessage(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to delete article')
+      setError(err.response?.data?.detail || t('kbAdmin.deleteFailed'))
     }
   })
 
@@ -163,11 +165,11 @@ export const KBManagement: React.FC = () => {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-      setSuccessMessage('Articles exported successfully')
+      setSuccessMessage(t('kbAdmin.exported'))
       setTimeout(() => setSuccessMessage(''), 3000)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Failed to export articles')
+      setError(err.response?.data?.detail || t('kbAdmin.exportFailed'))
     }
   })
 
@@ -182,10 +184,10 @@ export const KBManagement: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       })
       queryClient.invalidateQueries({ queryKey: ['kb-articles-admin'] })
-      setSuccessMessage(response.data.message || 'Articles imported successfully')
+      setSuccessMessage(response.data.message || t('kbAdmin.imported'))
       setTimeout(() => setSuccessMessage(''), 3000)
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to import articles')
+      setError(err.response?.data?.detail || t('kbAdmin.importFailed'))
     }
     e.target.value = ''
   }
@@ -249,11 +251,11 @@ export const KBManagement: React.FC = () => {
   })
 
   if (isLoading) {
-    return <div className="loading">Loading articles...</div>
+    return <div className="loading">{t('kbAdmin.loading')}</div>
   }
 
   if (articlesError) {
-    return <div className="error">Failed to load articles: {(articlesError as Error).message}</div>
+    return <div className="error">{t('kbAdmin.loadFailed')} {(articlesError as Error).message}</div>
   }
 
   return (
@@ -262,11 +264,11 @@ export const KBManagement: React.FC = () => {
       {successMessage && <div className="success" style={{ marginBottom: '1rem' }}>{successMessage}</div>}
 
       <div className="card-header">
-        <h2>Knowledge Base</h2>
+        <h2>{t('kbAdmin.title')}</h2>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <Link to="/marketplace" className="btn btn-secondary">Marketplace</Link>
+          <Link to="/marketplace" className="btn btn-secondary">{t('kbAdmin.marketplace')}</Link>
           <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-            Import
+            {t('kbAdmin.import')}
             <input
               type="file"
               accept=".json"
@@ -274,9 +276,9 @@ export const KBManagement: React.FC = () => {
               style={{ display: 'none' }}
             />
           </label>
-          <button className="btn btn-secondary" onClick={() => exportMutation.mutate()}>Export</button>
+          <button className="btn btn-secondary" onClick={() => exportMutation.mutate()}>{t('kbAdmin.export')}</button>
           <button className="btn btn-primary" onClick={() => { resetForm(); setEditingId(null); setShowForm(!showForm) }}>
-            {showForm ? 'Cancel' : '+ New Article'}
+            {showForm ? t('kbAdmin.cancel') : t('kbAdmin.newArticle')}
           </button>
         </div>
       </div>
@@ -284,11 +286,11 @@ export const KBManagement: React.FC = () => {
       {/* Create/Edit Form */}
       {showForm && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h3 className="card-title">{editingId ? 'Edit Article' : 'New Article'}</h3>
+          <h3 className="card-title">{editingId ? t('kbAdmin.editArticle') : t('kbAdmin.newArticleTitle')}</h3>
           <form onSubmit={handleSubmit}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem' }}>
               <div className="form-group">
-                <label className="form-label">Title *</label>
+                <label className="form-label">{t('kbAdmin.formTitle')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -298,30 +300,30 @@ export const KBManagement: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Slug (auto-generated if empty)</label>
+                <label className="form-label">{t('kbAdmin.formSlug')}</label>
                 <input
                   type="text"
                   className="form-input"
                   value={formData.slug}
                   onChange={e => setFormData({ ...formData, slug: e.target.value })}
-                  placeholder="e.g. how-to-submit-request"
+                  placeholder={t('kbAdmin.slugPlaceholder')}
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Service (optional)</label>
+                <label className="form-label">{t('kbAdmin.formService')}</label>
                 <select
                   className="form-select"
                   value={formData.service_id}
                   onChange={e => setFormData({ ...formData, service_id: e.target.value })}
                 >
-                  <option value="">— None —</option>
+                  <option value="">{t('kbAdmin.formNone')}</option>
                   {(services || []).map(svc => (
                     <option key={svc.id} value={svc.id}>{svc.icon} {svc.name}</option>
                   ))}
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Sort Order</label>
+                <label className="form-label">{t('kbAdmin.formSortOrder')}</label>
                 <input
                   type="number"
                   className="form-input"
@@ -330,7 +332,7 @@ export const KBManagement: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Display Order (Featured)</label>
+                <label className="form-label">{t('kbAdmin.formDisplayOrder')}</label>
                 <input
                   type="number"
                   className="form-input"
@@ -340,7 +342,7 @@ export const KBManagement: React.FC = () => {
               </div>
             </div>
             <div className="form-group" style={{ marginTop: '1rem' }}>
-              <label className="form-label">Content (Markdown supported)</label>
+              <label className="form-label">{t('kbAdmin.formContent')}</label>
               <textarea
                 className="form-textarea"
                 value={formData.content}
@@ -349,7 +351,7 @@ export const KBManagement: React.FC = () => {
               />
             </div>
             <div className="form-group" style={{ marginTop: '1rem' }}>
-              <label className="form-label">Visible To Groups (empty = all users)</label>
+              <label className="form-label">{t('kbAdmin.formGroups')}</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                 {(groups || []).map(g => (
                   <label key={g.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -366,7 +368,7 @@ export const KBManagement: React.FC = () => {
                   </label>
                 ))}
                 {(!groups || groups.length === 0) && (
-                  <small style={{ color: '#7f8c8d' }}>No groups available</small>
+                  <small style={{ color: '#7f8c8d' }}>{t('kbAdmin.noGroups')}</small>
                 )}
               </div>
             </div>
@@ -377,7 +379,7 @@ export const KBManagement: React.FC = () => {
                   checked={formData.is_published}
                   onChange={e => setFormData({ ...formData, is_published: e.target.checked })}
                 />
-                Published
+                {t('kbAdmin.formPublished')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 <input
@@ -385,13 +387,13 @@ export const KBManagement: React.FC = () => {
                   checked={formData.is_featured}
                   onChange={e => setFormData({ ...formData, is_featured: e.target.checked })}
                 />
-                Featured (Top KB)
+                {t('kbAdmin.formFeatured')}
               </label>
               <button type="submit" className="btn btn-success" disabled={createMutation.isPending || updateMutation.isPending}>
-                {editingId ? 'Update Article' : 'Create Article'}
+                {editingId ? t('kbAdmin.updateArticle') : t('kbAdmin.createArticle')}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm(); setEditingId(null) }}>
-                Cancel
+                {t('kbAdmin.cancel')}
               </button>
             </div>
           </form>
@@ -404,25 +406,25 @@ export const KBManagement: React.FC = () => {
           <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-                <label className="form-label">Search</label>
+                <label className="form-label">{t('kbAdmin.search')}</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Search by title, slug, or content..."
+                  placeholder={t('kbAdmin.searchPlaceholder')}
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
                 />
               </div>
               <div className="form-group" style={{ marginBottom: 0, minWidth: '130px' }}>
-                <label className="form-label">Status</label>
+                <label className="form-label">{t('kbAdmin.status')}</label>
                 <select
                   className="form-select"
                   value={statusFilter}
                   onChange={e => setStatusFilter(e.target.value)}
                 >
-                  <option value="published">Published</option>
-                  <option value="draft">Draft</option>
-                  <option value="">All</option>
+                  <option value="published">{t('kbAdmin.statusPublished')}</option>
+                  <option value="draft">{t('kbAdmin.statusDraft')}</option>
+                  <option value="">{t('kbAdmin.statusAll')}</option>
                 </select>
               </div>
               {(searchInput || statusFilter !== 'published') && (
@@ -431,7 +433,7 @@ export const KBManagement: React.FC = () => {
                   onClick={() => { setSearchInput(''); setSearchTerm(''); setStatusFilter('published') }}
                   style={{ marginBottom: 0 }}
                 >
-                  Clear
+                  {t('kbAdmin.clear')}
                 </button>
               )}
             </div>
@@ -439,22 +441,22 @@ export const KBManagement: React.FC = () => {
 
           {/* Articles Table */}
           <div className="card">
-            <h3 className="card-title" style={{ margin: 0 }}>Knowledge Base Articles ({filteredArticles.length})</h3>
+            <h3 className="card-title" style={{ margin: 0 }}>{t('kbAdmin.articlesTitle', { count: filteredArticles.length })}</h3>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Title</th>
-                  <th>Slug</th>
-                  <th>Service</th>
-                  <th>Visible To</th>
-                  <th>Status</th>
-                  <th>Updated</th>
-                  <th>Actions</th>
+                  <th>{t('kbAdmin.colTitle')}</th>
+                  <th>{t('kbAdmin.colSlug')}</th>
+                  <th>{t('kbAdmin.colService')}</th>
+                  <th>{t('kbAdmin.colVisibleTo')}</th>
+                  <th>{t('kbAdmin.colStatus')}</th>
+                  <th>{t('kbAdmin.colUpdated')}</th>
+                  <th>{t('kbAdmin.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredArticles.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>No articles match your filters.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#6c757d' }}>{t('kbAdmin.noMatch')}</td></tr>
                 )}
                 {filteredArticles.map(article => (
                   <tr key={article.id}>
@@ -466,24 +468,24 @@ export const KBManagement: React.FC = () => {
                         ? article.allowed_groups.map((g: any) => (
                             <span key={g.id} className="badge badge-info" style={{ marginRight: '0.25rem' }}>{g.name}</span>
                           ))
-                        : <span className="badge badge-success">All</span>
+                        : <span className="badge badge-success">{t('kbAdmin.visibleAll')}</span>
                       }
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
                         <span className={`badge ${article.is_published ? 'badge-success' : 'badge-warning'}`}>
-                          {article.is_published ? 'Published' : 'Draft'}
+                          {article.is_published ? t('kbAdmin.badgePublished') : t('kbAdmin.badgeDraft')}
                         </span>
                         {article.is_featured && (
-                          <span className="badge badge-info">Featured</span>
+                          <span className="badge badge-info">{t('kbAdmin.badgeFeatured')}</span>
                         )}
                       </div>
                     </td>
                     <td>{article.updated_at ? new Date(article.updated_at).toLocaleDateString() : '—'}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.3rem' }}>
-                        <button className="btn btn-sm btn-primary" onClick={() => editArticle(article)}>Edit</button>
-                        <button className="btn btn-sm btn-danger" onClick={() => deleteMutation.mutate(article.id)}>Delete</button>
+                        <button className="btn btn-sm btn-primary" onClick={() => editArticle(article)}>{t('kbAdmin.edit')}</button>
+                        <button className="btn btn-sm btn-danger" onClick={() => deleteMutation.mutate(article.id)}>{t('kbAdmin.delete')}</button>
                       </div>
                     </td>
                   </tr>
