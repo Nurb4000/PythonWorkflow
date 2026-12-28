@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { marketplaceApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { MarketplaceFlowPreview } from '../components/MarketplaceFlowPreview'
+import { useTranslation } from '../i18n'
 
 interface MarketplaceItem {
   id: number
@@ -62,6 +63,7 @@ type ActiveTab = 'workflows' | 'nodes' | 'my-nodes'
 
 export const Marketplace: React.FC = () => {
   const { user } = useAuth()
+  const { t } = useTranslation()
   const canDevelop = user?.role === 'admin' || user?.role === 'developer'
   const isAdmin = user?.role === 'admin'
   const queryClient = useQueryClient()
@@ -147,14 +149,14 @@ export const Marketplace: React.FC = () => {
       setAuditResult(data.data as AuditResult)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Preview failed')
+      setError(err.response?.data?.detail || t('marketplace.previewFailed'))
     },
   })
 
   // Install mutation
   const installMutation = useMutation({
     mutationFn: () => {
-      if (!selectedItem) return Promise.reject('No item selected')
+      if (!selectedItem) return Promise.reject(t('marketplace.noItemSelected'))
       const params: any = {}
       if (selectedItem.item_type === 'workflow') {
         params.on_conflict = installOptions.on_conflict
@@ -178,7 +180,7 @@ export const Marketplace: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Install failed')
+      setError(err.response?.data?.detail || t('marketplace.installFailed'))
     },
   })
 
@@ -189,7 +191,7 @@ export const Marketplace: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['my-nodes'] })
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Delete failed')
+      setError(err.response?.data?.detail || t('marketplace.deleteFailed'))
     },
   })
 
@@ -201,7 +203,7 @@ export const Marketplace: React.FC = () => {
       handleCloseDetail()
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Delete failed')
+      setError(err.response?.data?.detail || t('marketplace.deleteFailed'))
     },
   })
 
@@ -213,7 +215,7 @@ export const Marketplace: React.FC = () => {
       handleCloseDetail()
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Archive failed')
+      setError(err.response?.data?.detail || t('marketplace.archiveFailed'))
     },
   })
 
@@ -227,7 +229,7 @@ export const Marketplace: React.FC = () => {
         name: editForm.name,
         description: editForm.description,
         category: editForm.category,
-        tags: editForm.tags.split(',').map((t: string) => t.trim()).filter(Boolean),
+        tags: editForm.tags.split(',').map((tag: string) => tag.trim()).filter(Boolean),
       })
     },
     onSuccess: () => {
@@ -236,7 +238,7 @@ export const Marketplace: React.FC = () => {
       setEditMode(false)
     },
     onError: (err: any) => {
-      setError(err.response?.data?.detail || 'Update failed')
+      setError(err.response?.data?.detail || t('marketplace.updateFailed'))
     },
   })
 
@@ -252,7 +254,7 @@ export const Marketplace: React.FC = () => {
     setEditForm({
       name: itemDetail.name || '',
       description: itemDetail.description || '',
-      category: itemDetail.category || 'General',
+      category: itemDetail.category || t('marketplace.general'),
       tags: (itemDetail.tags || []).join(', '),
     })
     previewMutation.mutate(itemDetail.id)
@@ -290,9 +292,9 @@ export const Marketplace: React.FC = () => {
 
   const renderItemTypeBadge = (type: string) => {
     if (type === 'workflow') {
-      return <span className="badge badge-info">Workflow</span>
+      return <span className="badge badge-info">{t('marketplace.typeWorkflow')}</span>
     }
-    return <span className="badge badge-success">Node</span>
+    return <span className="badge badge-success">{t('marketplace.typeNode')}</span>
   }
 
   const renderCategoryBadge = (category: string) => {
@@ -303,21 +305,21 @@ export const Marketplace: React.FC = () => {
   const renderMyNodes = () => (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: 0 }}>My Nodes Library</h2>
+        <h2 style={{ margin: 0 }}>{t('marketplace.myNodesLibrary')}</h2>
         <button
           className="btn btn-secondary"
           onClick={() => { setActiveTab('workflows'); setOffset(0); setSelectedItem(null) }}
         >
-          ← Back to Marketplace
+          {t('marketplace.backToMarketplace')}
         </button>
       </div>
 
-      {myNodesLoading && <div className="loading">Loading your nodes...</div>}
+      {myNodesLoading && <div className="loading">{t('marketplace.loadingMyNodes')}</div>}
 
       {!myNodesLoading && (!myNodesData || myNodesData.length === 0) && (
         <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>
-          <p style={{ color: '#7f8c8d', fontSize: '1.1rem' }}>No saved nodes yet.</p>
-          <p style={{ color: '#95a5a6' }}>Install node templates from the marketplace to save them here, or save nodes from the designer.</p>
+          <p style={{ color: '#7f8c8d', fontSize: '1.1rem' }}>{t('marketplace.noSavedNodes')}</p>
+          <p style={{ color: '#95a5a6' }}>{t('marketplace.noSavedNodesHint')}</p>
         </div>
       )}
 
@@ -334,15 +336,15 @@ export const Marketplace: React.FC = () => {
               )}
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
                 {node.max_retries > 0 && (
-                  <span className="badge badge-secondary">Retries: {node.max_retries}</span>
+                  <span className="badge badge-secondary">{t('marketplace.retries', { count: node.max_retries })}</span>
                 )}
                 {node.is_enabled ? (
-                  <span className="badge badge-success">Enabled</span>
+                  <span className="badge badge-success">{t('marketplace.enabled')}</span>
                 ) : (
-                  <span className="badge badge-warning">Disabled</span>
+                  <span className="badge badge-warning">{t('marketplace.disabled')}</span>
                 )}
                 {node.source_marketplace_item_id && (
-                  <span className="badge badge-secondary" title="From marketplace">Marketplace import</span>
+                  <span className="badge badge-secondary" title={t('marketplace.fromMarketplace')}>{t('marketplace.marketplaceImport')}</span>
                 )}
               </div>
               <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -352,13 +354,13 @@ export const Marketplace: React.FC = () => {
                 <button
                   className="btn btn-sm btn-danger"
                   onClick={() => {
-                    if (window.confirm(`Delete "${node.title}" from your library?`)) {
+                    if (window.confirm(t('marketplace.deleteNodeConfirm', { title: node.title }))) {
                       deleteNodeMutation.mutate(node.id)
                     }
                   }}
                   disabled={deleteNodeMutation.isPending}
                 >
-                  Delete
+                  {t('marketplace.delete')}
                 </button>
               </div>
             </div>
@@ -372,12 +374,12 @@ export const Marketplace: React.FC = () => {
   return (
     <div>
       <div className="card-header">
-        <h2>Marketplace</h2>
+        <h2>{t('marketplace.title')}</h2>
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: '0', marginBottom: '1.5rem', borderBottom: '2px solid #eee' }}>
-        {([['workflows', 'Workflows'], ['nodes', 'Nodes'], ['my-nodes', 'My Nodes']] as [ActiveTab, string][]).map(([tab, label]) => (
+        {([['workflows', t('marketplace.tabWorkflows')], ['nodes', t('marketplace.tabNodes')], ['my-nodes', t('marketplace.tabMyNodes')]] as [ActiveTab, string][]).map(([tab, label]) => (
           <button
             key={tab}
             onClick={() => { setActiveTab(tab); setOffset(0); setSelectedItem(null) }}
@@ -409,53 +411,53 @@ export const Marketplace: React.FC = () => {
       <div className="card" style={{ marginBottom: '1.5rem', padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div className="form-group" style={{ flex: 1, minWidth: '200px', marginBottom: 0 }}>
-            <label className="form-label">Search</label>
+            <label className="form-label">{t('marketplace.search')}</label>
             <input
               type="text"
               className="form-input"
-              placeholder={`Search ${activeTab === 'workflows' ? 'workflows' : 'nodes'}...`}
+              placeholder={t(activeTab === 'workflows' ? 'marketplace.searchWorkflowsPlaceholder' : 'marketplace.searchNodesPlaceholder')}
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setOffset(0) }}
             />
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Category</label>
+            <label className="form-label">{t('marketplace.category')}</label>
             <select
               className="form-select"
               value={selectedCategory}
               onChange={(e) => { setSelectedCategory(e.target.value); setOffset(0) }}
               style={{ minWidth: '180px' }}
             >
-              <option value="">All Categories</option>
+              <option value="">{t('marketplace.allCategories')}</option>
               {(categoriesData?.allCategories || []).map((cat: string) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Sort By</label>
+            <label className="form-label">{t('marketplace.sortBy')}</label>
             <select
               className="form-select"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               style={{ minWidth: '150px' }}
             >
-              <option value="updated_at">Last Updated</option>
-              <option value="created_at">Created Date</option>
-              <option value="name">Name</option>
-              <option value="downloads">Downloads</option>
+              <option value="updated_at">{t('marketplace.sortUpdated')}</option>
+              <option value="created_at">{t('marketplace.sortCreated')}</option>
+              <option value="name">{t('marketplace.sortName')}</option>
+              <option value="downloads">{t('marketplace.sortDownloads')}</option>
             </select>
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Direction</label>
+            <label className="form-label">{t('marketplace.direction')}</label>
             <select
               className="form-select"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
               style={{ minWidth: '120px' }}
             >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
+              <option value="desc">{t('marketplace.descending')}</option>
+              <option value="asc">{t('marketplace.ascending')}</option>
             </select>
           </div>
           {(searchTerm || selectedCategory) && (
@@ -464,7 +466,7 @@ export const Marketplace: React.FC = () => {
               onClick={() => { setSearchTerm(''); setSelectedCategory(''); setOffset(0) }}
               style={{ marginBottom: 0 }}
             >
-              Clear
+              {t('marketplace.clear')}
             </button>
           )}
         </div>
@@ -472,7 +474,7 @@ export const Marketplace: React.FC = () => {
         {/* Tag cloud */}
         {categoriesData?.tagCloud && categoriesData.tagCloud.length > 0 && (
           <div style={{ marginTop: '1rem' }}>
-            <small style={{ color: '#7f8c8d', display: 'block', marginBottom: '0.5rem' }}>Popular tags:</small>
+            <small style={{ color: '#7f8c8d', display: 'block', marginBottom: '0.5rem' }}>{t('marketplace.popularTags')}</small>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {categoriesData.tagCloud.slice(0, 15).map((tag: { name: string; count: number }) => (
                 <button
@@ -499,15 +501,15 @@ export const Marketplace: React.FC = () => {
 {/* Items grid or My Nodes */}
       {activeTab === 'my-nodes' ? renderMyNodes() : (
         <>
-          {itemsLoading && <div className="loading">Loading marketplace items...</div>}
+          {itemsLoading && <div className="loading">{t('marketplace.loadingItems')}</div>}
 
           {!itemsLoading && (!itemsData || itemsData.items.length === 0) && (
             <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>
               <p style={{ color: '#7f8c8d', fontSize: '1.1rem' }}>
-                No {activeTab === 'workflows' ? 'workflows' : 'nodes'} found.
+                {t(activeTab === 'workflows' ? 'marketplace.noWorkflowsFound' : 'marketplace.noNodesFound')}
               </p>
               {(searchTerm || selectedCategory) && (
-                <p style={{ color: '#95a5a6' }}>Try adjusting your search or filters.</p>
+                <p style={{ color: '#95a5a6' }}>{t('marketplace.adjustFilters')}</p>
               )}
             </div>
           )}
@@ -554,10 +556,10 @@ export const Marketplace: React.FC = () => {
                     )}
                     <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <small style={{ color: '#95a5a6' }}>
-                        {item.author_name || 'Unknown'} &middot; {new Date(item.updated_at).toLocaleDateString()}
+                        {item.author_name || t('marketplace.unknown')} &middot; {new Date(item.updated_at).toLocaleDateString()}
                       </small>
                       <small style={{ color: '#3498db' }}>
-                        {item.downloads_count} downloads
+                        {t('marketplace.downloadsCount', { count: item.downloads_count })}
                       </small>
                     </div>
                   </div>
@@ -569,7 +571,7 @@ export const Marketplace: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1.5rem' }}>
                   {offset > 0 && (
                     <button className="btn btn-sm btn-secondary" onClick={() => handlePageChange(offset - limit)}>
-                      Previous
+                      {t('marketplace.previous')}
                     </button>
                   )}
                   {Array.from({ length: totalPages }, (_, i) => i).map(page => (
@@ -583,7 +585,7 @@ export const Marketplace: React.FC = () => {
                   ))}
                   {offset + limit < (itemsData.total || 0) && (
                     <button className="btn btn-sm btn-secondary" onClick={() => handlePageChange(offset + limit)}>
-                      Next
+                      {t('marketplace.next')}
                     </button>
                   )}
                 </div>
@@ -625,37 +627,37 @@ export const Marketplace: React.FC = () => {
                       <button
                         className="btn btn-sm btn-secondary"
                         onClick={() => setEditMode(true)}
-                        title="Edit metadata"
+                        title={t('marketplace.editMetadataTitle')}
                       >
-                        ✎ Edit
+                        {t('marketplace.edit')}
                       </button>
                     ) : null}
                     {isAdmin && itemDetail && (
                       <button
                         className="btn btn-sm btn-warning"
                         onClick={() => {
-                          if (window.confirm(`Archive "${itemDetail.name}"? It will be hidden from the marketplace but not permanently deleted.`)) {
+                          if (window.confirm(t('marketplace.archiveConfirm', { name: itemDetail.name }))) {
                             archiveItemMutation.mutate(itemDetail.id)
                           }
                         }}
                         disabled={archiveItemMutation.isPending}
-                        title="Archive item (admin)"
+                        title={t('marketplace.archiveTitle')}
                       >
-                        Archive
+                        {t('marketplace.archive')}
                       </button>
                     )}
                     {(itemDetail.author_id === user?.id || isAdmin) && itemDetail && (
                       <button
                         className="btn btn-sm btn-danger"
                         onClick={() => {
-                          if (window.confirm(`Permanently delete "${itemDetail.name}"? This cannot be undone.`)) {
+                          if (window.confirm(t('marketplace.deleteConfirm', { name: itemDetail.name }))) {
                             deleteItemMutation.mutate(itemDetail.id)
                           }
                         }}
                         disabled={deleteItemMutation.isPending}
-                        title="Delete item"
+                        title={t('marketplace.deleteTitle')}
                       >
-                        Delete
+                        {t('marketplace.delete')}
                       </button>
                     )}
                   </>
@@ -673,9 +675,9 @@ export const Marketplace: React.FC = () => {
             {itemDetail && !itemDetailLoading && (
               <div style={{ display: 'flex', gap: 0, borderBottom: '2px solid #eee', marginBottom: '1rem' }}>
                 {([
-                  ['details', 'Details'] as const,
-                  ...(selectedItem.item_type === 'workflow' ? [['flow', 'Flow'] as const] : []),
-                  ['security', 'Security'] as const,
+                  ['details', t('marketplace.tabDetails')] as const,
+                  ...(selectedItem.item_type === 'workflow' ? [['flow', t('marketplace.tabFlow')] as const] : []),
+                  ['security', t('marketplace.tabSecurity')] as const,
                 ]).map(([tab, label]) => (
                   <button
                     key={tab}
@@ -700,12 +702,12 @@ export const Marketplace: React.FC = () => {
             )}
 
             {itemDetailLoading && (
-              <div style={{ textAlign: 'center', padding: '2rem' }}>Loading details...</div>
+              <div style={{ textAlign: 'center', padding: '2rem' }}>{t('marketplace.loadingDetails')}</div>
             )}
 
             {itemDetailError && (
               <div style={{ textAlign: 'center', padding: '1rem', color: '#e74c3c' }}>
-                Failed to load item details. Please try again.
+                {t('marketplace.loadDetailFailed')}
               </div>
             )}
 
@@ -719,7 +721,7 @@ export const Marketplace: React.FC = () => {
                     <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
                       {renderCategoryBadge(itemDetail.category)}
                       <span style={{ color: '#95a5a6', fontSize: '0.85rem', alignSelf: 'center' }}>
-                        v{itemDetail.version} &middot; {itemDetail.downloads_count} downloads &middot; by {itemDetail.author_name || 'Unknown'}
+                        {t('marketplace.metaLine', { version: itemDetail.version, count: itemDetail.downloads_count, author: itemDetail.author_name || t('marketplace.unknown') })}
                       </span>
                     </div>
 
@@ -736,9 +738,9 @@ export const Marketplace: React.FC = () => {
                     {/* Edit metadata form */}
                     {editMode && canDevelop && (
                       <div style={{ background: '#f0f3f5', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
-                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>Edit Metadata</h4>
+                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>{t('marketplace.editMetadata')}</h4>
                         <div className="form-group">
-                          <label className="form-label">Name</label>
+                          <label className="form-label">{t('marketplace.name')}</label>
                           <input
                             type="text"
                             className="form-input"
@@ -747,7 +749,7 @@ export const Marketplace: React.FC = () => {
                           />
                         </div>
                         <div className="form-group">
-                          <label className="form-label">Description</label>
+                          <label className="form-label">{t('marketplace.description')}</label>
                           <textarea
                             className="form-textarea"
                             value={editForm.description}
@@ -757,7 +759,7 @@ export const Marketplace: React.FC = () => {
                         </div>
                         <div className="grid grid-2">
                           <div className="form-group">
-                            <label className="form-label">Category</label>
+                            <label className="form-label">{t('marketplace.category')}</label>
                             <select
                               className="form-select"
                               value={editForm.category}
@@ -769,7 +771,7 @@ export const Marketplace: React.FC = () => {
                             </select>
                           </div>
                           <div className="form-group">
-                            <label className="form-label">Tags (comma-separated)</label>
+                            <label className="form-label">{t('marketplace.tagsLabel')}</label>
                             <input
                               type="text"
                               className="form-input"
@@ -784,13 +786,13 @@ export const Marketplace: React.FC = () => {
                             onClick={() => updateItemMutation.mutate()}
                             disabled={updateItemMutation.isPending || !editForm.name.trim()}
                           >
-                            {updateItemMutation.isPending ? 'Saving...' : 'Save Changes'}
+                            {updateItemMutation.isPending ? t('marketplace.saving') : t('marketplace.saveChanges')}
                           </button>
                           <button
                             className="btn btn-secondary"
                             onClick={() => setEditMode(false)}
                           >
-                            Cancel
+                            {t('marketplace.cancel')}
                           </button>
                         </div>
                       </div>
@@ -799,30 +801,30 @@ export const Marketplace: React.FC = () => {
                     {/* Install options for workflows */}
                     {selectedItem.item_type === 'workflow' && !installResult && (
                       <div style={{ background: '#f0f3f5', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
-                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>Install Options</h4>
+                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>{t('marketplace.installOptions')}</h4>
                         <div className="grid grid-2">
                           <div className="form-group">
-                            <label className="form-label">Target Environment</label>
+                            <label className="form-label">{t('marketplace.targetEnvironment')}</label>
                             <select
                               className="form-select"
                               value={installOptions.environment}
                               onChange={(e) => setInstallOptions({ ...installOptions, environment: e.target.value })}
                             >
-                              <option value="preserve">Preserve Source</option>
-                              <option value="test">Force Test</option>
-                              <option value="production">Force Production</option>
+                              <option value="preserve">{t('marketplace.preserveSource')}</option>
+                              <option value="test">{t('marketplace.forceTest')}</option>
+                              <option value="production">{t('marketplace.forceProduction')}</option>
                             </select>
                           </div>
                           <div className="form-group">
-                            <label className="form-label">On Name Conflict</label>
+                            <label className="form-label">{t('marketplace.onNameConflict')}</label>
                             <select
                               className="form-select"
                               value={installOptions.on_conflict}
                               onChange={(e) => setInstallOptions({ ...installOptions, on_conflict: e.target.value })}
                             >
-                              <option value="copy">Create as "(Copy)"</option>
-                              <option value="skip">Skip</option>
-                              <option value="overwrite">Overwrite Existing</option>
+                              <option value="copy">{t('marketplace.createAsCopy')}</option>
+                              <option value="skip">{t('marketplace.skip')}</option>
+                              <option value="overwrite">{t('marketplace.overwriteExisting')}</option>
                             </select>
                           </div>
                           <div className="form-group">
@@ -832,7 +834,7 @@ export const Marketplace: React.FC = () => {
                                 checked={installOptions.create_forms}
                                 onChange={(e) => setInstallOptions({ ...installOptions, create_forms: e.target.checked })}
                               />
-                              Create missing forms
+                              {t('marketplace.createMissingForms')}
                             </label>
                           </div>
                           <div className="form-group">
@@ -842,7 +844,7 @@ export const Marketplace: React.FC = () => {
                                 checked={installOptions.create_groups}
                                 onChange={(e) => setInstallOptions({ ...installOptions, create_groups: e.target.checked })}
                               />
-                              Create missing groups
+                              {t('marketplace.createMissingGroups')}
                             </label>
                           </div>
                           <div className="form-group">
@@ -852,19 +854,19 @@ export const Marketplace: React.FC = () => {
                                 checked={installOptions.match_users_by_email}
                                 onChange={(e) => setInstallOptions({ ...installOptions, match_users_by_email: e.target.checked })}
                               />
-                              Match users by email
+                              {t('marketplace.matchUsersByEmail')}
                             </label>
                           </div>
                           <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                            <label className="form-label">Workflow Name (optional)</label>
+                            <label className="form-label">{t('marketplace.workflowNameOptional')}</label>
                             <input
                               type="text"
                               className="form-input"
                               value={installOptions.workflow_name}
                               onChange={(e) => setInstallOptions({ ...installOptions, workflow_name: e.target.value })}
-                              placeholder={`Use original name: ${itemDetail?.name || selectedItem.name}`}
+                              placeholder={t('marketplace.useOriginalName', { name: itemDetail?.name || selectedItem.name })}
                             />
-                            <small style={{ color: '#7f8c8d' }}>Leave empty to use the original name. If a workflow with this name exists, it will be auto-renamed.</small>
+                            <small style={{ color: '#7f8c8d' }}>{t('marketplace.workflowNameHint')}</small>
                           </div>
                         </div>
                       </div>
@@ -880,12 +882,12 @@ export const Marketplace: React.FC = () => {
                             disabled={!auditResult || installMutation.isPending}
                             style={{ width: '100%' }}
                           >
-                            Review & Install
+                            {t('marketplace.reviewInstall')}
                           </button>
                         ) : (
                           <div style={{ background: '#fef9e7', padding: '1rem', borderRadius: '6px' }}>
                             <p style={{ margin: '0 0 0.75rem', color: '#856404' }}>
-                              You have reviewed the item details above. Proceed with installation?
+                              {t('marketplace.reviewConfirm')}
                             </p>
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
                               <button
@@ -894,15 +896,15 @@ export const Marketplace: React.FC = () => {
                                 disabled={installMutation.isPending}
                               >
                                 {installMutation.isPending
-                                  ? (selectedItem.item_type === 'workflow' ? 'Installing Workflow...' : 'Installing Node...')
-                                  : `Yes, Install ${selectedItem.item_type === 'workflow' ? 'Workflow' : 'Node'}`}
+                                  ? t(selectedItem.item_type === 'workflow' ? 'marketplace.installingWorkflow' : 'marketplace.installingNode')
+                                  : t(selectedItem.item_type === 'workflow' ? 'marketplace.yesInstallWorkflow' : 'marketplace.yesInstallNode')}
                               </button>
                               <button
                                 className="btn btn-secondary"
                                 onClick={() => setInstallConfirmed(false)}
                                 disabled={installMutation.isPending}
                               >
-                                Cancel
+                                {t('marketplace.cancel')}
                               </button>
                             </div>
                           </div>
@@ -913,30 +915,30 @@ export const Marketplace: React.FC = () => {
                     {/* Install result */}
                     {installResult && (
                       <div style={{ marginTop: '1rem', background: installResult.import_result?.errors?.length ? '#fdf2f2' : '#f0fff4', padding: '1rem', borderRadius: '6px' }}>
-                        <h4 style={{ marginTop: 0, color: '#27ae60' }}>Installation Complete</h4>
+                        <h4 style={{ marginTop: 0, color: '#27ae60' }}>{t('marketplace.installComplete')}</h4>
 
                         {installResult.item_type === 'workflow' && installResult.import_result && (
                           <>
                             {installResult.import_result.workflowsCreated?.length > 0 && (
                               <p style={{ color: '#27ae60' }}>
-                                Created: {installResult.import_result.workflowsCreated.join(', ')}
+                                {t('marketplace.created', { names: installResult.import_result.workflowsCreated.join(', ') })}
                               </p>
                             )}
                             {installResult.import_result.workflowsSkipped?.length > 0 && (
                               <p style={{ color: '#f39c12' }}>
-                                Skipped: {installResult.import_result.workflowsSkipped.join(', ')}
+                                {t('marketplace.skipped', { names: installResult.import_result.workflowsSkipped.join(', ') })}
                               </p>
                             )}
                             {installResult.import_result.formsCreated?.length > 0 && (
-                              <p style={{ color: '#27ae60' }}>Forms created: {installResult.import_result.formsCreated.length}</p>
+                              <p style={{ color: '#27ae60' }}>{t('marketplace.formsCreated', { count: installResult.import_result.formsCreated.length })}</p>
                             )}
                             {installResult.import_result.groupsCreated?.length > 0 && (
-                              <p style={{ color: '#27ae60' }}>Groups created: {installResult.import_result.groupsCreated.length}</p>
+                              <p style={{ color: '#27ae60' }}>{t('marketplace.groupsCreated', { count: installResult.import_result.groupsCreated.length })}</p>
                             )}
-                            <p>Steps: {installResult.import_result.stepsCount} | Schedules: {installResult.import_result.schedulesCount}</p>
+                            <p>{t('marketplace.stepsSchedules', { steps: installResult.import_result.stepsCount, schedules: installResult.import_result.schedulesCount })}</p>
                             {installResult.import_result.warnings?.length > 0 && (
                               <div style={{ marginTop: '0.5rem' }}>
-                                <strong style={{ color: '#f39c12' }}>Warnings:</strong>
+                                <strong style={{ color: '#f39c12' }}>{t('marketplace.warnings')}</strong>
                                 <ul style={{ margin: '0.25rem 0', paddingLeft: '1.5rem' }}>
                                   {installResult.import_result.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}
                                 </ul>
@@ -944,7 +946,7 @@ export const Marketplace: React.FC = () => {
                             )}
                             {installResult.import_result.errors?.length > 0 && (
                               <div style={{ marginTop: '0.5rem' }}>
-                                <strong style={{ color: '#e74c3c' }}>Errors:</strong>
+                                <strong style={{ color: '#e74c3c' }}>{t('marketplace.errors')}</strong>
                                 <ul style={{ margin: '0.25rem 0', paddingLeft: '1.5rem' }}>
                                   {installResult.import_result.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}
                                 </ul>
@@ -956,11 +958,11 @@ export const Marketplace: React.FC = () => {
                         {installResult.item_type === 'node' && installResult.saved_node && (
                           <>
                             <p style={{ color: '#27ae60' }}>
-                              Node "{installResult.saved_node.title}" saved to your My Nodes library.
+                              {t('marketplace.nodeSaved', { title: installResult.saved_node.title })}
                             </p>
                             <p style={{ fontSize: '0.9rem', color: '#666' }}>
-                              Step type: {installResult.saved_node.step_type}
-                              {installResult.saved_node.max_retries > 0 && ` | Retries: ${installResult.saved_node.max_retries}`}
+                              {t('marketplace.stepType', { type: installResult.saved_node.step_type })}
+                              {installResult.saved_node.max_retries > 0 && t('marketplace.retriesInline', { count: installResult.saved_node.max_retries })}
                             </p>
                           </>
                         )}
@@ -971,21 +973,21 @@ export const Marketplace: React.FC = () => {
                               className="btn btn-primary"
                               onClick={() => navigate(`/workflows/${installResult.import_result.workflowsCreatedIds[0]}/design`)}
                             >
-                              Edit Workflow
+                              {t('marketplace.editWorkflow')}
                             </button>
                           )}
                           {installResult.item_type === 'workflow' && !installResult.import_result?.workflowsCreatedIds?.[0] && (
                             <Link to="/workflows" className="btn btn-primary">
-                              View Workflows
+                              {t('marketplace.viewWorkflows')}
                             </Link>
                           )}
                           {installResult.item_type === 'node' && (
                             <button className="btn btn-primary" onClick={() => { setActiveTab('my-nodes'); handleCloseDetail() }}>
-                              View My Nodes
+                              {t('marketplace.viewMyNodes')}
                             </button>
                           )}
                           <button className="btn btn-secondary" onClick={handleCloseDetail}>
-                            Close
+                            {t('marketplace.close')}
                           </button>
                         </div>
                       </div>
@@ -1002,16 +1004,16 @@ export const Marketplace: React.FC = () => {
                 {detailTab === 'security' && (
                   <>
                     {previewMutation.isPending && (
-                      <div style={{ textAlign: 'center', padding: '1rem' }}>Loading audit...</div>
+                      <div style={{ textAlign: 'center', padding: '1rem' }}>{t('marketplace.loadingAudit')}</div>
                     )}
 
                     {auditResult && (
                       <div style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '6px' }}>
-                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>Security Review</h4>
+                        <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>{t('marketplace.securityReview')}</h4>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                           <div>
-                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>Step Types</strong>
+                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.stepTypes')}</strong>
                             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
                               {auditResult.step_types.map(st => (
                                 <span key={st} className="badge badge-secondary" style={{ fontSize: '0.75rem' }}>{st}</span>
@@ -1021,28 +1023,28 @@ export const Marketplace: React.FC = () => {
 
                           {auditResult.steps_count !== undefined && (
                             <div>
-                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>Steps</strong>
+                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.steps')}</strong>
                               <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>{auditResult.steps_count}</p>
                             </div>
                           )}
 
                           {auditResult.schedules_count !== undefined && (
                             <div>
-                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>Schedules</strong>
+                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.schedules')}</strong>
                               <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>{auditResult.schedules_count}</p>
                             </div>
                           )}
 
                           {auditResult.forms_count !== undefined && (
                             <div>
-                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>Forms</strong>
+                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.forms')}</strong>
                               <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>{auditResult.forms_count}</p>
                             </div>
                           )}
 
                           {auditResult.groups_count !== undefined && (
                             <div>
-                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>Groups</strong>
+                              <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.groups')}</strong>
                               <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>{auditResult.groups_count}</p>
                             </div>
                           )}
@@ -1050,7 +1052,7 @@ export const Marketplace: React.FC = () => {
 
                         {auditResult.external_urls.length > 0 && (
                           <div style={{ marginTop: '0.75rem' }}>
-                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>External URLs</strong>
+                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.externalUrls')}</strong>
                             <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.25rem', fontSize: '0.85rem' }}>
                               {auditResult.external_urls.map((url, i) => (
                                 <li key={i} style={{ color: '#e67e22' }}>{url}</li>
@@ -1061,26 +1063,26 @@ export const Marketplace: React.FC = () => {
 
                         {auditResult.email_recipients.length > 0 && (
                           <div style={{ marginTop: '0.5rem' }}>
-                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>Email Recipients</strong>
+                            <strong style={{ fontSize: '0.85rem', color: '#555' }}>{t('marketplace.emailRecipients')}</strong>
                             <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>{auditResult.email_recipients.join(', ')}</p>
                           </div>
                         )}
 
                         {auditResult.has_custom_code && (
                           <div style={{ marginTop: '0.5rem' }}>
-                            <span className="badge badge-warning">Contains custom code</span>
+                            <span className="badge badge-warning">{t('marketplace.containsCustomCode')}</span>
                           </div>
                         )}
 
                         {auditResult.has_database_query && (
                           <div style={{ marginTop: '0.5rem' }}>
-                            <span className="badge badge-warning">Contains database queries</span>
+                            <span className="badge badge-warning">{t('marketplace.containsDatabaseQueries')}</span>
                           </div>
                         )}
 
                         {auditResult.warnings.length > 0 && (
                           <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '4px' }}>
-                            <strong style={{ color: '#f39c12', fontSize: '0.85rem' }}>Warnings:</strong>
+                            <strong style={{ color: '#f39c12', fontSize: '0.85rem' }}>{t('marketplace.warnings')}</strong>
                             <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.25rem', fontSize: '0.85rem' }}>
                               {auditResult.warnings.map((w, i) => <li key={i}>{w}</li>)}
                             </ul>
