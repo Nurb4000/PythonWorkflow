@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { servicesApi, portalApi, priorityApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
 import { useAuth } from '../components/Auth'
+import { useTranslation } from '../i18n'
 
 interface CatalogService {
   id: number
@@ -46,6 +47,7 @@ interface KbArticle {
 }
 
 export const ServiceCatalog: React.FC = () => {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const [services, setServices] = useState<CatalogService[]>([])
@@ -74,8 +76,8 @@ export const ServiceCatalog: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 4000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(timer)
   }, [toast])
 
   const loadServices = useCallback(async () => {
@@ -128,7 +130,7 @@ export const ServiceCatalog: React.FC = () => {
       setDetail(res.data as ServiceDetail)
     } catch (error) {
       console.error('Failed to load service detail:', error)
-      setToast('Failed to load service details')
+      setToast(t('catalog.loadDetailFailed'))
     } finally {
       setDetailLoading(false)
     }
@@ -153,9 +155,9 @@ export const ServiceCatalog: React.FC = () => {
     setRunning(wf.id)
     try {
       const response = await portalApi.runWorkflow(wf.id, {}, priority)
-      setToast(`Started "${wf.name}" (run #${response.data.run_id})`)
+      setToast(t('catalog.started', { name: wf.name, id: response.data.run_id }))
     } catch (error: any) {
-      setToast(error?.response?.data?.detail || 'Failed to start workflow')
+      setToast(error?.response?.data?.detail || t('catalog.startFailed'))
     } finally {
       setRunning(null)
     }
@@ -175,17 +177,17 @@ export const ServiceCatalog: React.FC = () => {
     if (!entryFormWorkflow) return
     try {
       const response = await portalApi.runWorkflow(entryFormWorkflow.id, data)
-      setToast(`Started "${entryFormWorkflow.name}" (run #${response.data.run_id})`)
+      setToast(t('catalog.started', { name: entryFormWorkflow.name, id: response.data.run_id }))
       setEntryFormWorkflow(null)
     } catch (error: any) {
-      setToast(error?.response?.data?.detail || 'Failed to start workflow')
+      setToast(error?.response?.data?.detail || t('catalog.startFailed'))
     }
   }
 
   // Derive categories from services
   const categories = useMemo(() => {
     const catMap = new Map<string, { label: string; icon: string }>()
-    catMap.set('all', { label: 'All', icon: '' })
+    catMap.set('all', { label: t('catalog.all'), icon: '' })
     services.forEach(svc => {
       if (svc.category) {
         catMap.set(svc.category.key, { label: svc.category.name, icon: svc.category.icon })
@@ -194,10 +196,10 @@ export const ServiceCatalog: React.FC = () => {
     // Uncategorized
     const hasUncategorized = services.some(s => !s.category_id)
     if (hasUncategorized) {
-      catMap.set('uncategorized', { label: 'General', icon: '📋' })
+      catMap.set('uncategorized', { label: t('catalog.general'), icon: '📋' })
     }
     return Array.from(catMap.entries())
-  }, [services])
+  }, [services, t])
 
   const filteredServices = useMemo(() => {
     let result = services
@@ -231,7 +233,7 @@ export const ServiceCatalog: React.FC = () => {
   }, [filteredServices])
 
   if (loading) {
-    return <div className="loading">Loading service catalog...</div>
+    return <div className="loading">{t('catalog.loading')}</div>
   }
 
   // ==================== DETAIL VIEW ====================
@@ -259,12 +261,12 @@ export const ServiceCatalog: React.FC = () => {
               {entryFormWorkflow.entry_form_id && (
                 <FormRenderer
                   formId={entryFormWorkflow.entry_form_id}
-                  submitLabel="Start Workflow"
+                  submitLabel={t('catalog.startWorkflow')}
                   onSubmitData={submitEntryForm}
                 />
               )}
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-                <button className="btn btn-secondary" onClick={() => setEntryFormWorkflow(null)}>Cancel</button>
+                <button className="btn btn-secondary" onClick={() => setEntryFormWorkflow(null)}>{t('catalog.cancel')}</button>
               </div>
             </div>
           </div>
@@ -278,9 +280,9 @@ export const ServiceCatalog: React.FC = () => {
             alignItems: 'center', justifyContent: 'center', zIndex: 1000
           }} onClick={() => setShowPriorityModal(null)}>
             <div className="card" style={{ maxWidth: '420px', width: '94%' }} onClick={e => e.stopPropagation()}>
-              <h3 className="card-title">Select Priority</h3>
+              <h3 className="card-title">{t('catalog.selectPriority')}</h3>
               <p style={{ fontSize: '0.9rem', opacity: 0.7, marginBottom: '1rem' }}>
-                For "{showPriorityModal.name}"
+                {t('catalog.forWorkflow', { name: showPriorityModal.name })}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 {priorityLevels.map((lvl: any) => (
@@ -315,10 +317,10 @@ export const ServiceCatalog: React.FC = () => {
                     runWorkflow(wf, selectedPriority)
                   }}
                 >
-                  Submit Request
+                  {t('catalog.submitRequest')}
                 </button>
                 <button className="btn btn-secondary" onClick={() => setShowPriorityModal(null)}>
-                  Cancel
+                  {t('catalog.cancel')}
                 </button>
               </div>
             </div>
@@ -328,14 +330,14 @@ export const ServiceCatalog: React.FC = () => {
         {/* Detail header */}
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <button className="btn btn-sm btn-secondary" onClick={backToCatalog} style={{ marginBottom: '1rem' }}>
-            ← Back to Catalog
+            {t('catalog.backToCatalog')}
           </button>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem' }}>
             <span style={{ fontSize: '3rem', lineHeight: 1 }}>{detail.icon || '📋'}</span>
             <div style={{ flex: 1 }}>
               <h2 style={{ margin: 0 }}>{detail.name}</h2>
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
-                <span className="badge badge-success">Active</span>
+                <span className="badge badge-success">{t('catalog.active')}</span>
                 {detail.category && (
                   <span className="badge badge-info">{detail.category.icon} {detail.category.name}</span>
                 )}
@@ -344,8 +346,8 @@ export const ServiceCatalog: React.FC = () => {
                 <p style={{ margin: '0.75rem 0 0', opacity: 0.8 }}>{detail.description}</p>
               )}
               <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.5rem', fontSize: '0.85rem', opacity: 0.7 }}>
-                {detail.owner && <span>Owner: {detail.owner.full_name || detail.owner.username}</span>}
-                {detail.support_group && <span>Support: {detail.support_group.name}</span>}
+                {detail.owner && <span>{t('catalog.owner', { name: detail.owner.full_name || detail.owner.username })}</span>}
+                {detail.support_group && <span>{t('catalog.support', { name: detail.support_group.name })}</span>}
               </div>
             </div>
           </div>
@@ -354,13 +356,13 @@ export const ServiceCatalog: React.FC = () => {
         {/* SLA Targets display (Phase 3) */}
         {detail.custom_data?.sla_targets && (
           <div className="card" style={{ marginBottom: '1.5rem' }}>
-            <h3 className="card-title">Response & Resolution Targets</h3>
+            <h3 className="card-title">{t('catalog.slaTargets')}</h3>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Priority</th>
-                  <th>Response Target</th>
-                  <th>Resolution Target</th>
+                  <th>{t('catalog.priority')}</th>
+                  <th>{t('catalog.responseTarget')}</th>
+                  <th>{t('catalog.resolutionTarget')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -393,7 +395,7 @@ export const ServiceCatalog: React.FC = () => {
         {/* KB Articles — Self-Help Resources (Phase 6) */}
         {detail.kb_articles && detail.kb_articles.length > 0 && (
           <div className="card" style={{ marginBottom: '1.5rem' }}>
-            <h3 className="card-title">Helpful Articles ({detail.kb_articles.length})</h3>
+            <h3 className="card-title">{t('catalog.helpfulArticlesCount', { count: detail.kb_articles.length })}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
               {detail.kb_articles.map(article => (
                 <div key={article.id} style={{
@@ -423,9 +425,9 @@ export const ServiceCatalog: React.FC = () => {
 
         {/* Available Workflows */}
         <div className="card">
-          <h3 className="card-title">Available Requests ({detail.workflows?.length || 0})</h3>
+          <h3 className="card-title">{t('catalog.availableRequests', { count: detail.workflows?.length || 0 })}</h3>
           {detailLoading ? (
-            <div className="loading">Loading...</div>
+            <div className="loading">{t('catalog.loadingShort')}</div>
           ) : detail.workflows && detail.workflows.length > 0 ? (
             <div style={{
               display: 'grid',
@@ -450,7 +452,7 @@ export const ServiceCatalog: React.FC = () => {
                     <h3 className="card-title" style={{ margin: 0, flex: 1 }}>{wf.name}</h3>
                   </div>
                   <p style={{ margin: 0, opacity: 0.75, fontSize: '0.9rem', flex: 1 }}>
-                    {wf.description || 'No description'}
+                    {wf.description || t('catalog.noDescription')}
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
                     <button
@@ -459,7 +461,7 @@ export const ServiceCatalog: React.FC = () => {
                       onClick={() => initiateWorkflow(wf)}
                       disabled={running !== null}
                     >
-                      {running === wf.id ? 'Submitting...' : 'Submit'}
+                      {running === wf.id ? t('catalog.submitting') : t('catalog.submit')}
                     </button>
                   </div>
                 </div>
@@ -467,7 +469,7 @@ export const ServiceCatalog: React.FC = () => {
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-              No requests available for this service yet.
+              {t('catalog.noRequests')}
             </div>
           )}
         </div>
@@ -486,7 +488,7 @@ export const ServiceCatalog: React.FC = () => {
           <input
             className="form-input"
             type="text"
-            placeholder="Search services..."
+            placeholder={t('catalog.searchServices')}
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             style={{ flex: 1, minWidth: 0 }}
@@ -494,7 +496,7 @@ export const ServiceCatalog: React.FC = () => {
           <input
             className="form-input"
             type="text"
-            placeholder="Search for Helpful Knowledge Articles..."
+            placeholder={t('catalog.searchKbPlaceholder')}
             value={kbSearchTerm}
             onChange={e => setKbSearchTerm(e.target.value)}
             style={{ flex: 1, minWidth: 0 }}
@@ -525,7 +527,7 @@ export const ServiceCatalog: React.FC = () => {
       {/* Helpful Articles from KB search (Phase 6) */}
       {kbSearchTerm.trim().length >= 2 && kbSearchResults.length > 0 && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h3 className="card-title">Helpful Articles</h3>
+          <h3 className="card-title">{t('catalog.helpfulArticles')}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
             {kbSearchResults.map(article => (
               <div key={article.id} style={{
@@ -551,11 +553,11 @@ export const ServiceCatalog: React.FC = () => {
       {/* Services grouped by category */}
       {services.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '3rem', opacity: 0.7 }}>
-          No services available yet.
+          {t('catalog.noServices')}
         </div>
       ) : filteredServices.length === 0 && searchTerm.trim() ? (
         <div className="card" style={{ textAlign: 'center', padding: '2rem', opacity: 0.7 }}>
-          No services match "{searchTerm}"
+          {t('catalog.noServicesMatch', { query: searchTerm })}
         </div>
       ) : (
         Object.entries(groupedServices).map(([catKey, catServices]) => {
@@ -592,11 +594,11 @@ export const ServiceCatalog: React.FC = () => {
                       <h3 className="card-title" style={{ margin: 0, flex: 1 }}>{svc.name}</h3>
                     </div>
                     <p style={{ margin: 0, opacity: 0.75, fontSize: '0.9rem', flex: 1 }}>
-                      {svc.description || 'No description'}
+                      {svc.description || t('catalog.noDescription')}
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
                       <span className="badge badge-info" style={{ marginLeft: 'auto' }}>
-                        {svc.workflow_count} request{svc.workflow_count !== 1 ? 's' : ''}
+                        {svc.workflow_count === 1 ? t('catalog.requestOne') : t('catalog.requestMany', { count: svc.workflow_count })}
                       </span>
                     </div>
                   </div>
