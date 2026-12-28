@@ -318,6 +318,20 @@ const en = {
   'kb.articleNotFoundBody': "The requested help article doesn't exist or hasn't been published yet.",
   'kb.backToCatalog': 'Back to Catalog',
   'kb.back': '← Back',
+
+  // My Submissions
+  'submissions.title': 'My Submissions',
+  'submissions.loading': 'Loading submissions...',
+  'submissions.empty': "You haven't started any workflows yet.",
+  'submissions.allCount': 'All ({count})',
+  'submissions.colId': 'ID',
+  'submissions.colWorkflow': 'Workflow',
+  'submissions.colStatus': 'Status',
+  'submissions.colStarted': 'Started',
+  'submissions.colDuration': 'Duration',
+  'submissions.colError': 'Error',
+  'submissions.workflowFallback': 'Workflow #{id}',
+  'submissions.view': 'View',
 } as const
 
 export default en

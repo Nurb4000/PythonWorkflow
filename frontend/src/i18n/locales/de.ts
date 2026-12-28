@@ -315,6 +315,20 @@ const de: Record<string, string> = {
   'kb.articleNotFoundBody': 'Der gesuchte Hilfeartikel existiert nicht oder wurde noch nicht veröffentlicht.',
   'kb.backToCatalog': 'Zurück zum Katalog',
   'kb.back': '← Zurück',
+
+  // My Submissions
+  'submissions.title': 'Meine Einreichungen',
+  'submissions.loading': 'Einreichungen werden geladen...',
+  'submissions.empty': 'Sie haben noch keine Workflows gestartet.',
+  'submissions.allCount': 'Alle ({count})',
+  'submissions.colId': 'ID',
+  'submissions.colWorkflow': 'Workflow',
+  'submissions.colStatus': 'Status',
+  'submissions.colStarted': 'Gestartet',
+  'submissions.colDuration': 'Dauer',
+  'submissions.colError': 'Fehler',
+  'submissions.workflowFallback': 'Workflow #{id}',
+  'submissions.view': 'Anzeigen',
 }
 
 export default de
