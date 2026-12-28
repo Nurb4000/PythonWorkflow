@@ -5,8 +5,10 @@ import { runApi, aiApi, dateTargetsApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { WorkflowDesigner } from './WorkflowDesigner'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
+import { useTranslation } from '../i18n'
 
 export const RunMonitor: React.FC = () => {
+  const { t } = useTranslation()
   const { runId } = useParams<{ runId: string }>()
   const runIdNum = parseInt(runId!)
   const navigate = useNavigate()
@@ -96,11 +98,11 @@ export const RunMonitor: React.FC = () => {
       })
       setRunAiDiagnosis(res.data.result)
     } catch (err: any) {
-      setRunAiError(err.response?.data?.detail || 'AI diagnosis failed')
+      setRunAiError(err.response?.data?.detail || t('runMonitor.aiDiagnosisFailed'))
     } finally {
       setRunAiDiagnosing(false)
     }
-  }, [run, steps])
+  }, [run, steps, t])
 
   // Helpers
   const getStatusBadgeClass = (status: string) => {
@@ -125,11 +127,11 @@ export const RunMonitor: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading">Loading run details...</div>
+    return <div className="loading">{t('runMonitor.loading')}</div>
   }
 
   if (!run) {
-    return <div className="error">Run not found</div>
+    return <div className="error">{t('runMonitor.notFound')}</div>
   }
 
   // Find first failed step for focus
@@ -146,35 +148,35 @@ export const RunMonitor: React.FC = () => {
             </span>
             {isActiveStatus(run.status) && (
               <span style={{ marginLeft: '0.5rem', fontSize: '0.7rem', color: '#2980b9' }}>
-                ⟳ polling...
+                {t('runMonitor.polling')}
               </span>
             )}
           </div>
-          <div className="stat-label">Status</div>
+          <div className="stat-label">{t('runMonitor.status')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">
             {calculateDuration(run.started_at, run.completed_at)}
           </div>
-          <div className="stat-label">Duration</div>
+          <div className="stat-label">{t('runMonitor.duration')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: '1rem' }}>
             {new Date(run.created_at).toLocaleString()}
           </div>
-          <div className="stat-label">Created</div>
+          <div className="stat-label">{t('runMonitor.created')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: '1.2rem' }}>
             {completedSteps.length}
           </div>
-          <div className="stat-label">Completed</div>
+          <div className="stat-label">{t('runMonitor.completed')}</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: '1.2rem', color: failedSteps.length > 0 ? '#e74c3c' : 'inherit' }}>
             {failedSteps.length}
           </div>
-          <div className="stat-label">Failed</div>
+          <div className="stat-label">{t('runMonitor.failed')}</div>
         </div>
       </div>
 
@@ -182,13 +184,13 @@ export const RunMonitor: React.FC = () => {
       {run.error_message && (
         <div className="error" style={{ padding: '1rem', marginBottom: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <strong style={{ fontSize: '1.1rem' }}>Run Failed:</strong>
+            <strong style={{ fontSize: '1.1rem' }}>{t('runMonitor.runFailed')}</strong>
             <button
               className="btn btn-sm btn-warning"
               onClick={handleAiDiagnoseRun}
               disabled={runAiDiagnosing}
             >
-              {runAiDiagnosing ? 'Diagnosing...' : 'AI Diagnose'}
+              {runAiDiagnosing ? t('runMonitor.diagnosing') : t('runMonitor.aiDiagnose')}
             </button>
           </div>
           <pre style={{ marginTop: '0.5rem', background: 'var(--surface)', padding: '0.75rem', borderRadius: '4px', border: '1px solid #e74c3c' }}>
@@ -197,10 +199,10 @@ export const RunMonitor: React.FC = () => {
           {runAiError && <div style={{ marginTop: '0.5rem', color: '#e74c3c' }}>{runAiError}</div>}
           {runAiDiagnosis && (
             <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '4px', border: '1px solid #f9e79f' }}>
-              <strong>AI Diagnosis:</strong>
+              <strong>{t('runMonitor.aiDiagnosis')}</strong>
               {runAiDiagnosis.explanation && <p>{runAiDiagnosis.explanation}</p>}
-              {runAiDiagnosis.root_cause && <p><strong>Root Cause:</strong> {runAiDiagnosis.root_cause}</p>}
-              {runAiDiagnosis.suggested_fix && <p><strong>Suggested Fix:</strong> {runAiDiagnosis.suggested_fix}</p>}
+              {runAiDiagnosis.root_cause && <p><strong>{t('runMonitor.rootCause')}</strong> {runAiDiagnosis.root_cause}</p>}
+              {runAiDiagnosis.suggested_fix && <p><strong>{t('runMonitor.suggestedFix')}</strong> {runAiDiagnosis.suggested_fix}</p>}
             </div>
           )}
         </div>
@@ -214,7 +216,7 @@ export const RunMonitor: React.FC = () => {
             onClick={() => cancelMutation.mutate()}
             disabled={cancelMutation.isPending}
           >
-            {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Run'}
+            {cancelMutation.isPending ? t('runMonitor.cancelling') : t('runMonitor.cancelRun')}
           </button>
         )}
         {canManage && run.workflow_id != null && (
@@ -223,17 +225,17 @@ export const RunMonitor: React.FC = () => {
             onClick={() => rerunMutation.mutate()}
             disabled={rerunMutation.isPending}
           >
-            {rerunMutation.isPending ? 'Re-running...' : 'Re-run with same input'}
+            {rerunMutation.isPending ? t('runMonitor.rerunning') : t('runMonitor.rerun')}
           </button>
         )}
         {canManage && run.workflow_id != null && (
           <Link to={`/workflows/${run.workflow_id}`} className="btn btn-secondary">
-            Back to Workflow
+            {t('runMonitor.backToWorkflow')}
           </Link>
         )}
         {firstFailedStepId && !focusStepId && (
           <Link to={`/runs/${run.id}?focus=${firstFailedStepId}`} className="btn btn-warning">
-            Jump to first failure
+            {t('runMonitor.jumpToFailure')}
           </Link>
         )}
       </div>
@@ -241,25 +243,25 @@ export const RunMonitor: React.FC = () => {
       {/* Date targets (Phase 4.3) — calendar deadlines alongside SLA/OLA tracking */}
       {dateTargets && dateTargets.length > 0 && (
         <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
-          <h3 className="card-title" style={{ marginBottom: '0.5rem' }}>Date Targets ({dateTargets.length})</h3>
+          <h3 className="card-title" style={{ marginBottom: '0.5rem' }}>{t('runMonitor.dateTargets', { count: dateTargets.length })}</h3>
           <table className="table" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
             <thead>
               <tr>
-                <th>Key</th>
-                <th>Status</th>
-                <th>Due</th>
+                <th>{t('runMonitor.colKey')}</th>
+                <th>{t('runMonitor.status')}</th>
+                <th>{t('runMonitor.colDue')}</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {dateTargets.map(t => (
-                <tr key={t.id}>
-                  <td><code>{t.target_key}</code></td>
-                  <td><DateTargetBadge target={t} /></td>
-                  <td>{new Date(t.target_datetime).toLocaleString()}</td>
+              {dateTargets.map(target => (
+                <tr key={target.id}>
+                  <td><code>{target.target_key}</code></td>
+                  <td><DateTargetBadge target={target} /></td>
+                  <td>{new Date(target.target_datetime).toLocaleString()}</td>
                   <td style={{ textAlign: 'right' }}>
-                    {t.step_id != null && (
-                      <Link to={`/runs/${runIdNum}?focus=${t.step_id}`}>Go to step</Link>
+                    {target.step_id != null && (
+                      <Link to={`/runs/${runIdNum}?focus=${target.step_id}`}>{t('runMonitor.goToStep')}</Link>
                     )}
                   </td>
                 </tr>
@@ -282,36 +284,36 @@ export const RunMonitor: React.FC = () => {
       {/* Collapsible raw details fallback */}
       <details style={{ marginTop: '1rem' }}>
         <summary style={{ cursor: 'pointer', fontWeight: 'bold', padding: '0.5rem 0' }}>
-          Raw Details (Input / Output / Step List)
+          {t('runMonitor.rawDetails')}
         </summary>
 
         <div className="card" style={{ marginTop: '0.5rem' }}>
-          <h3 className="card-title">Input Data</h3>
+          <h3 className="card-title">{t('runMonitor.inputData')}</h3>
           <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
             {JSON.stringify(run.input_data, null, 2)}
           </pre>
         </div>
 
         <div className="card" style={{ marginTop: '0.5rem' }}>
-          <h3 className="card-title">Output Data</h3>
+          <h3 className="card-title">{t('runMonitor.outputData')}</h3>
           <pre style={{ background: 'var(--surface-alt)', padding: '1rem', borderRadius: '4px', overflow: 'auto', maxHeight: '300px', fontSize: '0.85rem' }}>
             {JSON.stringify(run.output_data, null, 2)}
           </pre>
         </div>
 
         <div className="card" style={{ marginTop: '0.5rem' }}>
-          <h3 className="card-title">Step Instances ({steps.length})</h3>
+          <h3 className="card-title">{t('runMonitor.stepInstances', { count: steps.length })}</h3>
           {steps.length > 0 ? (
             <table className="table">
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Status</th>
-                  <th>Type</th>
-                  <th>Title</th>
-                  <th>Duration</th>
-                  <th>Date Target</th>
-                  <th>Error</th>
+                  <th>{t('runMonitor.status')}</th>
+                  <th>{t('runMonitor.colType')}</th>
+                  <th>{t('runMonitor.colTitle')}</th>
+                  <th>{t('runMonitor.duration')}</th>
+                  <th>{t('runMonitor.colDateTarget')}</th>
+                  <th>{t('runMonitor.colError')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -336,7 +338,7 @@ export const RunMonitor: React.FC = () => {
               </tbody>
             </table>
           ) : (
-            <p style={{ color: '#7f8c8d', padding: '1rem' }}>No step instances found</p>
+            <p style={{ color: '#7f8c8d', padding: '1rem' }}>{t('runMonitor.noSteps')}</p>
           )}
         </div>
       </details>
