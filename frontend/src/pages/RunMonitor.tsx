@@ -78,6 +78,15 @@ export const RunMonitor: React.FC = () => {
     },
   })
 
+  // T4.1 partial replay mutation — retry the failed step and continue
+  const replayMutation = useMutation({
+    mutationFn: (stepId?: number) => runApi.replay(runIdNum, stepId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['run-inspector', runIdNum] })
+      queryClient.invalidateQueries({ queryKey: ['admin-runs'] })
+    },
+  })
+
   // AI error diagnosis for the run-level error
   const [runAiDiagnosing, setRunAiDiagnosing] = useState(false)
   const [runAiDiagnosis, setRunAiDiagnosis] = useState<any>(null)
@@ -228,6 +237,15 @@ export const RunMonitor: React.FC = () => {
             {rerunMutation.isPending ? t('runMonitor.rerunning') : t('runMonitor.rerun')}
           </button>
         )}
+        {canManage && run.status === 'failed' && firstFailedStepId != null && (
+          <button
+            className="btn btn-warning"
+            onClick={() => replayMutation.mutate(firstFailedStepId)}
+            disabled={replayMutation.isPending}
+          >
+            {replayMutation.isPending ? t('runMonitor.retryingStep') : t('runMonitor.retryFailedStep')}
+          </button>
+        )}
         {canManage && run.workflow_id != null && (
           <Link to={`/workflows/${run.workflow_id}`} className="btn btn-secondary">
             {t('runMonitor.backToWorkflow')}
@@ -239,6 +257,12 @@ export const RunMonitor: React.FC = () => {
           </Link>
         )}
       </div>
+
+      {replayMutation.isError && (
+        <div className="error" style={{ marginBottom: '1rem' }}>
+          {(replayMutation.error as any)?.response?.data?.detail || t('runMonitor.replayFailed')}
+        </div>
+      )}
 
       {/* Date targets (Phase 4.3) — calendar deadlines alongside SLA/OLA tracking */}
       {dateTargets && dateTargets.length > 0 && (
@@ -329,8 +353,18 @@ export const RunMonitor: React.FC = () => {
                       <td>{step.title || '-'}</td>
                       <td>{step.duration_seconds != null ? `${step.duration_seconds.toFixed(3)}s` : '-'}</td>
                       <td>{target ? <DateTargetBadge target={target} /> : '-'}</td>
-                      <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <td style={{ maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {step.error_message || '-'}
+                        {canManage && run.status === 'failed' && step.status === 'failed' && step.step_id != null && (
+                          <button
+                            className="btn btn-sm btn-warning"
+                            style={{ marginLeft: '0.5rem' }}
+                            onClick={() => replayMutation.mutate(step.step_id)}
+                            disabled={replayMutation.isPending}
+                          >
+                            {t('runMonitor.retryStep')}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )

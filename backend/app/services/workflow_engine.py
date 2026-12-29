@@ -571,6 +571,100 @@ class WorkflowEngine:
         
         return run
     
+    async def replay_failed_run(
+        self, db: AsyncSession, run_id: int, step_id: Optional[int] = None,
+        replayed_by: Optional[str] = None,
+    ) -> WorkflowRun:
+        """T4.1: re-execute a failed run starting at its failed step.
+
+        Already completed/skipped steps keep their state and are not run again.
+        Only the selected failed step (default: the first failed one) is reset to
+        pending, then the run continues with the accumulated context. Runs whose
+        completed steps were actually undone by SAGA compensation are rejected:
+        skipping them would leave their side effects reversed.
+        """
+        result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+        run = result.scalar_one_or_none()
+        if not run:
+            raise ValueError("Run not found")
+        if run.workflow_id is None:
+            raise ValueError("Cannot replay: original workflow has been deleted")
+        if run.status != "failed":
+            raise ValueError(f"Run cannot be replayed (status: {run.status})")
+
+        # Refuse when a completed step's side effect was actually undone (SAGA).
+        for entry in (run.custom_data or {}).get("compensations") or []:
+            detail = entry.get("detail")
+            if isinstance(detail, dict) and detail.get("compensated") is True:
+                raise ValueError(
+                    "Cannot replay: completed steps were undone by compensation; "
+                    "use Re-run with the same input instead"
+                )
+
+        inst_result = await db.execute(
+            select(StepInstance)
+            .where(StepInstance.workflow_run_id == run_id)
+            .order_by(StepInstance.position)
+        )
+        instances = list(inst_result.scalars().all())
+        if any(i.status == "running" for i in instances):
+            raise ValueError("Run is still stopping; try the replay again shortly")
+        failed = [i for i in instances if i.status == "failed"]
+        if not failed:
+            raise ValueError("Run has no failed step to replay")
+
+        if step_id is not None:
+            target = next((i for i in instances if i.step_id == step_id), None)
+            if target is None:
+                raise ValueError(f"Step {step_id} is not part of this run")
+            if target.status != "failed":
+                raise ValueError(
+                    f"Step {step_id} is not failed (status: {target.status})"
+                )
+        else:
+            target = failed[0]
+
+        # Reset every failed instance plus instances that were only "skipped"
+        # because the failure stopped the run (graph finalize marks unreached
+        # nodes as skipped with no skip reason). Completed steps and explicitly
+        # skipped steps (disabled, on-failure route) keep their state, so the
+        # resume-aware executor re-runs from the failed step on.
+        reset_ids = []
+        for inst in instances:
+            reason = (inst.output_data or {}).get("skipped_reason") if isinstance(inst.output_data, dict) else None
+            if inst.status == "failed" or (inst.status == "skipped" and reason not in ("step_disabled", "on_failure_route")):
+                inst.status = "pending"
+                inst.error_message = ""
+                inst.last_error = ""
+                inst.output_data = {}
+                inst.completed_at = None
+                inst.started_at = None
+                inst.retry_count = 0
+                reset_ids.append(inst.step_id)
+
+        run.status = "pending"
+        run.error_message = ""
+        run.completed_at = None
+        run.output_data = {}
+        # Fresh timeout clock for the replay attempt (M3).
+        run.started_at = None
+        custom = dict(run.custom_data or {})
+        replays = list(custom.get("replays") or [])
+        replays.append({
+            "step_id": target.step_id,
+            "reset_step_ids": reset_ids,
+            "replayed_by": replayed_by,
+            "at": datetime.utcnow().isoformat(),
+        })
+        custom["replays"] = replays
+        run.custom_data = custom
+
+        await db.commit()
+        await db.refresh(run)
+
+        asyncio.create_task(self._execute_workflow(run.id))
+        return run
+
     async def _check_timeout(self, db, run):
         """Check if the run has exceeded its timeout. Returns True if timed out."""
         if run.timeout_seconds <= 0:

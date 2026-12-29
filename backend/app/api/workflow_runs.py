@@ -14,6 +14,7 @@ from app.models.auth import User
 from app.models.schemas import Workflow, WorkflowRun, StepInstance, WorkflowStep
 from app.api.auth import get_current_user, user_can_access_workflow
 from app.schemas.workflow import WorkflowRunResponse, StepInstanceResponse
+from pydantic import BaseModel
 
 router = APIRouter()
 runs_router = APIRouter()
@@ -257,6 +258,44 @@ async def rerun_run(
     )
 
     return WorkflowRunResponse.model_validate(new_run)
+
+
+class ReplayRequest(BaseModel):
+    step_id: Optional[int] = None
+
+
+@runs_router.post("/runs/{run_id}/replay", response_model=WorkflowRunResponse)
+async def replay_failed_run(
+    run_id: int,
+    payload: Optional[ReplayRequest] = None,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """T4.1: re-run a failed run starting at its failed step (partial replay)."""
+    from app.services.workflow_engine import WorkflowEngine
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+    result = await db.execute(stmt)
+    run = result.scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if run.workflow_id is None:
+        raise HTTPException(status_code=400, detail="Cannot replay: original workflow has been deleted")
+    if not await user_can_access_workflow(db, current_user, run.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to replay this run")
+
+    engine = WorkflowEngine()
+    try:
+        replayed = await engine.replay_failed_run(
+            db,
+            run_id,
+            step_id=payload.step_id if payload else None,
+            replayed_by=current_user.username,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return WorkflowRunResponse.model_validate(replayed)
 
 
 @runs_router.get("/runs/{run_id}/inspector")

@@ -134,6 +134,36 @@ View detailed execution information for any workflow run:
    - **Errors:** Failure details with stack traces
    - **Metadata:** Start/end times, user, tags
 
+### Partial Replay (Retry Failed Step)
+
+A failed run can be retried from its failed step instead of re-running the whole
+workflow from the start:
+
+1. Open the failed run in the **Run Monitor** (`/runs/{id}`).
+2. Click **Retry failed step** (or **Retry step** on a failed row in the step
+   list).
+3. Fix the cause first (for example the step definition or an external system).
+
+Behavior:
+
+- Completed steps keep their state and outputs and are **not executed again**.
+  The failed step is reset to pending and the run continues from it with the
+  accumulated context (linear and graph workflows).
+- Steps that were skipped only because the failure stopped the run are reset
+  too. Explicitly skipped steps (disabled steps, on-failure handlers) stay
+  skipped.
+- The run keeps the same run ID. A fresh timeout clock starts, and each replay
+  is recorded under `custom_data.replays` (step, user, time).
+- Only runs in status `failed` can be replayed, and only while no step is still
+  running. Other statuses return HTTP 400.
+- If a completed step's side effect was actually undone by SAGA compensation,
+  partial replay is refused: use **Re-run with same input** instead.
+- Permission: the caller needs access to the run's workflow.
+
+**API:** `POST /runs/{run_id}/replay` with an optional JSON body
+`{"step_id": <workflow step id>}`. Without `step_id`, the first failed step is
+used. Returns the updated run (status `pending`, then `running`).
+
 ### Run Statistics
 
 Track workflow performance over time:
