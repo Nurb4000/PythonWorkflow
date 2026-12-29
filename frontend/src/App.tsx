@@ -552,11 +552,24 @@ const NotificationBell: React.FC = () => {
       style={{ position: 'relative', display: 'flex', alignItems: 'center', color: 'white', textDecoration: 'none', fontSize: '1.1rem' }}
       title={t('notifications.title')}
     >
-      🔔
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
       {unread > 0 && (
         <span
           style={{
-            position: 'absolute', top: '-8px', right: '-10px',
+            position: 'absolute', top: '-6px', right: '-8px',
             background: '#e74c3c', color: 'white', borderRadius: '10px',
             fontSize: '0.65rem', fontWeight: '700', minWidth: '16px', height: '16px',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px',

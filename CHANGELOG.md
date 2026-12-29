@@ -10,6 +10,7 @@ history and are not listed here.
 
 ### Fixed
 
+- **Notifications bell icon.** The navbar bell (and its empty red badge position) now uses an inline SVG instead of the emoji so it renders the same on every system; README screenshots refreshed.
 - **Workflow designer: missing Start line.** When a workflow had no saved `start_step_ids`, the designer auto-connected Start to the first step (position 0), but the Start node rendered no output handle for that auto edge, so React Flow dropped the line. The resolved start list now drives both the Start node handles and the start edges, in the designer and in the read-only run inspector. Refreshed all README screenshots with the fix.
 - **Navbar account controls moved into a user menu.** The top-right account actions (Change Password, MFA, Sessions, language, theme, Logout) are now hidden behind a menu that opens when the user name is selected; the bell and tenant switcher stay visible. The menu closes on item click, outside click, and Escape.
 
