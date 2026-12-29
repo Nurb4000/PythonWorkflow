@@ -14,6 +14,10 @@ A production-ready workflow automation platform with a visual designer, AI-assis
 |---|---|
 | ![Workflows](docs/images/screenshots/workflows.png) | ![Run Monitor](docs/images/screenshots/run-monitor.png) |
 
+| Workflow Entry Form | Form Designer |
+|---|---|
+| ![Workflow Entry Form](docs/images/screenshots/workflow-form.png) | ![Form Designer](docs/images/screenshots/form-designer.png) |
+
 ![Login](docs/images/screenshots/login.png)
 
 ## Overview
