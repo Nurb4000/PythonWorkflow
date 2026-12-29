@@ -171,6 +171,21 @@ class Settings(BaseSettings):
     oidc_frontend_url: str = ""  # frontend origin for redirect; empty = relative path
     oidc_provider_name: str = "Single Sign-On"  # label shown on the login button
 
+    # T3.4: SAML 2.0 single sign-on (optional). Admin-managed values are persisted
+    # in system_settings and re-applied at startup (load_saml_overrides); these
+    # are the env defaults.
+    saml_enabled: bool = False
+    saml_idp_entity_id: str = ""  # IdP Entity ID / Issuer, e.g. https://idp.example.com
+    saml_idp_sso_url: str = ""  # IdP SSO URL (HTTP-Redirect binding)
+    saml_idp_x509_cert: str = ""  # IdP signing certificate (PEM)
+    saml_sp_entity_id: str = ""  # our SP Entity ID; empty = "instant-workflow"
+    saml_acs_url: str = ""  # explicit Assertion Consumer Service URL; empty = derived
+    saml_frontend_url: str = ""  # frontend origin for redirect; empty = OIDC setting/relative
+    saml_provider_name: str = "Single Sign-On (SAML)"  # label shown on the login button
+    saml_allowed_domains: str = ""  # comma-separated email domains; empty = allow all
+    saml_auto_provision: bool = True  # create a local user on first SSO login
+    saml_default_role: str = "user"  # role for auto-provisioned users
+
     # Security
     secret_key: str = "change-me-in-production"
     # N13: secret rotation. After changing SECRET_KEY, list the previous key(s)

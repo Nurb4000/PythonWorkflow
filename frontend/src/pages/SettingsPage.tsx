@@ -135,6 +135,24 @@ export const SettingsPage: React.FC = () => {
     configured: false,
   })
   const [oidcTest, setOidcTest] = useState<{ ok: boolean; message: string } | null>(null)
+  const [saml, setSaml] = useState({
+    saml_enabled: false,
+    saml_idp_entity_id: '',
+    saml_idp_sso_url: '',
+    saml_idp_x509_cert: '',
+    saml_sp_entity_id: '',
+    saml_acs_url: '',
+    saml_frontend_url: '',
+    saml_allowed_domains: '',
+    saml_auto_provision: true,
+    saml_default_role: 'user',
+    saml_provider_name: 'Single Sign-On (SAML)',
+    has_x509_cert: false,
+    configured: false,
+    effective_sp_entity_id: '',
+    acs_path: '/auth/saml/acs',
+  })
+  const [samlTest, setSamlTest] = useState<{ ok: boolean; message: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'success' | 'error'>('success')
@@ -155,7 +173,7 @@ export const SettingsPage: React.FC = () => {
       })
       setSeedResult(res.data.details)
     } catch (err: any) {
-      setSeedError(err.response?.data?.detail || err.message || 'Failed to seed demo data')
+      setSeedError(err.response?.data?.detail || err.message || t('settings.demoSeedFailed'))
     } finally {
       setSeedingDemo(false)
     }
@@ -192,6 +210,7 @@ export const SettingsPage: React.FC = () => {
     loadMarketplaceCategories()
     loadPriorityMatrix()
     loadOidcConfig()
+    loadSamlConfig()
   }, [])
 
   useEffect(() => {
@@ -286,10 +305,10 @@ export const SettingsPage: React.FC = () => {
       })
       setMarketplaceCategories(updated)
       setNewCategory('')
-      setMessage('Category added successfully')
+      setMessage(t('settings.categoryAdded'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to add category')
+      setMessage(error.response?.data?.detail || t('settings.categoryAddFailed'))
       setMessageType('error')
     }
   }
@@ -302,10 +321,10 @@ export const SettingsPage: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       })
       setMarketplaceCategories(updated)
-      setMessage('Category removed successfully')
+      setMessage(t('settings.categoryRemoved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to remove category')
+      setMessage(error.response?.data?.detail || t('settings.categoryRemoveFailed'))
       setMessageType('error')
     }
   }
@@ -330,10 +349,10 @@ export const SettingsPage: React.FC = () => {
       await axios.put(`${API_URL}/settings/priority-matrix`, priorityMatrix, {
         headers: { Authorization: `Bearer ${token}` }
       })
-      setMessage('Priority matrix updated successfully')
+      setMessage(t('settings.prioritySaved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update priority matrix')
+      setMessage(error.response?.data?.detail || t('settings.prioritySaveFailed'))
       setMessageType('error')
     }
   }
@@ -451,6 +470,47 @@ export const SettingsPage: React.FC = () => {
       setOidcTest({ ok: true, message: t('sso.testOk', { issuer: res.data.issuer || '' }) })
     } catch (error: any) {
       setOidcTest({ ok: false, message: error.response?.data?.detail || t('sso.testFailed') })
+    }
+  }
+
+  const loadSamlConfig = async () => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.get(`${API_URL}/admin/saml/config`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setSaml({ ...res.data, saml_idp_x509_cert: '' })
+    } catch (error) {
+      console.error('Failed to load SAML settings:', error)
+    }
+  }
+
+  const handleSamlSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.put(`${API_URL}/admin/saml/config`, saml, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setSaml({ ...res.data, saml_idp_x509_cert: '' })
+      setMessage(t('sso.samlSaved'))
+      setMessageType('success')
+    } catch (error: any) {
+      setMessage(error.response?.data?.detail || t('sso.samlSaveFailed'))
+      setMessageType('error')
+    }
+  }
+
+  const handleTestSaml = async () => {
+    setSamlTest(null)
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.post(`${API_URL}/admin/saml/test`, null, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setSamlTest({ ok: true, message: t('sso.samlTestOk', { sp: res.data.sp_entity_id || '' }) })
+    } catch (error: any) {
+      setSamlTest({ ok: false, message: error.response?.data?.detail || t('sso.samlTestFailed') })
     }
   }
 
@@ -649,11 +709,11 @@ export const SettingsPage: React.FC = () => {
           headers: { Authorization: `Bearer ${token}` }
         }
       )
-      setMessage('IMAP settings updated successfully')
+      setMessage(t('settings.imapSaved'))
       setMessageType('success')
       setImapPassword('')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update IMAP settings')
+      setMessage(error.response?.data?.detail || t('settings.imapSaveFailed'))
       setMessageType('error')
     }
   }
@@ -670,7 +730,7 @@ export const SettingsPage: React.FC = () => {
       )
       setImapTestResult(response.data)
     } catch (error: any) {
-      setImapTestResult({ connected: false, error: error.response?.data?.detail || 'Connection failed' })
+      setImapTestResult({ connected: false, error: error.response?.data?.detail || t('settings.imapTestFailed') })
     } finally {
       setImapTesting(false)
     }
@@ -685,10 +745,10 @@ export const SettingsPage: React.FC = () => {
         null,
         { headers: { Authorization: `Bearer ${token}` } }
       )
-      setMessage('IMAP poll completed successfully')
+      setMessage(t('settings.imapPollSuccess'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'IMAP poll failed')
+      setMessage(error.response?.data?.detail || t('settings.imapPollFailed'))
       setMessageType('error')
     } finally {
       setImapPolling(false)
@@ -1164,6 +1224,169 @@ export const SettingsPage: React.FC = () => {
         </form>
       </CollapsibleCard>
 
+      <CollapsibleCard title={t('sso.samlTitle')} defaultOpen={false}>
+        <form onSubmit={handleSamlSave}>
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={saml.saml_enabled}
+                  onChange={(e) => setSaml({ ...saml, saml_enabled: e.target.checked })}
+                />
+                {t('sso.samlEnabled')}
+              </label>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.providerName')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={saml.saml_provider_name}
+                onChange={(e) => setSaml({ ...saml, saml_provider_name: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.samlIdpEntityId')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={saml.saml_idp_entity_id}
+                onChange={(e) => setSaml({ ...saml, saml_idp_entity_id: e.target.value })}
+                placeholder="https://idp.example.com/metadata"
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.samlIdpSsoUrl')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={saml.saml_idp_sso_url}
+                onChange={(e) => setSaml({ ...saml, saml_idp_sso_url: e.target.value })}
+                placeholder="https://idp.example.com/sso/saml"
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">{t('sso.samlIdpCert')}</label>
+            <textarea
+              className="form-input"
+              rows={4}
+              value={saml.saml_idp_x509_cert}
+              onChange={(e) => setSaml({ ...saml, saml_idp_x509_cert: e.target.value })}
+              placeholder={t('sso.samlIdpCertPlaceholder')}
+            />
+            {saml.has_x509_cert && (
+              <small style={{ color: '#27ae60', display: 'block', marginTop: '0.25rem' }}>
+                {t('sso.samlCertStored')}
+              </small>
+            )}
+            <small style={{ color: '#7f8c8d' }}>{t('sso.samlIdpCertHint')}</small>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.samlSpEntityId')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={saml.saml_sp_entity_id}
+                onChange={(e) => setSaml({ ...saml, saml_sp_entity_id: e.target.value })}
+              />
+              <small style={{ color: '#7f8c8d' }}>
+                {t('sso.samlSpEntityIdHint', { sp: saml.effective_sp_entity_id || 'instant-workflow' })}
+              </small>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.samlAcsUrl')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={saml.saml_acs_url}
+                onChange={(e) => setSaml({ ...saml, saml_acs_url: e.target.value })}
+              />
+              <small style={{ color: '#7f8c8d' }}>
+                {t('sso.samlAcsUrlHint', { path: saml.acs_path || '/auth/saml/acs' })}
+              </small>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">{t('sso.frontendUrl')}</label>
+            <input
+              type="text"
+              className="form-input"
+              value={saml.saml_frontend_url}
+              onChange={(e) => setSaml({ ...saml, saml_frontend_url: e.target.value })}
+              placeholder="https://workflow.example.com"
+            />
+            <small style={{ color: '#7f8c8d' }}>{t('sso.frontendUrlHint')}</small>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">{t('sso.allowedDomains')}</label>
+            <input
+              type="text"
+              className="form-input"
+              value={saml.saml_allowed_domains}
+              onChange={(e) => setSaml({ ...saml, saml_allowed_domains: e.target.value })}
+              placeholder="example.com,corp.example.com"
+            />
+            <small style={{ color: '#7f8c8d' }}>{t('sso.allowedDomainsHint')}</small>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={saml.saml_auto_provision}
+                  onChange={(e) => setSaml({ ...saml, saml_auto_provision: e.target.checked })}
+                />
+                {t('sso.autoProvision')}
+              </label>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.defaultRole')}</label>
+              <select
+                className="form-input"
+                value={saml.saml_default_role}
+                onChange={(e) => setSaml({ ...saml, saml_default_role: e.target.value })}
+              >
+                <option value="user">user</option>
+                <option value="staff">staff</option>
+                <option value="developer">developer</option>
+                <option value="cmdb_manager">cmdb_manager</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="submit" className="btn btn-success">{t('sso.samlSave')}</button>
+            <button type="button" className="btn btn-secondary" onClick={handleTestSaml}>
+              {t('sso.samlTest')}
+            </button>
+          </div>
+
+          {samlTest && (
+            <div
+              role="status"
+              style={{
+                marginTop: '1rem', padding: '0.75rem', borderRadius: '4px',
+                backgroundColor: samlTest.ok ? '#d4edda' : '#f8d7da',
+                color: samlTest.ok ? '#155724' : '#721c24',
+              }}
+            >
+              {samlTest.message}
+            </div>
+          )}
+        </form>
+      </CollapsibleCard>
+
 <CollapsibleCard title={t('settings.emailTitle')} defaultOpen={false}>
         <form onSubmit={handleEmailUpdate}>
           <div className="grid grid-2">
@@ -1388,9 +1611,9 @@ export const SettingsPage: React.FC = () => {
         </form>
 </CollapsibleCard>
 
-<CollapsibleCard title="Marketplace Categories" defaultOpen={false}>
+<CollapsibleCard title={t('settings.marketplaceCategoriesTitle')} defaultOpen={false}>
         <p style={{ color: '#7f8c8d', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Manage the categories available when publishing workflows or nodes to the marketplace.
+          {t('settings.marketplaceCategoriesHint')}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
           {marketplaceCategories.map(cat => (
@@ -1403,7 +1626,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 onClick={() => handleRemoveCategory(cat)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#e74c3c', fontSize: '1rem', lineHeight: 1, padding: 0 }}
-                title="Remove category"
+                title={t('settings.removeCategory')}
               >
                 ×
               </button>
@@ -1416,17 +1639,17 @@ export const SettingsPage: React.FC = () => {
             className="form-input"
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value)}
-            placeholder="New category name"
+            placeholder={t('settings.newCategoryPlaceholder')}
             style={{ flex: 1 }}
           />
-          <button type="submit" className="btn btn-primary" disabled={!newCategory.trim()}>Add</button>
+          <button type="submit" className="btn btn-primary" disabled={!newCategory.trim()}>{t('settings.addCategory')}</button>
         </form>
 </CollapsibleCard>
 
       {/* Priority Matrix Configuration (Phase 3) */}
-<CollapsibleCard title="Priority Matrix & SLA" defaultOpen={false}>
+<CollapsibleCard title={t('settings.priorityTitle')} defaultOpen={false}>
         <p style={{ color: '#7f8c8d', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Configure priority levels used across the service catalog. Each level has a name and color used in SLA tracking and request submission.
+          {t('settings.priorityHint')}
         </p>
         <form onSubmit={handlePrioritySave}>
           <div style={{ marginBottom: '1rem' }}>
@@ -1437,7 +1660,7 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setPriorityMatrix({ ...priorityMatrix, auto_calculate: e.target.checked })}
                 style={{ width: '18px', height: '18px' }}
               />
-              <span className="form-label" style={{ margin: 0 }}>Auto-calculate priority from urgency &amp; impact</span>
+              <span className="form-label" style={{ margin: 0 }}>{t('settings.priorityAuto')}</span>
             </label>
           </div>
 
@@ -1445,9 +1668,9 @@ export const SettingsPage: React.FC = () => {
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Name</th>
-                <th>Color</th>
-                <th style={{ width: '80px' }}>Actions</th>
+                <th>{t('settings.colName')}</th>
+                <th>{t('settings.colColor')}</th>
+                <th style={{ width: '80px' }}>{t('settings.colActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1470,7 +1693,7 @@ export const SettingsPage: React.FC = () => {
                       style={{ width: '140px' }}
                       value={lvl.name}
                       onChange={(e) => updatePriorityLevel(lvl.id, 'name', e.target.value)}
-                      placeholder="e.g. Critical"
+                      placeholder={t('settings.priorityNamePlaceholder')}
                     />
                   </td>
                   <td>
@@ -1497,7 +1720,7 @@ export const SettingsPage: React.FC = () => {
                       onClick={() => removePriorityLevel(lvl.id)}
                       disabled={priorityMatrix.levels.length <= 1}
                     >
-                      Remove
+                      {t('settings.priorityRemove')}
                     </button>
                   </td>
                 </tr>
@@ -1506,16 +1729,15 @@ export const SettingsPage: React.FC = () => {
           </table>
 
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="submit" className="btn btn-success">Save Priority Matrix</button>
-            <button type="button" className="btn btn-secondary" onClick={addPriorityLevel}>+ Add Level</button>
+            <button type="submit" className="btn btn-success">{t('settings.prioritySave')}</button>
+            <button type="button" className="btn btn-secondary" onClick={addPriorityLevel}>{t('settings.priorityAddLevel')}</button>
           </div>
         </form>
 </CollapsibleCard>
 
-<CollapsibleCard title="Incoming Email Monitor (IMAP)" defaultOpen={false}>
+<CollapsibleCard title={t('settings.imapTitle')} defaultOpen={false}>
         <p style={{ color: '#7f8c8d', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Monitor an email inbox for incoming messages. Emails containing <code>{`{Rule####}`}</code> in the subject or body will trigger the matching workflow ID.
-          Emails without a rule tag will trigger the default workflow (if configured). Processed emails are moved to the trash folder.
+          {t('settings.imapHint', { tag: '{Rule####}' })}
         </p>
         <form onSubmit={handleImapUpdate}>
           <div className="form-group" style={{ marginBottom: '0.75rem' }}>
@@ -1526,16 +1748,16 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setImapSettings({ ...imapSettings, imap_monitor_enabled: e.target.checked })}
                 style={{ width: '18px', height: '18px' }}
               />
-              <span className="form-label" style={{ margin: 0 }}>Enable IMAP Monitor</span>
+              <span className="form-label" style={{ margin: 0 }}>{t('settings.imapEnable')}</span>
               {imapSettings.imap_monitor_enabled && (
-                <span className="badge badge-success" style={{ marginLeft: '0.5rem' }}>Active</span>
+                <span className="badge badge-success" style={{ marginLeft: '0.5rem' }}>{t('settings.imapActive')}</span>
               )}
             </label>
           </div>
 
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">IMAP Host</label>
+              <label className="form-label">{t('settings.imapHost')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -1545,7 +1767,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">IMAP Port</label>
+              <label className="form-label">{t('settings.imapPort')}</label>
               <input
                 type="number"
                 className="form-input"
@@ -1557,7 +1779,7 @@ export const SettingsPage: React.FC = () => {
 
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">Username</label>
+              <label className="form-label">{t('settings.username')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -1567,20 +1789,20 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Password / App Password</label>
+              <label className="form-label">{t('settings.imapPassword')}</label>
               <input
                 type="password"
                 className="form-input"
                 value={imapPassword}
                 onChange={(e) => setImapPassword(e.target.value)}
-                placeholder="IMAP password"
+                placeholder={t('settings.imapPasswordPlaceholder')}
               />
             </div>
           </div>
 
           <div className="grid grid-4">
             <div className="form-group">
-              <label className="form-label">Source Folder</label>
+              <label className="form-label">{t('settings.imapSourceFolder')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -1590,7 +1812,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Trash Folder</label>
+              <label className="form-label">{t('settings.imapTrashFolder')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -1600,7 +1822,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Poll Interval (seconds)</label>
+              <label className="form-label">{t('settings.imapPollInterval')}</label>
               <input
                 type="number"
                 className="form-input"
@@ -1612,26 +1834,26 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Default Workflow ID (no rule tag)</label>
+            <label className="form-label">{t('settings.imapDefaultWorkflow')}</label>
             <input
               type="text"
               className="form-input"
               value={imapSettings.imap_default_workflow_id}
               onChange={(e) => setImapSettings({ ...imapSettings, imap_default_workflow_id: e.target.value })}
-              placeholder="e.g. 5 (leave empty to send error email instead)"
+              placeholder={t('settings.imapDefaultWorkflowPlaceholder')}
             />
-            <small style={{ color: '#7f8c8d' }}>Workflow triggered when an email has no {`{Rule####}` } tag. Leave empty to notify admins via email instead.</small>
+            <small style={{ color: '#7f8c8d' }}>{t('settings.imapDefaultWorkflowHint', { tag: '{Rule####}' })}</small>
           </div>
 
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-success">Save IMAP Settings</button>
+            <button type="submit" className="btn btn-success">{t('settings.imapSave')}</button>
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleImapTest}
               disabled={imapTesting}
             >
-              {imapTesting ? 'Testing...' : 'Test Connection'}
+              {imapTesting ? t('settings.imapTesting') : t('settings.imapTest')}
             </button>
             <button
               type="button"
@@ -1639,31 +1861,31 @@ export const SettingsPage: React.FC = () => {
               onClick={handleImapPollNow}
               disabled={imapPolling || !imapSettings.imap_monitor_enabled}
             >
-              {imapPolling ? 'Polling...' : 'Poll Now'}
+              {imapPolling ? t('settings.imapPolling') : t('settings.imapPollNow')}
             </button>
           </div>
         </form>
 
         {imapTestResult && (
           <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: imapTestResult.connected ? '#d4edda' : '#f8d7da', borderRadius: '4px' }}>
-            <strong>{imapTestResult.connected ? 'Connected' : 'Connection Failed'}</strong>
+            <strong>{imapTestResult.connected ? t('settings.imapConnected') : t('settings.imapConnectFailed')}</strong>
             {imapTestResult.error && (
               <div style={{ marginTop: '0.5rem' }}>{imapTestResult.error}</div>
             )}
             {imapTestResult.unseen_count !== undefined && (
               <div style={{ marginTop: '0.5rem' }}>
-                Unseen emails in {imapTestResult.folder}: <strong>{imapTestResult.unseen_count}</strong>
+                {t('settings.imapUnseenLabel', { folder: imapTestResult.folder })} <strong>{imapTestResult.unseen_count}</strong>
               </div>
             )}
             {imapTestResult.preview && imapTestResult.preview.length > 0 && (
               <div style={{ marginTop: '0.5rem' }}>
-                <strong>Preview (first 10):</strong>
+                <strong>{t('settings.imapPreview')}</strong>
                 <table style={{ width: '100%', marginTop: '0.5rem', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid #ccc' }}>
-                      <th style={{ textAlign: 'left', padding: '4px' }}>From</th>
-                      <th style={{ textAlign: 'left', padding: '4px' }}>Subject</th>
-                      <th style={{ textAlign: 'left', padding: '4px' }}>Rule Tag</th>
+                      <th style={{ textAlign: 'left', padding: '4px' }}>{t('settings.imapFrom')}</th>
+                      <th style={{ textAlign: 'left', padding: '4px' }}>{t('settings.imapSubject')}</th>
+                      <th style={{ textAlign: 'left', padding: '4px' }}>{t('settings.imapRuleTag')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1683,31 +1905,30 @@ export const SettingsPage: React.FC = () => {
 </CollapsibleCard>
 
       {/* Seed Demo Data */}
-<CollapsibleCard title="Demo Data" defaultOpen={false}>
+<CollapsibleCard title={t('settings.demoTitle')} defaultOpen={false}>
         <p style={{ color: '#7f8c8d', marginBottom: '1rem' }}>
-          Populate the system with sample CMDB types, configuration items, services, knowledge base articles, and forms for testing.
-          This is idempotent — existing records are preserved.
+          {t('settings.demoHint')}
         </p>
         <button
           className="btn btn-primary"
           onClick={handleSeedDemoData}
           disabled={seedingDemo}
         >
-          {seedingDemo ? 'Seeding...' : 'Seed Demo Data'}
+          {seedingDemo ? t('settings.demoSeeding') : t('settings.demoSeed')}
         </button>
         {seedResult && (
           <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: '#d4edda', borderRadius: '4px' }}>
-            <strong>Demo data seeded successfully!</strong>
+            <strong>{t('settings.demoSeeded')}</strong>
             <div style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
-              Categories: {seedResult.categories} | Services: {seedResult.services} | Groups: {seedResult.groups} |{' '}
-              CI Types: {seedResult.ci_types} | KB Articles: {seedResult.kb_articles_created} |{' '}
-              Demo Form ID: {seedResult.demo_form_id || '—'}
+              {t('settings.demoCategories')}: {seedResult.categories} | {t('settings.demoServices')}: {seedResult.services} | {t('settings.demoGroups')}: {seedResult.groups} |{' '}
+              {t('settings.demoCiTypes')}: {seedResult.ci_types} | {t('settings.demoKbArticles')}: {seedResult.kb_articles_created} |{' '}
+              {t('settings.demoFormId')}: {seedResult.demo_form_id || '—'}
             </div>
           </div>
         )}
         {seedError && (
           <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: '#f8d7da', borderRadius: '4px' }}>
-            <strong>Error:</strong> {seedError}
+            <strong>{t('settings.demoError')}</strong> {seedError}
           </div>
         )}
 </CollapsibleCard>

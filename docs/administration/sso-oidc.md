@@ -15,8 +15,9 @@ Keycloak, Auth0 and others. OIDC uses the authorization code flow.
 - On first login, a local account can be created automatically (auto-provisioning).
 - Existing local accounts are matched by email address and bound to the OIDC
   provider subject (`sub`).
-- Local password login, LDAP, and MFA stay available. SAML is not implemented;
-  OIDC is the supported SSO protocol.
+- Local password login, LDAP, MFA and SAML 2.0 stay available. SAML 2.0 is
+  documented in [Single Sign-On with SAML 2.0](./sso-saml.md); OIDC and SAML can
+  be enabled at the same time.
 
 ---
 
@@ -104,6 +105,7 @@ the login page.
 
 ## Related Documentation
 
+- [Single Sign-On with SAML 2.0](./sso-saml.md)
 - [User Management](./user-management.md)
 - [LDAP Integration](./ldap-integration.md)
 - [Table and Field Security](./table-field-security.md)

@@ -515,7 +515,7 @@ export const LoginForm: React.FC = () => {
                 type="button"
                 className="btn btn-secondary"
                 style={{ width: '100%', marginBottom: '0.5rem' }}
-                onClick={() => { window.location.href = `${API_URL}/auth/oidc/login` }}
+                onClick={() => { window.location.href = `${API_URL}/auth/${provider.id}/login` }}
               >
                 {t('sso.signInWith', { provider: provider.label })}
               </button>

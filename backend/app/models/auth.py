@@ -63,6 +63,8 @@ class User(Base):
     mfa_last_used_counter = Column(Integer, nullable=True)
     # T3.4: OIDC subject ("sub") bound to this account on first SSO login.
     oidc_subject = Column(String(255), nullable=True, index=True)
+    # T3.4: SAML NameID bound to this account on first SAML SSO login.
+    saml_subject = Column(String(255), nullable=True, index=True)
     ldap_dn = Column(String(500))  # For LDAP integration
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

@@ -163,7 +163,7 @@ secret are treated as not enrolled at login.
 
 OIDC single sign-on (Google, Microsoft, Okta, Keycloak and others) is configured
 under **Admin → Settings → Single Sign-On (OIDC)**. See
-[Single Sign-On with OIDC](./sso-oidc.md).
+[Single Sign-On with OIDC](./sso-oidc.md) or [Single Sign-On with SAML 2.0](./sso-saml.md).
 
 ### LDAP Authentication
 
@@ -222,6 +222,7 @@ If LDAP is configured, users can authenticate with LDAP credentials.
 ## Related Documentation
 
 - [Single Sign-On with OIDC](./sso-oidc.md)
+- [Single Sign-On with SAML 2.0](./sso-saml.md)
 - [LDAP Integration](./ldap-integration.md)
 - [Table and Field Security](./table-field-security.md)
 - [Production Security](../deployment/production.md)

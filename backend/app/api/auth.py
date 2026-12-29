@@ -10,7 +10,7 @@ from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
-from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, Body
+from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, Body, Form
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.services import mfa_service, oidc_service
+from app.services import mfa_service, oidc_service, saml_service
 from app.services.auth_service import (
     auth_service,
     pwd_context,
@@ -542,7 +542,7 @@ def _sso_error_redirect(message: str) -> RedirectResponse:
 @router.get("/auth/sso/providers")
 async def list_sso_providers():
     """Public list of enabled SSO providers for the login page."""
-    return {"providers": oidc_service.public_providers()}
+    return {"providers": oidc_service.public_providers() + saml_service.public_providers()}
 
 
 @router.get("/auth/oidc/login")
@@ -652,6 +652,101 @@ async def oidc_exchange(data: dict = Body(...), db: AsyncSession = Depends(get_d
     if jti:
         await auth_service.revoke_token(db, jti, reason="oidc_exchange")
     return await _issue_login_tokens(db, user)
+
+
+# ---------------------------------------------------------------------------
+# T3.4: SAML 2.0 single sign-on (SP-initiated, HTTP-POST response)
+# ---------------------------------------------------------------------------
+
+def _saml_frontend_base() -> str:
+    return (settings.saml_frontend_url or settings.oidc_frontend_url or "").strip().rstrip("/")
+
+
+def _saml_error_redirect(message: str) -> RedirectResponse:
+    base = _saml_frontend_base()
+    return RedirectResponse(
+        url=f"{base}/sso-callback?error={quote(message)}", status_code=302
+    )
+
+
+@router.get("/auth/saml/login")
+async def saml_login(request: Request):
+    """Start SAML login: redirect the browser to the IdP SSO URL."""
+    if not saml_service.is_enabled():
+        raise HTTPException(status_code=400, detail="SAML single sign-on is not enabled")
+    base = str(request.base_url).rstrip("/")
+    acs = saml_service.acs_url(base)
+    request_id = "_" + secrets.token_hex(16)
+    relay_state = auth_service.create_access_token(
+        {
+            "type": "saml_state",
+            "request_id": request_id,
+            "acs_url": acs,
+            "nonce": secrets.token_urlsafe(16),
+        },
+        expires_delta=timedelta(minutes=10),
+    )
+    url = saml_service.build_authn_request(
+        settings.saml_idp_sso_url,
+        saml_service.sp_entity_id(),
+        acs,
+        request_id,
+        relay_state,
+    )
+    return RedirectResponse(url=url, status_code=302)
+
+
+@router.post("/auth/saml/acs")
+async def saml_acs(
+    request: Request,
+    SAMLResponse: str = Form(...),
+    RelayState: Optional[str] = Form(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Handle the IdP's SAML Response POST, verify it, sign the user in."""
+    if not saml_service.is_enabled():
+        raise HTTPException(status_code=400, detail="SAML single sign-on is not enabled")
+    if not RelayState:
+        return _saml_error_redirect("Missing SAML RelayState")
+    state_payload = auth_service.decode_token(RelayState)
+    if not state_payload or state_payload.get("type") != "saml_state":
+        return _saml_error_redirect("Invalid or expired SSO state")
+    if await auth_service.is_token_revoked(db, state_payload.get("jti"), state_payload):
+        return _saml_error_redirect("Invalid or expired SSO state")
+
+    base = str(request.base_url).rstrip("/")
+    acs = state_payload.get("acs_url") or saml_service.acs_url(base)
+    try:
+        claims = saml_service.verify_response(
+            SAMLResponse,
+            settings.saml_idp_x509_cert,
+            saml_service.sp_entity_id(),
+            acs,
+            expected_request_id=state_payload.get("request_id"),
+        )
+        user = await saml_service.resolve_or_provision_user(db, claims)
+    except (PermissionError, ValueError) as exc:
+        return _saml_error_redirect(str(exc))
+    except Exception:  # noqa: BLE001 - surfaced to the browser as a generic error
+        logger.exception("SAML login failed")
+        return _saml_error_redirect("SAML login failed")
+
+    jti = state_payload.get("jti")
+    if jti:
+        await auth_service.revoke_token(db, jti, reason="saml_state")
+    user.last_login = datetime.utcnow()
+    await db.commit()
+
+    # Short-lived one-time exchange token: the SPA trades it for normal tokens via
+    # POST /auth/oidc/exchange (shared SSO exchange endpoint). Revoked on first use.
+    exchange = auth_service.create_access_token(
+        {"sub": str(user.id), "type": "oidc_exchange"},
+        expires_delta=timedelta(minutes=2),
+    )
+    base_front = _saml_frontend_base()
+    return RedirectResponse(
+        url=f"{base_front}/sso-callback?code={quote(exchange)}", status_code=302
+    )
 
 
 @router.post("/auth/logout")

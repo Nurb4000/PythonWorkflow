@@ -137,9 +137,9 @@ describe('Shared components and Settings sections i18n (N16)', () => {
   })
 
   it('translates the shared-component and Settings-section dictionaries', () => {
-    for (const prefix of ['formRenderer.', 'marketplaceFlow.', 'dateTarget.', 'queryBuilder.']) {
+    for (const prefix of ['formRenderer.', 'marketplaceFlow.', 'dateTarget.', 'queryBuilder.', 'branding.', 'ciDependencyGraph.', 'customFieldsEditor.', 'reportCharts.', 'runsTable.', 'scheduleManager.', 'taskDashboard.']) {
       const keys = Object.keys(en).filter((key) => key.startsWith(prefix))
-      expect(keys.length, prefix).toBeGreaterThan(3)
+      expect(keys.length, prefix).toBeGreaterThan(0)
       for (const key of keys) {
         expect(de[key], `de missing ${key}`).toBeTruthy()
       }
@@ -150,6 +150,11 @@ describe('Shared components and Settings sections i18n (N16)', () => {
     expect(translate('de', 'settings.brandingTitle')).toBe('Branding')
     expect(translate('de', 'settings.offeringsTitle')).toBe('Angebots-Banner')
     expect(translate('de', 'formRenderer.submit')).toBe('Absenden')
+    for (const prefix of ['sso.saml', 'settings.marketplaceCategories', 'settings.priority', 'settings.imap', 'settings.demo']) {
+      expect(Object.keys(en).filter((key) => key.startsWith(prefix)).length, prefix).toBeGreaterThan(1)
+    }
+    expect(translate('de', 'sso.samlTitle')).toBe('Single Sign-On (SAML)')
+    expect(translate('de', 'settings.imapPreview')).toBe('Vorschau (erste 10):')
   })
 
   it('renders QueryBuilder labels in German and English', () => {
