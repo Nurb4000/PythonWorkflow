@@ -57,6 +57,16 @@ Create → Active → Deactivated → Deleted (soft)
    - Group memberships (optional)
 4. Click **Create**
 
+### Resetting a Forgotten Password
+
+Users can reset their own password without an admin:
+
+1. On the login page, click **Forgot password?**
+2. Enter the account email address (or username) and click **Send reset link**
+3. Open the link in the email (valid for 1 hour) and set a new password
+
+On success, the old password stops working, all active sessions and API tokens for that user are revoked, and the reset link can not be used again. The request form always shows the same message, so it does not reveal whether an account exists. Email delivery needs SMTP configured in Settings; without it, an admin can still set a password in Admin → Users → Edit user.
+
 ### Editing a User
 
 1. Find user in list

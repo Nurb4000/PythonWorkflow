@@ -32,6 +32,7 @@ interface FormField {
   // Lookup configuration
   lookup_config?: {
     target_type?: 'users' | 'ci_items' | 'custom'
+    ci_type_key?: string  // required for ci_items target, e.g. 'server'
     search_field?: string  // e.g., 'username', 'name', 'custom_field'
     display_field?: string  // e.g., 'full_name', 'name'
     result_fields?: string[]  // Fields to pull into form (e.g., ['email', 'phone'])
@@ -100,6 +101,7 @@ const FIELD_TYPES = [
   { value: 'textarea', labelKey: 'formDesigner.typeTextarea' },
   { value: 'select', labelKey: 'formDesigner.typeSelect' },
   { value: 'file', labelKey: 'formDesigner.typeFile' },
+  { value: 'lookup', labelKey: 'formDesigner.typeLookup' },
   { value: 'info', labelKey: 'formDesigner.typeInfo' },
 ]
 
@@ -996,7 +998,20 @@ export const FormDesigner: React.FC = () => {
                         <select
                           className="form-select"
                           value={field.type}
-                          onChange={(e) => handleUpdateField(index, { type: e.target.value as any })}
+                          onChange={(e) => {
+                            const newType = e.target.value as any
+                            const updates: Partial<FormField> = { type: newType }
+                            if (newType === 'lookup' && !field.lookup_config) {
+                              updates.lookup_config = {
+                                target_type: 'users',
+                                search_field: 'username',
+                                display_field: 'full_name',
+                                auto_fill: false,
+                                result_fields: []
+                              }
+                            }
+                            handleUpdateField(index, updates)
+                          }}
                           style={{ flex: 1 }}
                         >
                           {FIELD_TYPES.map(ft => <option key={ft.value} value={ft.value}>{t(ft.labelKey)}</option>)}
@@ -1007,6 +1022,21 @@ export const FormDesigner: React.FC = () => {
                       {field.type === 'lookup' && field.lookup_config && (
                         <div style={{ marginTop: '0.5rem', padding: '0.75rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px', gridColumn: '1 / -1' }}>
                           <h5 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>{t('formDesigner.lookupConfig')}</h5>
+
+                          {field.lookup_config.target_type === 'ci_items' && (
+                            <div className="form-group" style={{ marginBottom: '0.5rem' }}>
+                              <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.ciTypeKey')}</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                value={field.lookup_config.ci_type_key || ''}
+                                onChange={(e) => handleUpdateField(index, {
+                                  lookup_config: { ...field.lookup_config, ci_type_key: e.target.value }
+                                })}
+                                placeholder={t('formDesigner.ciTypeKeyPlaceholder')}
+                              />
+                            </div>
+                          )}
                           
                           <div className="grid grid-2" style={{ marginBottom: '0.5rem' }}>
                             <div className="form-group" style={{ marginBottom: 0 }}>

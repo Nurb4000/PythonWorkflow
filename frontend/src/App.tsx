@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-r
 import axios from 'axios'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { notificationApi } from './services/api'
-import { AuthProvider, useAuth, LoginForm, RegisterForm, roleDefaultPath } from './components/Auth'
+import { AuthProvider, useAuth, LoginForm, RegisterForm, ForgotPasswordForm, ResetPasswordForm, roleDefaultPath } from './components/Auth'
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
@@ -597,6 +597,8 @@ const AppContent: React.FC = () => {
         <Route path="/login" element={<PublicRoute><LoginForm /></PublicRoute>} />
         <Route path="/sso-callback" element={<SsoCallback />} />
         <Route path="/register" element={<SetupCheck><RegisterForm /></SetupCheck>} />
+        <Route path="/forgot-password" element={<ForgotPasswordForm />} />
+        <Route path="/reset-password" element={<ResetPasswordForm />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
@@ -608,6 +610,8 @@ const AppContent: React.FC = () => {
       
       <main className="main-content">
         <Routes>
+          <Route path="/forgot-password" element={<ForgotPasswordForm />} />
+          <Route path="/reset-password" element={<ResetPasswordForm />} />
           <Route path="/" element={<ProtectedRoute><RoleDefault /></ProtectedRoute>} />
           <Route path="/workflows" element={<ProtectedRoute><WorkflowList /></ProtectedRoute>} />
           <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowDetail /></ProtectedRoute>} />

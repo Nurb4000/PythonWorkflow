@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { BrandingHeader } from './Branding'
 import { useTranslation } from '../i18n'
@@ -499,6 +499,9 @@ export const LoginForm: React.FC = () => {
                 required
               />
             </div>
+            <div style={{ textAlign: 'right', marginBottom: '0.75rem' }}>
+              <Link to="/forgot-password" style={{ fontSize: '0.85rem' }}>{t('auth.forgotPassword')}</Link>
+            </div>
           <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
             {loading ? t('auth.loggingIn') : t('auth.login')}
           </button>
@@ -617,6 +620,150 @@ export const RegisterForm: React.FC = () => {
             {t('auth.register')}
           </button>
         </form>
+      </div>
+    </div>
+  )
+}
+
+export const ForgotPasswordForm: React.FC = () => {
+  const { t } = useTranslation()
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await axios.post(`${API_URL}/auth/forgot-password`, { email })
+      setSent(true)
+    } catch {
+      setError(t('auth.forgotFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div style={{ maxWidth: '400px', margin: '2rem auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <LanguageSelector compact />
+      </div>
+      <BrandingHeader subtitle={t('auth.forgotTitle')} />
+      <div className="card">
+        <h2 className="card-title">{t('auth.forgotTitle')}</h2>
+        {error && <div className="error">{error}</div>}
+        {sent ? (
+          <>
+            <p>{t('auth.forgotSent')}</p>
+            <Link to="/login" className="btn btn-secondary" style={{ width: '100%' }}>{t('auth.backToLogin')}</Link>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <p style={{ marginTop: 0 }}>{t('auth.forgotHint')}</p>
+            <div className="form-group">
+              <label className="form-label">{t('auth.email')}</label>
+              <input
+                type="email"
+                className="form-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+              {loading ? t('auth.forgotSending') : t('auth.forgotSubmit')}
+            </button>
+            <Link to="/login" style={{ display: 'block', textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem' }}>
+              {t('auth.backToLogin')}
+            </Link>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export const ResetPasswordForm: React.FC = () => {
+  const { t } = useTranslation()
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token') || ''
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (newPassword !== confirmPassword) {
+      setError(t('auth.resetMismatch'))
+      return
+    }
+    setLoading(true)
+    try {
+      await axios.post(`${API_URL}/auth/reset-password`, { token, new_password: newPassword })
+      setSuccess(true)
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setError(typeof detail === 'string' && detail ? detail : t('auth.resetFailed'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div style={{ maxWidth: '400px', margin: '2rem auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <LanguageSelector compact />
+      </div>
+      <BrandingHeader subtitle={t('auth.resetTitle')} />
+      <div className="card">
+        <h2 className="card-title">{t('auth.resetTitle')}</h2>
+        {error && <div className="error">{error}</div>}
+        {success ? (
+          <>
+            <p>{t('auth.resetSuccess')}</p>
+            <Link to="/login" className="btn btn-primary" style={{ width: '100%' }}>{t('auth.backToLogin')}</Link>
+          </>
+        ) : !token ? (
+          <>
+            <p>{t('auth.resetMissingToken')}</p>
+            <Link to="/login" className="btn btn-secondary" style={{ width: '100%' }}>{t('auth.backToLogin')}</Link>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label className="form-label">{t('auth.resetNewPassword')}</label>
+              <input
+                type="password"
+                className="form-input"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('auth.resetConfirmPassword')}</label>
+              <input
+                type="password"
+                className="form-input"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+              {loading ? t('auth.resetSubmitting') : t('auth.resetSubmit')}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   )

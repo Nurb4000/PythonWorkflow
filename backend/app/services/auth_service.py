@@ -353,6 +353,18 @@ class AuthService:
             expires_delta=timedelta(hours=24),
         )
 
+    def create_password_reset_token(self, user_id: int) -> str:
+        """Create a short-lived JWT used to set a new password after a reset request.
+
+        Carries ``sub`` (user id) and ``type=password_reset``. The token becomes
+        invalid after use because a successful reset updates ``password_changed_at``
+        and :func:`is_password_reset_token_fresh` rejects tokens issued before it.
+        """
+        return self.create_access_token(
+            {"sub": str(user_id), "type": "password_reset"},
+            expires_delta=timedelta(hours=1),
+        )
+
     def decode_token(self, token: str) -> Optional[dict]:
         """Pure JWT decode (signature + expiry). No revocation check.
 

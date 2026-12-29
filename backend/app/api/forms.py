@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File a
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 from app.core.database import get_db
 from app.services.form_service import form_service
 from app.services.auth_service import auth_service
@@ -385,6 +385,82 @@ async def get_form_reference_options(
     return {"options": options}
 
 
+@router.get("/forms/{form_id}/lookup-options")
+async def get_form_lookup_options(
+    form_id: int,
+    field: str = Query(..., description="Lookup field name in the form schema"),
+    q: str = Query("", description="Search text"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Search choices for a lookup field of this form.
+
+    Any signed-in user may call this for a field that the form itself defines as
+    ``type: lookup``. That lets portal users pick a record without access to the
+    free lookup directory endpoints (which stay limited to admin/developer/staff).
+    Each result carries ``label`` (shown in the picker) and ``value`` (the text
+    stored in the form, which the submit handler resolves to the record id).
+    """
+    from app.services.lookup_service import lookup_service
+
+    form = await form_service.get_form(db, form_id)
+    if not form:
+        raise HTTPException(status_code=404, detail="Form not found")
+
+    properties = (form.schema_json or {}).get("properties", {})
+    field_def = properties.get(field)
+    if (
+        not isinstance(field_def, dict)
+        or field_def.get("type") != "lookup"
+        or not isinstance(field_def.get("lookup_config"), dict)
+    ):
+        raise HTTPException(status_code=400, detail="Field is not a lookup field")
+
+    lookup_config = field_def["lookup_config"]
+    query = (q or "").strip()
+    if not query:
+        return {"results": []}
+
+    target_type = lookup_config.get("target_type", "users")
+    display_field = lookup_config.get("display_field") or ""
+    results: List[Dict[str, Any]] = []
+
+    if target_type == "users":
+        search_field = lookup_config.get("search_field") or "username"
+        users = await lookup_service.lookup_users(db, search_field, query, 10)
+        for row in users:
+            label = (
+                (row.get(display_field) if display_field else None)
+                or row.get("full_name")
+                or row.get("username")
+                or row.get("email")
+                or str(row.get("id"))
+            )
+            # Username is unique and lookup_users always matches it.
+            value = row.get("username") or str(row.get("id"))
+            results.append({"id": row.get("id"), "label": str(label), "value": str(value)})
+    elif target_type == "ci_items":
+        ci_type_key = lookup_config.get("ci_type_key") or ""
+        if not ci_type_key:
+            return {"results": []}
+        search_field = lookup_config.get("search_field") or "name"
+        items = await lookup_service.lookup_ci_items(db, ci_type_key, search_field, query, 10)
+        for row in items:
+            ci_data = row.get("ci_data") or {}
+            label = (
+                (ci_data.get(display_field) if display_field else None)
+                or row.get("name")
+                or str(row.get("id"))
+            )
+            raw = ci_data.get(search_field) if search_field else None
+            if raw is None and search_field == "name":
+                raw = row.get("name")
+            value = str(raw) if raw is not None else (row.get("name") or str(row.get("id")))
+            results.append({"id": row.get("id"), "label": str(label), "value": value})
+
+    return {"results": results}
+
+
 @router.put("/forms/{form_id}")
 async def update_form(
     form_id: int,
@@ -480,7 +556,9 @@ async def submit_form(
                                 result_fields = field_def["lookup_config"].get("result_fields", [])
                                 extracted = await lookup_service.extract_result_fields(lookup_result, result_fields)
                                 for rf in result_fields:
-                                    if rf in extracted and rf not in data:
+                                    # Fill target fields that are missing or left empty
+                                    # by the form renderer (all fields start as "").
+                                    if rf in extracted and not data.get(rf):
                                         data[rf] = extracted[rf]
         
         submission = await form_service.submit_form(db, form_id, data, current_user.id)

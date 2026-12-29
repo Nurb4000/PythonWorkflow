@@ -128,6 +128,9 @@ export const authApi = {
     api.put(`/auth/users/${userId}/groups`, groupIds),
   changePassword: (data: { old_password: string; new_password: string }) =>
     api.put('/auth/me/password', data),
+  forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (token: string, new_password: string) =>
+    api.post('/auth/reset-password', { token, new_password }),
   listApiTokens: (userId: number) => api.get(`/auth/${userId}/tokens`),
   createApiToken: (userId: number, name: string, permissions: string[]) => {
     const params = new URLSearchParams()

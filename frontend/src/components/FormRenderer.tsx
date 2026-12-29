@@ -24,6 +24,137 @@ interface FormField {
   display_size?: string
   content?: string
   text_align?: string
+  lookup_config?: {
+    target_type?: string
+    search_field?: string
+    display_field?: string
+    ci_type_key?: string
+    auto_fill?: boolean
+    result_fields?: string[]
+  }
+}
+
+interface LookupOption {
+  id: number | string
+  label: string
+  value: string
+}
+
+const LookupFieldInput: React.FC<{
+  formId: number
+  fieldName: string
+  value: any
+  onChange: (value: string) => void
+  disabled?: boolean
+  required?: boolean
+}> = ({ formId, fieldName, value, onChange, disabled, required }) => {
+  const { t } = useTranslation()
+  const [query, setQuery] = useState(value ? String(value) : '')
+  const [options, setOptions] = useState<LookupOption[]>([])
+  const [loading, setLoading] = useState(false)
+  const [open, setOpen] = useState(false)
+  // Text of the chosen option, so picking it does not start a new search.
+  const chosenLabel = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    if (value && !query) setQuery(String(value))
+  }, [value])
+
+  React.useEffect(() => {
+    const q = query.trim()
+    if (disabled || q.length < 2 || q === chosenLabel.current) return
+    let cancelled = false
+    const handle = setTimeout(async () => {
+      setLoading(true)
+      try {
+        const token = localStorage.getItem('token')
+        const res = await axios.get(`${API_URL}/forms/${formId}/lookup-options`, {
+          params: { field: fieldName, q },
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (cancelled) return
+        setOptions(res.data?.results || [])
+        setOpen(true)
+      } catch {
+        if (!cancelled) {
+          setOptions([])
+          setOpen(false)
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(handle)
+    }
+  }, [query, disabled, formId, fieldName])
+
+  const choose = (opt: LookupOption) => {
+    chosenLabel.current = opt.label
+    setQuery(opt.label)
+    setOpen(false)
+    setOptions([])
+    onChange(opt.value)
+  }
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <input
+        type="text"
+        className="form-input"
+        value={query}
+        onChange={(e) => {
+          const v = e.target.value
+          chosenLabel.current = null
+          setQuery(v)
+          onChange(v)
+          if (v.trim().length < 2) {
+            setOptions([])
+            setOpen(false)
+          }
+        }}
+        onFocus={() => { if (options.length) setOpen(true) }}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        placeholder={t('formRenderer.lookupPlaceholder')}
+        disabled={disabled}
+        required={required}
+        autoComplete="off"
+      />
+      {loading && <small style={{ color: 'var(--text-muted)' }}>{t('formRenderer.lookupSearching')}</small>}
+      {open && (
+        <div
+          role="listbox"
+          style={{
+            position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20,
+            background: 'var(--surface)', border: '1px solid var(--border)',
+            borderRadius: '6px', marginTop: '2px', maxHeight: '220px', overflowY: 'auto',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
+          }}
+        >
+          {options.length === 0 ? (
+            <div style={{ padding: '0.5rem 0.75rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              {t('formRenderer.lookupNoMatches')}
+            </div>
+          ) : options.map(opt => (
+            <button
+              key={`${opt.id}-${opt.value}`}
+              type="button"
+              role="option"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(opt)}
+              style={{
+                display: 'block', width: '100%', textAlign: 'left', padding: '0.5rem 0.75rem',
+                background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer'
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 interface FormSchema {
@@ -247,7 +378,16 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           {field.required && <span style={{ color: 'red' }}> *</span>}
         </label>
 
-        {field.type === 'textarea' ? (
+        {field.type === 'lookup' ? (
+          <LookupFieldInput
+            formId={formId}
+            fieldName={key}
+            value={formData[key]}
+            onChange={(v) => handleInputChange(key, v)}
+            disabled={readOnly}
+            required={field.required}
+          />
+        ) : field.type === 'textarea' ? (
           <textarea
             className="form-textarea"
             value={formData[key] || ''}

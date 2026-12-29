@@ -15,10 +15,10 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select, update, func
 from sqlalchemy.orm import selectinload
 from typing import Optional, List
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -1048,6 +1048,118 @@ async def verify_email(
     user.is_verified = True
     await db.commit()
     return {"message": "Email verified successfully"}
+
+
+# Self-service password reset. The response is always the same so the endpoint
+# cannot be used to find out if an email address or username exists.
+PASSWORD_RESET_REQUEST_MESSAGE = (
+    "If an account with that email exists, a reset link has been sent. Check your inbox."
+)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+def _password_reset_token_is_fresh(payload: dict, user: User) -> bool:
+    """True when the reset token was issued after the last password change."""
+    changed_at = getattr(user, "password_changed_at", None)
+    if changed_at is None:
+        return True
+    iat = payload.get("iat")
+    if iat is None:
+        return False
+    iat_dt = datetime.fromtimestamp(int(iat), tz=timezone.utc)
+    return iat_dt >= _as_aware(changed_at)
+
+
+@router.post("/auth/forgot-password")
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Send a one-hour password reset link to the email (or username) given.
+
+    Always returns the same generic message, even for unknown or inactive
+    accounts, so callers cannot enumerate users. Email delivery is best effort.
+    """
+    identifier = (body.email or "").strip()
+    if identifier:
+        stmt = select(User).where(
+            (func.lower(User.email) == identifier.lower())
+            | (User.username == identifier)
+        )
+        result = await db.execute(stmt)
+        user = result.scalars().first()
+        if user is not None and user.is_active:
+            token = auth_service.create_password_reset_token(user.id)
+            parsed_url = urlparse(str(request.url))
+            base = f"{parsed_url.scheme}://{parsed_url.netloc}"
+            # The reset page lives in the frontend. Prefer the browser Origin
+            # header (set by the frontend API call); fall back to the API host.
+            origin = (request.headers.get("origin") or "").strip().rstrip("/")
+            frontend_base = origin or base
+            reset_link = f"{frontend_base}/reset-password?token={quote(token)}"
+            try:
+                from app.services.email_service import send_email
+                send_email(
+                    to=user.email,
+                    subject="Reset your PythonWorkflow password",
+                    body=(
+                        "We received a request to reset your password.\n\n"
+                        f"Open this link to set a new password:\n\n{reset_link}\n\n"
+                        "This link expires in 1 hour. If you did not ask for a reset, "
+                        "you can ignore this email."
+                    ),
+                )
+            except Exception as exc:  # never reveal delivery state to the caller
+                logger.warning("Failed to send password reset email to %s: %s", user.email, exc)
+    return {"message": PASSWORD_RESET_REQUEST_MESSAGE}
+
+
+@router.post("/auth/reset-password")
+async def reset_password(
+    body: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Set a new password with a reset token from the emailed link.
+
+    The token is single use: a successful reset updates ``password_changed_at``
+    and any token issued before that moment is rejected. All refresh tokens and
+    API tokens are revoked, and a bootstrapped admin password is retired.
+    """
+    payload = auth_service.decode_token(body.token or "")
+    if not payload or payload.get("type") != "password_reset":
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    user_id = payload.get("sub")
+    try:
+        user = await auth_service.get_user_by_id(db, int(user_id))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    if user is None or not user.is_active or not _password_reset_token_is_fresh(payload, user):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+
+    try:
+        policy = await load_password_policy(db)
+        validate_password(body.new_password, policy)
+    except PasswordPolicyError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    user.password_hash = pwd_context.hash(body.new_password)
+    user.password_changed_at = _utcnow()
+    await auth_service.revoke_all_user_refresh_tokens(db, user.id)
+    await db.execute(
+        update(APIToken).where(APIToken.user_id == user.id).values(is_active=False)
+    )
+    await _clear_bootstrap_password(db, user)
+    await db.commit()
+    return {"message": "Password reset successfully"}
 
 
 @router.get("/auth/me")
