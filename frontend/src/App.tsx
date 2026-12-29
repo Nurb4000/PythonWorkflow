@@ -285,9 +285,32 @@ const Navbar: React.FC = () => {
   const [showSessionsModal, setShowSessionsModal] = useState(false)
   const [showMfaModal, setShowMfaModal] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
   const [pwdForm, setPwdForm] = useState({ old_password: '', new_password: '', confirm_password: '' })
   const [pwdMsg, setPwdMsg] = useState('')
   const [pwdLoading, setPwdLoading] = useState(false)
+
+  // Close the user menu on outside click, touch, or Escape.
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const handler = (e: Event) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    document.addEventListener('touchstart', handler)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('touchstart', handler)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [userMenuOpen])
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -368,27 +391,63 @@ const Navbar: React.FC = () => {
         <div className="nav-user-controls">
           <NotificationBell />
           <TenantSwitcher />
-          <span style={{ opacity: 0.8, fontSize: '0.9rem' }}>
-            {user.full_name || user.username} ({user.role})
-          </span>
-          <button onClick={() => setShowPwdModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
-            {t('nav.changePassword')}
-          </button>
-          <button onClick={() => setShowMfaModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
-            {t('mfa.button')}
-          </button>
-          <button onClick={() => setShowSessionsModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
-            {t('nav.sessions')}
-          </button>
-          <span style={{ marginLeft: '0.25rem' }}>
-            <LanguageSelector compact />
-          </span>
-          <span style={{ marginLeft: '0.25rem' }}>
-            <ThemeToggle compact />
-          </span>
-          <button onClick={logout} className="btn btn-sm btn-secondary">
-            {t('nav.logout')}
-          </button>
+          <div className="nav-user-menu" ref={userMenuRef}>
+            <button
+              type="button"
+              className="nav-dropdown-trigger"
+              aria-haspopup="true"
+              aria-expanded={userMenuOpen}
+              aria-controls="user-menu"
+              onClick={() => setUserMenuOpen((open) => !open)}
+            >
+              {user.full_name || user.username} ({user.role})
+              <span style={{ fontSize: '0.6rem' }}>{userMenuOpen ? '\u25b2' : '\u25bc'}</span>
+            </button>
+            {userMenuOpen && (
+              <div id="user-menu" className="nav-user-menu-panel" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="nav-user-menu-item"
+                  onClick={() => { setUserMenuOpen(false); setShowPwdModal(true) }}
+                >
+                  {t('nav.changePassword')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="nav-user-menu-item"
+                  onClick={() => { setUserMenuOpen(false); setShowMfaModal(true) }}
+                >
+                  {t('mfa.button')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="nav-user-menu-item"
+                  onClick={() => { setUserMenuOpen(false); setShowSessionsModal(true) }}
+                >
+                  {t('nav.sessions')}
+                </button>
+                <div className="nav-user-menu-divider" />
+                <div className="nav-user-menu-row">
+                  <LanguageSelector compact />
+                </div>
+                <div className="nav-user-menu-row">
+                  <ThemeToggle compact />
+                </div>
+                <div className="nav-user-menu-divider" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="nav-user-menu-item"
+                  onClick={() => { setUserMenuOpen(false); logout() }}
+                >
+                  {t('nav.logout')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

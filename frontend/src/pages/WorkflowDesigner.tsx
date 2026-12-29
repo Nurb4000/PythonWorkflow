@@ -764,6 +764,21 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     const newNodes: Node[] = []
     const newEdges: Edge[] = []
     const stepMap = new Map(steps.map((s: any) => [s.id, s]))
+    const toNum = (v: any) => (typeof v === 'string' ? Number(v) : v)
+
+    // Start node → explicitly configured outputs, or auto-connect to first step(s).
+    // The resolved list drives both the Start node's output handles and the
+    // start edges, so an auto-connected edge always has a handle to attach to.
+    const rawStartIds = isInspectorMode ? (opts.graphData!.start_step_ids || []) : (configDraft?.start_step_ids || [])
+    let startIds: number[] = rawStartIds
+      .map(toNum)
+      .filter((sid: number) => stepMap.has(sid))
+
+    // Fallback: if no start_step_ids configured, connect to steps at position 0
+    if (startIds.length === 0 && steps.length > 0) {
+      const firstSteps = steps.filter((s: any) => s.position === 0)
+      startIds = firstSteps.map((s: any) => s.id)
+    }
 
     // Build lookup maps for resolving user/group names on nodes
     const userLookup = new Map<number, string>()
@@ -786,7 +801,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       type: 'start',
       position: startPos,
       draggable: !readOnly,
-      data: { label: 'Start', startStepIds: isInspectorMode ? (opts.graphData!.start_step_ids || []) : (configDraft?.start_step_ids || []) }
+      data: { label: 'Start', startStepIds: startIds }
     })
 
     steps.forEach((step: any, index: number) => {
@@ -832,7 +847,6 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     })
 
     // Build edges from step definitions — connections are drawn ONLY from node settings
-    const toNum = (v: any) => (typeof v === 'string' ? Number(v) : v)
     const addEdgeFor = (stepId: number, sourceHandle: string, target: string | number, label: string, color: string, isTaken?: boolean) => {
       const numTarget = toNum(target)
       const targetId = numTarget === END_TARGET ? 'end' : `step-${numTarget}`
@@ -916,18 +930,6 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         })
       }
     })
-
-    // Start node → explicitly configured outputs, or auto-connect to first step(s)
-    const rawStartIds = isInspectorMode ? (opts.graphData!.start_step_ids || []) : (configDraft?.start_step_ids || [])
-    let startIds: number[] = rawStartIds
-      .map(toNum)
-      .filter((sid: number) => stepMap.has(sid))
-
-    // Fallback: if no start_step_ids configured, connect to steps at position 0
-    if (startIds.length === 0 && steps.length > 0) {
-      const firstSteps = steps.filter((s: any) => s.position === 0)
-      startIds = firstSteps.map((s: any) => s.id)
-    }
 
     startIds.forEach((sid, i) => {
       newEdges.push({

@@ -8,6 +8,11 @@ history and are not listed here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Workflow designer: missing Start line.** When a workflow had no saved `start_step_ids`, the designer auto-connected Start to the first step (position 0), but the Start node rendered no output handle for that auto edge, so React Flow dropped the line. The resolved start list now drives both the Start node handles and the start edges, in the designer and in the read-only run inspector. Refreshed all README screenshots with the fix.
+- **Navbar account controls moved into a user menu.** The top-right account actions (Change Password, MFA, Sessions, language, theme, Logout) are now hidden behind a menu that opens when the user name is selected; the bell and tenant switcher stay visible. The menu closes on item click, outside click, and Escape.
+
 ### Added
 
 - **README split into an overview with linked docs.** Shrunk `README.md` from 704 lines to a short overview (screenshots, summary, feature highlights, quick start, links). Moved detailed content into focused guides: API endpoint list to `docs/development/api-reference.md`; environment variables to `docs/deployment/configuration.md`; core engine and executor table to `docs/features/workflow-engine.md`; detailed security, tenancy, export policy, and field-permission rules to `docs/administration/security-and-tenancy.md`; task system and portal details to `docs/features/task-system.md`; completed development phases to `docs/development/project-history.md`; repository tree to the contributor guide. Updated cross-links and `backend/tests/test_readme_consistency.py` so overview facts stay pinned to README while endpoint and feature checks scan README plus `docs/`.
