@@ -16,7 +16,7 @@ The **Reporting System** provides tools for creating, scheduling, and exporting 
 | **SQL View Reports** | Based on auto-generated SQL VIEWs | Standard operational reports |
 | **Custom Reports** | User-defined queries via Data Explorer | Ad-hoc analysis |
 | **Scheduled Exports** | Automated CSV/JSON delivery | Regular stakeholder updates |
-| **Dashboard Cards** | Embedded report visualizations | Real-time monitoring |
+| **Dashboard Cards** | Saved dashboards with KPI cards from reports | Real-time monitoring |
 
 ---
 
@@ -134,7 +134,25 @@ render the result immediately in the same page.
 - Repeated labels are aggregated before charting. The first 50 raw rows remain available under **View raw rows**.
 - Execution uses the existing read-only report query; no report definition or database schema changes are needed.
 
-Dashboard-card embedding and scheduled delivery are not implemented yet; use the Report Builder results panel for charts today.
+---
+
+## Dashboards and KPI Cards (T2.2)
+
+Open **Admin → Dashboards** (`/admin/dashboards`) to save dashboards made of KPI
+cards. Each card runs a report definition and shows one value:
+
+| Metric | Value shown |
+|--------|-------------|
+| **Count rows** | Number of report rows |
+| **Sum / Average / Minimum / Maximum** | Numeric aggregate over the chosen field |
+| **First value / Last value** | First or last row value of the chosen field |
+
+- Card formats: **Number**, **Decimal (2 places)**, **Percent** (number with `%`), **Text**.
+- A card title is optional; if empty, the report name is used.
+- **Refresh** runs every card again. A broken card shows its own error and does not stop the other cards.
+- Dashboards and their cards are saved per tenant. Admin and developer roles can create, edit and delete dashboards; all signed-in users can view and run them.
+- Both the UI and the keys `dashboards.*` are translated in English and German.
+
 
 ---
 
@@ -166,6 +184,12 @@ Dashboard-card embedding and scheduled delivery are not implemented yet; use the
 | `DELETE` | `/{report_id}/schedule` | Delete the schedule (admin) |
 | `POST` | `/{report_id}/run-now` | Run the schedule immediately (admin) |
 | `GET` | `/{report_id}/history` | Paginated run history (admin) |
+| `GET` | `/reports/dashboards` | List saved dashboards |
+| `POST` | `/reports/dashboards` | Create a dashboard (admin/developer) |
+| `GET` | `/reports/dashboards/{id}` | Get a dashboard with its cards |
+| `PUT` | `/reports/dashboards/{id}` | Update a dashboard (admin/developer) |
+| `DELETE` | `/reports/dashboards/{id}` | Delete a dashboard (admin/developer) |
+| `POST` | `/reports/dashboards/{id}/execute` | Run all cards and return one value per card |
 
 `schedule_cron` and `export_format` remain on the report definition as legacy fields; scheduled deliveries are stored in the separate `scheduled_reports` table.
 

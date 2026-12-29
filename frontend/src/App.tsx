@@ -36,6 +36,7 @@ import { TenantAdminPage } from './pages/TenantAdminPage'
 import { BulkOperationsPage } from './pages/BulkOperationsPage'
 import { SearchPage } from './pages/SearchPage'
 import { ReportBuilder } from './pages/ReportBuilder'
+import { ReportDashboards } from './pages/ReportDashboards'
 import { DataMaintenanceConsole } from './pages/DataMaintenanceConsole'
 import { DataExplorer } from './pages/DataExplorer'
 import { WorkflowImportExport } from './pages/WorkflowImportExport'
@@ -164,6 +165,7 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/tenants" onClick={() => navigate('/admin/tenants')}>{t('nav.tenants')}</Link>
           <Link to="/admin/bulk-operations" onClick={() => navigate('/admin/bulk-operations')}>{t('nav.bulkOperations')}</Link>
           <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>{t('nav.reports')}</Link>
+          <Link to="/admin/dashboards" onClick={() => navigate('/admin/dashboards')}>{t('nav.dashboards')}</Link>
           <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>{t('nav.dataMaintenance')}</Link>
         </Dropdown>
       )}
@@ -561,6 +563,7 @@ const AppContent: React.FC = () => {
           <Route path="/admin/bulk-operations" element={<RoleRoute roles={['admin']}><BulkOperationsPage /></RoleRoute>} />
           <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
           <Route path="/admin/reports" element={<RoleRoute roles={['admin', 'developer']}><ReportBuilder /></RoleRoute>} />
+          <Route path="/admin/dashboards" element={<RoleRoute roles={['admin', 'developer']}><ReportDashboards /></RoleRoute>} />
           <Route path="/admin/data-maintenance" element={<RoleRoute roles={['admin']}><DataMaintenanceConsole /></RoleRoute>} />
           <Route path="/marketplace" element={<RoleRoute roles={['admin', 'developer']}><Marketplace /></RoleRoute>} />
           <Route path="/cmdb/types" element={<RoleRoute roles={['admin', 'developer', 'cmdb_manager']}><CITypeManager /></RoleRoute>} />
