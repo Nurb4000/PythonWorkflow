@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from '../i18n'
 
 export interface ColumnDef {
   key: string
@@ -21,8 +22,9 @@ export const RunsTable: React.FC<RunsTableProps> = ({
   columns,
   storageKey,
   actions,
-  emptyMessage = 'No records found'
+  emptyMessage
 }) => {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [showColMenu, setShowColMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -111,7 +113,7 @@ export const RunsTable: React.FC<RunsTableProps> = ({
           <input
             type="text"
             className="form-input table-toolbar-search"
-            placeholder="Search..."
+            placeholder={t('runsTable.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -120,7 +122,7 @@ export const RunsTable: React.FC<RunsTableProps> = ({
               className="btn btn-sm btn-secondary"
               onClick={() => setShowColMenu(!showColMenu)}
             >
-              Columns
+              {t('runsTable.columns')}
             </button>
             {showColMenu && (
               <div className="column-popover">
@@ -138,10 +140,12 @@ export const RunsTable: React.FC<RunsTableProps> = ({
             )}
           </div>
           <button className="btn btn-sm btn-primary" onClick={exportCsv}>
-            Export CSV
+            {t('runsTable.exportCsv')}
           </button>
           <span style={{ opacity: 0.7, fontSize: '0.85rem', marginLeft: '0.5rem' }}>
-            {filtered.length} of {rows.length} record{rows.length === 1 ? '' : 's'}
+            {rows.length === 1
+              ? t('runsTable.recordCountOne', { filtered: filtered.length, total: rows.length })
+              : t('runsTable.recordCount', { filtered: filtered.length, total: rows.length })}
           </span>
         </div>
       </div>
@@ -151,14 +155,14 @@ export const RunsTable: React.FC<RunsTableProps> = ({
           <thead>
             <tr>
               {visibleColumns.map(c => <th key={c.key}>{c.label}</th>)}
-              {actions && <th>Actions</th>}
+              {actions && <th>{t('runsTable.actions')}</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={colSpan} style={{ textAlign: 'center', padding: '2rem', opacity: 0.6 }}>
-                  {emptyMessage}
+                  {emptyMessage ?? t('runsTable.empty')}
                 </td>
               </tr>
             ) : (

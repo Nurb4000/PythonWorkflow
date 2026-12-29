@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from '../i18n'
 
 export interface TaskColumnDef {
   key: string
@@ -23,10 +24,11 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
   columns,
   storageKey,
   actions,
-  emptyMessage = 'No tasks found',
+  emptyMessage,
   statusFilter,
   onStatusChange
 }) => {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [showColMenu, setShowColMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -119,7 +121,7 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
           <input
             type="text"
             className="form-input table-toolbar-search"
-            placeholder="Search..."
+            placeholder={t('taskDashboard.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -129,12 +131,12 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
               value={statusFilter || ''}
               onChange={(e) => onStatusChange(e.target.value || null)}
             >
-              <option value="">All Statuses</option>
-              <option value="open">Open</option>
-              <option value="review">Review</option>
-              <option value="owned">Owned</option>
-              <option value="completed">Completed</option>
-              <option value="closed">Closed</option>
+              <option value="">{t('taskDashboard.allStatuses')}</option>
+              <option value="open">{t('taskDashboard.open')}</option>
+              <option value="review">{t('taskDashboard.review')}</option>
+              <option value="owned">{t('taskDashboard.owned')}</option>
+              <option value="completed">{t('taskDashboard.completed')}</option>
+              <option value="closed">{t('taskDashboard.closed')}</option>
             </select>
           )}
           <div style={{ position: 'relative' }} ref={menuRef}>
@@ -142,7 +144,7 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
               className="btn btn-sm btn-secondary"
               onClick={() => setShowColMenu(!showColMenu)}
             >
-              Columns
+              {t('taskDashboard.columns')}
             </button>
             {showColMenu && (
               <div className="column-popover">
@@ -160,10 +162,12 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
             )}
           </div>
           <button className="btn btn-sm btn-primary" onClick={exportCsv}>
-            Export CSV
+            {t('taskDashboard.exportCsv')}
           </button>
           <span style={{ opacity: 0.7, fontSize: '0.85rem', marginLeft: '0.5rem' }}>
-            {filtered.length} of {rows.length} task{rows.length === 1 ? '' : 's'}
+            {rows.length === 1
+              ? t('taskDashboard.taskCountOne', { filtered: filtered.length, total: rows.length })
+              : t('taskDashboard.taskCount', { filtered: filtered.length, total: rows.length })}
           </span>
         </div>
       </div>
@@ -173,14 +177,14 @@ export const TaskDashboard: React.FC<TaskDashboardProps> = ({
           <thead>
             <tr>
               {visibleColumns.map(c => <th key={c.key}>{c.label}</th>)}
-              {actions && <th>Actions</th>}
+              {actions && <th>{t('taskDashboard.actions')}</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={colSpan} style={{ textAlign: 'center', padding: '2rem', opacity: 0.6 }}>
-                  {emptyMessage}
+                  {emptyMessage ?? t('taskDashboard.empty')}
                 </td>
               </tr>
             ) : (

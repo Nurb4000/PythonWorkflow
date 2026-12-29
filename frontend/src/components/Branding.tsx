@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -59,10 +60,11 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
 export const BrandingHeader: React.FC<{ subtitle?: string }> = ({ subtitle }) => {
   const { branding } = useBranding()
+  const { t } = useTranslation()
   return (
     <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
       {branding.logo_url && (
-        <img src={branding.logo_url} alt={`${branding.system_name} logo`} className="brand-logo" />
+        <img src={branding.logo_url} alt={t('branding.logoAlt', { name: branding.system_name })} className="brand-logo" />
       )}
       <h1 style={{ margin: '0 0 0.25rem', fontSize: '1.5rem' }}>{branding.system_name}</h1>
       {subtitle && <p style={{ margin: 0, color: '#7f8c8d' }}>{subtitle}</p>}

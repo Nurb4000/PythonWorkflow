@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { dataFieldApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface CustomFieldDef {
   id: number
@@ -24,6 +25,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
   onChange,
   disabled = false
 }) => {
+  const { t } = useTranslation()
   const [values, setValues] = useState<Record<string, any>>({})
 
   const { data: fields } = useQuery({
@@ -80,7 +82,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
             onChange={(e) => handleChange(field.field_key, e.target.value)}
             disabled={disabled}
           >
-            <option value="">-- Select --</option>
+            <option value="">{t('customFieldsEditor.select')}</option>
             {options.map((opt: any, i: number) => (
               <option key={i} value={opt.value}>
                 {opt.label || opt.value}
@@ -223,7 +225,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
 
   return (
     <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '2px solid #eee' }}>
-      <h4 style={{ marginBottom: '1rem', color: 'var(--text)' }}>Custom Fields</h4>
+      <h4 style={{ marginBottom: '1rem', color: 'var(--text)' }}>{t('customFieldsEditor.title')}</h4>
       <div className="grid grid-2">
         {fields.map(field => (
           <React.Fragment key={field.id}>

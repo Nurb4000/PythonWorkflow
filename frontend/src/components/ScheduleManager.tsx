@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
+import { useTranslation } from '../i18n'
 
 interface Schedule {
   id: number
@@ -12,6 +13,7 @@ interface Schedule {
 }
 
 export const ScheduleManager: React.FC = () => {
+  const { t } = useTranslation()
   const [showAdd, setShowAdd] = useState(false)
   const [newSchedule, setNewSchedule] = useState({
     workflow_id: '',
@@ -60,7 +62,7 @@ export const ScheduleManager: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading">Loading schedules...</div>
+    return <div className="loading">{t('scheduleManager.loading')}</div>
   }
 
   return (
@@ -70,13 +72,13 @@ export const ScheduleManager: React.FC = () => {
           className="btn btn-primary"
           onClick={() => setShowAdd(!showAdd)}
         >
-          {showAdd ? 'Cancel' : '+ New Schedule'}
+          {showAdd ? t('scheduleManager.cancel') : t('scheduleManager.new')}
         </button>
       </div>
 
       {showAdd && (
         <div className="card">
-          <h4 className="card-title">Create Schedule</h4>
+          <h4 className="card-title">{t('scheduleManager.createTitle')}</h4>
           <form onSubmit={(e) => {
             e.preventDefault()
             createMutation.mutate({
@@ -86,28 +88,28 @@ export const ScheduleManager: React.FC = () => {
             })
           }}>
             <div className="form-group">
-              <label className="form-label">Workflow ID</label>
+              <label className="form-label">{t('scheduleManager.workflowId')}</label>
               <input
                 type="number"
                 className="form-input"
                 value={newSchedule.workflow_id}
                 onChange={(e) => setNewSchedule({...newSchedule, workflow_id: e.target.value})}
                 required
-                placeholder="Enter workflow ID"
+                placeholder={t('scheduleManager.workflowIdPlaceholder')}
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Cron Expression</label>
+              <label className="form-label">{t('scheduleManager.cronExpression')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={newSchedule.cron_expression}
                 onChange={(e) => setNewSchedule({...newSchedule, cron_expression: e.target.value})}
                 required
-                placeholder="e.g., 0 0 * * * (daily at midnight)"
+                placeholder={t('scheduleManager.cronPlaceholder')}
               />
               <small style={{ color: '#7f8c8d', display: 'block', marginTop: '0.25rem' }}>
-                Format: minute hour day month day_of_week
+                {t('scheduleManager.cronFormat')}
               </small>
             </div>
             <div className="form-group">
@@ -117,11 +119,11 @@ export const ScheduleManager: React.FC = () => {
                   checked={newSchedule.is_enabled}
                   onChange={(e) => setNewSchedule({...newSchedule, is_enabled: e.target.checked})}
                 />
-                Enabled
+                {t('scheduleManager.enabled')}
               </label>
             </div>
             <button type="submit" className="btn btn-success" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Creating...' : 'Create Schedule'}
+              {createMutation.isPending ? t('scheduleManager.creating') : t('scheduleManager.create')}
             </button>
           </form>
         </div>
@@ -132,12 +134,12 @@ export const ScheduleManager: React.FC = () => {
           <thead>
             <tr>
               <th>ID</th>
-              <th>Workflow ID</th>
-              <th>Cron Expression</th>
-              <th>Status</th>
-              <th>Last Run</th>
-              <th>Next Run</th>
-              <th>Actions</th>
+              <th>{t('scheduleManager.workflowId')}</th>
+              <th>{t('scheduleManager.cronExpression')}</th>
+              <th>{t('scheduleManager.status')}</th>
+              <th>{t('scheduleManager.lastRun')}</th>
+              <th>{t('scheduleManager.nextRun')}</th>
+              <th>{t('scheduleManager.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -148,10 +150,10 @@ export const ScheduleManager: React.FC = () => {
                 <td style={{ fontFamily: 'monospace' }}>{schedule.cron_expression}</td>
                 <td>
                   <span className={`badge ${schedule.is_enabled ? 'badge-success' : 'badge-danger'}`}>
-                    {schedule.is_enabled ? 'Enabled' : 'Disabled'}
+                    {schedule.is_enabled ? t('scheduleManager.enabled') : t('scheduleManager.disabled')}
                   </span>
                 </td>
-                <td>{schedule.last_run_at ? new Date(schedule.last_run_at).toLocaleString() : 'Never'}</td>
+                <td>{schedule.last_run_at ? new Date(schedule.last_run_at).toLocaleString() : t('scheduleManager.never')}</td>
                 <td>{schedule.next_run_at ? new Date(schedule.next_run_at).toLocaleString() : '-'}</td>
                 <td>
                   <button 
@@ -159,13 +161,13 @@ export const ScheduleManager: React.FC = () => {
                     onClick={() => handleToggle(schedule)}
                     style={{marginRight: '0.5rem'}}
                   >
-                    {schedule.is_enabled ? 'Disable' : 'Enable'}
+                    {schedule.is_enabled ? t('scheduleManager.disable') : t('scheduleManager.enable')}
                   </button>
                   <button 
                     className="btn btn-sm btn-danger"
                     onClick={() => deleteMutation.mutate(schedule.id)}
                   >
-                    Delete
+                    {t('scheduleManager.delete')}
                   </button>
                 </td>
               </tr>

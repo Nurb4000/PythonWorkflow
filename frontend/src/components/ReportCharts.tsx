@@ -7,6 +7,7 @@
  * report result panel and any future dashboard cards.
  */
 import React from 'react'
+import { useTranslation } from '../i18n'
 
 export type ReportChartType = 'bar' | 'donut' | 'line'
 
@@ -69,13 +70,14 @@ const GridLines: React.FC<{ max: number; min?: number }> = ({ max, min = 0 }) =>
 )
 
 const BarChart: React.FC<ChartProps> = ({ labels, values, title }) => {
+  const { t } = useTranslation()
   const magnitude = Math.max(...values.map((value) => Math.abs(value)), 1)
   const slot = (PLOT_RIGHT - PLOT_LEFT) / values.length
   const barWidth = Math.max(4, Math.min(48, slot * 0.65))
   const rotate = values.length > 8
 
   return (
-    <ChartFrame title={title || 'Bar chart'}>
+    <ChartFrame title={title || t('reportCharts.bar')}>
       <GridLines max={magnitude} min={0} />
       {values.map((value, index) => {
         const height = (Math.abs(value) / magnitude) * PLOT_HEIGHT
@@ -112,6 +114,7 @@ const BarChart: React.FC<ChartProps> = ({ labels, values, title }) => {
 }
 
 const LineChart: React.FC<ChartProps> = ({ labels, values, title }) => {
+  const { t } = useTranslation()
   const max = Math.max(...values)
   const min = Math.min(...values)
   const span = max - min || 1
@@ -124,7 +127,7 @@ const LineChart: React.FC<ChartProps> = ({ labels, values, title }) => {
   const area = `${PLOT_LEFT},${PLOT_BOTTOM} ${path} ${PLOT_LEFT + (points.length - 1) * step},${PLOT_BOTTOM}`
 
   return (
-    <ChartFrame title={title || 'Line chart'}>
+    <ChartFrame title={title || t('reportCharts.line')}>
       <GridLines max={max} min={min} />
       {points.length > 1 && <polygon className="chart-area" points={area} />}
       {points.length > 1 && <polyline className="chart-line" points={path} />}
@@ -143,6 +146,7 @@ const LineChart: React.FC<ChartProps> = ({ labels, values, title }) => {
 }
 
 const DonutChart: React.FC<ChartProps> = ({ labels, values, title }) => {
+  const { t } = useTranslation()
   const total = values.reduce((sum, value) => sum + Math.max(value, 0), 0)
   const radius = 72
   const circumference = 2 * Math.PI * radius
@@ -150,7 +154,7 @@ const DonutChart: React.FC<ChartProps> = ({ labels, values, title }) => {
 
   return (
     <div className="report-chart-block">
-      <ChartFrame title={title || 'Donut chart'}>
+      <ChartFrame title={title || t('reportCharts.donut')}>
         <circle className="chart-donut-track" cx={170} cy={150} r={radius} />
         {total > 0 && values.map((value, index) => {
           const fraction = Math.max(value, 0) / total
@@ -178,7 +182,7 @@ const DonutChart: React.FC<ChartProps> = ({ labels, values, title }) => {
           {formatValue(total)}
         </text>
         <text className="chart-axis-label" x={170} y={168} textAnchor="middle">
-          total
+          {t('reportCharts.total')}
         </text>
       </ChartFrame>
       <ul className="chart-legend">
@@ -200,8 +204,9 @@ const DonutChart: React.FC<ChartProps> = ({ labels, values, title }) => {
  * in the results table.
  */
 export const ReportCharts: React.FC<ReportChartProps> = ({ type, labels, values, title }) => {
+  const { t } = useTranslation()
   if (!labels.length || !values.length) {
-    return <div className="chart-empty">No data available for this chart.</div>
+    return <div className="chart-empty">{t('reportCharts.empty')}</div>
   }
 
   if (type === 'donut') {
