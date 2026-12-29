@@ -87,6 +87,39 @@ export const RunMonitor: React.FC = () => {
     },
   })
 
+  // T4.2 run-level manual intervention: pause / resume / skip / force-complete
+  const invalidateRun = () => {
+    queryClient.invalidateQueries({ queryKey: ['run-inspector', runIdNum] })
+    queryClient.invalidateQueries({ queryKey: ['admin-runs'] })
+  }
+  const pauseMutation = useMutation({
+    mutationFn: () => runApi.pause(runIdNum),
+    onSuccess: invalidateRun,
+  })
+  const resumeMutation = useMutation({
+    mutationFn: () => runApi.resume(runIdNum),
+    onSuccess: invalidateRun,
+  })
+  const skipMutation = useMutation({
+    mutationFn: (stepId: number) => runApi.skipStep(runIdNum, stepId),
+    onSuccess: invalidateRun,
+  })
+  const forceCompleteMutation = useMutation({
+    mutationFn: ({ stepId, outputData }: { stepId: number; outputData: Record<string, any> }) =>
+      runApi.forceCompleteStep(runIdNum, stepId, outputData),
+    onSuccess: () => {
+      setForceStep(null)
+      setForceOutput('{}')
+      setForceError('')
+      invalidateRun()
+    },
+  })
+  const [forceStep, setForceStep] = useState<any>(null)
+  const [forceOutput, setForceOutput] = useState('{}')
+  const [forceError, setForceError] = useState('')
+  const interventionErrorText = (m: any) =>
+    (m?.error as any)?.response?.data?.detail || t('runMonitor.interventionFailed')
+
   // AI error diagnosis for the run-level error
   const [runAiDiagnosing, setRunAiDiagnosing] = useState(false)
   const [runAiDiagnosis, setRunAiDiagnosis] = useState<any>(null)
@@ -237,6 +270,24 @@ export const RunMonitor: React.FC = () => {
             {rerunMutation.isPending ? t('runMonitor.rerunning') : t('runMonitor.rerun')}
           </button>
         )}
+        {canManage && (run.status === 'running' || run.status === 'pending') && (
+          <button
+            className="btn btn-warning"
+            onClick={() => pauseMutation.mutate()}
+            disabled={pauseMutation.isPending}
+          >
+            {pauseMutation.isPending ? t('runMonitor.pausing') : t('runMonitor.pauseRun')}
+          </button>
+        )}
+        {canManage && run.status === 'paused' && (
+          <button
+            className="btn btn-success"
+            onClick={() => resumeMutation.mutate()}
+            disabled={resumeMutation.isPending}
+          >
+            {resumeMutation.isPending ? t('runMonitor.resuming') : t('runMonitor.resumeRun')}
+          </button>
+        )}
         {canManage && run.status === 'failed' && firstFailedStepId != null && (
           <button
             className="btn btn-warning"
@@ -261,6 +312,12 @@ export const RunMonitor: React.FC = () => {
       {replayMutation.isError && (
         <div className="error" style={{ marginBottom: '1rem' }}>
           {(replayMutation.error as any)?.response?.data?.detail || t('runMonitor.replayFailed')}
+        </div>
+      )}
+
+      {[pauseMutation, resumeMutation, skipMutation].some((m) => m.isError) && (
+        <div className="error" style={{ marginBottom: '1rem' }}>
+          {interventionErrorText([pauseMutation, resumeMutation, skipMutation].find((m) => m.isError))}
         </div>
       )}
 
@@ -338,6 +395,7 @@ export const RunMonitor: React.FC = () => {
                   <th>{t('runMonitor.duration')}</th>
                   <th>{t('runMonitor.colDateTarget')}</th>
                   <th>{t('runMonitor.colError')}</th>
+                  <th>{t('runMonitor.colActions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -366,6 +424,36 @@ export const RunMonitor: React.FC = () => {
                           </button>
                         )}
                       </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {canManage && step.step_id != null && (
+                          <>
+                            {run.status === 'paused' && step.status === 'pending' && (
+                              <button
+                                className="btn btn-sm btn-secondary"
+                                style={{ marginRight: '0.25rem' }}
+                                onClick={() => skipMutation.mutate(step.step_id)}
+                                disabled={skipMutation.isPending}
+                              >
+                                {skipMutation.isPending ? t('runMonitor.skipping') : t('runMonitor.skipStep')}
+                              </button>
+                            )}
+                            {(run.status === 'paused' || run.status === 'failed') &&
+                              (step.status === 'pending' || step.status === 'failed') && (
+                                <button
+                                  className="btn btn-sm btn-warning"
+                                  onClick={() => {
+                                    setForceStep(step)
+                                    setForceOutput('{}')
+                                    setForceError('')
+                                    forceCompleteMutation.reset()
+                                  }}
+                                >
+                                  {t('runMonitor.forceComplete')}
+                                </button>
+                              )}
+                          </>
+                        )}
+                      </td>
                     </tr>
                   )
                 })}
@@ -376,6 +464,70 @@ export const RunMonitor: React.FC = () => {
           )}
         </div>
       </details>
+
+      {/* T4.2 force-complete modal */}
+      {forceStep && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+          }}
+          onClick={() => setForceStep(null)}
+        >
+          <div
+            className="card"
+            style={{ maxWidth: '480px', width: '90%', padding: '1.25rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="card-title" style={{ marginBottom: '0.5rem' }}>
+              {t('runMonitor.forceCompleteTitle')}
+            </h3>
+            <p style={{ fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+              {forceStep.title || forceStep.step_type}: {t('runMonitor.forceCompleteHint')}
+            </p>
+            <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
+              {t('runMonitor.forceCompleteOutput')}
+            </label>
+            <textarea
+              value={forceOutput}
+              onChange={(e) => setForceOutput(e.target.value)}
+              rows={6}
+              style={{ width: '100%', fontFamily: 'monospace', marginBottom: '0.5rem', padding: '0.5rem' }}
+            />
+            {(forceError || forceCompleteMutation.isError) && (
+              <div className="error" style={{ marginBottom: '0.5rem' }}>
+                {forceError || interventionErrorText(forceCompleteMutation)}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+              <button className="btn btn-secondary" onClick={() => setForceStep(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-warning"
+                disabled={forceCompleteMutation.isPending}
+                onClick={() => {
+                  let parsed: any
+                  try {
+                    parsed = forceOutput.trim() ? JSON.parse(forceOutput) : {}
+                  } catch {
+                    setForceError(t('runMonitor.invalidJson'))
+                    return
+                  }
+                  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    setForceError(t('runMonitor.invalidJson'))
+                    return
+                  }
+                  setForceError('')
+                  forceCompleteMutation.mutate({ stepId: forceStep.step_id, outputData: parsed })
+                }}
+              >
+                {forceCompleteMutation.isPending ? t('runMonitor.forceCompleting') : t('runMonitor.forceCompleteConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

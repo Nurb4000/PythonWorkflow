@@ -164,6 +164,52 @@ Behavior:
 `{"step_id": <workflow step id>}`. Without `step_id`, the first failed step is
 used. Returns the updated run (status `pending`, then `running`).
 
+### Manual Intervention (Pause, Skip, Force-Complete)
+
+Administrators and developers can change a run while it is in progress:
+
+- **Pause:** click **Pause Run** on a `pending` or `running` run. The request is
+  applied at the next step boundary: a step that is already running finishes
+  first, then the run moves to status `paused`. Steps that are not reached stay
+  `pending`. Use **Cancel Run** to stop a paused run for good.
+- **Resume:** click **Resume Run** on a paused run. The engine continues from the
+  first non-completed step. Completed and skipped steps are not run again. Time
+  spent paused does not count toward the run timeout.
+- **Skip step:** while the run is `paused`, click **Skip step** on a `pending`
+  row in the step list. The step is marked `skipped` (skip reason
+  `manual_skip`) and is not executed. The jump to the next step happens on
+  resume.
+- **Force-complete step:** click **Force complete** on a `pending` or `failed`
+  row. You can enter optional JSON output data. The step is marked `completed`
+  with that output and its output is merged into the run context.
+  - On a `paused` run the run stays `paused`; resume it when all changes are done.
+  - On a `failed` run the forced step becomes `completed` and the run restarts
+    automatically from its remaining failed steps (same state reset and SAGA
+    compensation guard as partial replay).
+
+Rules and limits:
+
+- Pause applies only to runs in status `pending` or `running`.
+- Skip applies only to `pending` steps of a `paused` run. Completed, failed or
+  running steps cannot be skipped.
+- Force-complete applies to `pending` or `failed` steps of a `paused` or
+  `failed` run. It is refused for runs in another status (pause the run first)
+  and for failed runs whose completed steps were undone by SAGA compensation.
+- Every action is recorded in `custom_data.interventions` (type, step id, user,
+  time; output keys for force-complete) next to the T4.1 replay log.
+- Permission: the caller needs access to the run's workflow.
+
+**API:**
+
+- `POST /runs/{run_id}/pause`
+- `POST /runs/{run_id}/resume`
+- `POST /runs/{run_id}/steps/{step_id}/skip`
+- `POST /runs/{run_id}/steps/{step_id}/force-complete` with an optional JSON body
+  `{"output_data": {...}}`
+
+Invalid state or target returns HTTP 400; unknown runs return 404; no workflow
+access returns 403.
+
 ### Run Statistics
 
 Track workflow performance over time:

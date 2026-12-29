@@ -153,7 +153,12 @@ export const runApi = {
   getInspector: (runId: number) => api.get(`/runs/${runId}/inspector`),
   cancelGlobal: (runId: number) => api.delete(`/runs/${runId}`),
   rerun: (runId: number) => api.post(`/runs/${runId}/rerun`),
-  replay: (runId: number, stepId?: number) => api.post(`/runs/${runId}/replay`, stepId != null ? { step_id: stepId } : {})
+  replay: (runId: number, stepId?: number) => api.post(`/runs/${runId}/replay`, stepId != null ? { step_id: stepId } : {}),
+  pause: (runId: number) => api.post(`/runs/${runId}/pause`),
+  resume: (runId: number) => api.post(`/runs/${runId}/resume`),
+  skipStep: (runId: number, stepId: number) => api.post(`/runs/${runId}/steps/${stepId}/skip`),
+  forceCompleteStep: (runId: number, stepId: number, outputData: Record<string, any> = {}) =>
+    api.post(`/runs/${runId}/steps/${stepId}/force-complete`, { output_data: outputData })
 }
 
 // Admin APIs

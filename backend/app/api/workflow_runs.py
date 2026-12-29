@@ -124,7 +124,8 @@ async def cancel_run(
         raise HTTPException(status_code=404, detail="Run not found")
 
     # M2 fix: allow cancelling waiting/timeout runs (admin-only for waiting)
-    if run.status not in ["pending", "running", "waiting", "timeout"]:
+    # T4.2: paused runs can be cancelled too.
+    if run.status not in ["pending", "running", "waiting", "timeout", "paused"]:
         raise HTTPException(status_code=400, detail="Run cannot be cancelled")
 
     run.status = "cancelled"
@@ -203,7 +204,7 @@ async def cancel_run_global(
     if not await user_can_access_workflow(db, current_user, run.workflow_id):
         raise HTTPException(status_code=403, detail="You do not have permission to cancel this run")
 
-    if run.status not in ["pending", "running"]:
+    if run.status not in ["pending", "running", "paused"]:
         raise HTTPException(status_code=400, detail=f"Run cannot be cancelled (status: {run.status})")
 
     from datetime import datetime
@@ -296,6 +297,113 @@ async def replay_failed_run(
         raise HTTPException(status_code=400, detail=str(exc))
 
     return WorkflowRunResponse.model_validate(replayed)
+
+
+class ForceCompleteRequest(BaseModel):
+    output_data: Dict[str, Any] = {}
+
+
+@runs_router.post("/runs/{run_id}/pause", response_model=WorkflowRunResponse)
+async def pause_run(
+    run_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """T4.2: pause a pending/running run before its next step."""
+    from app.services.workflow_engine import WorkflowEngine
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+    run = (await db.execute(stmt)).scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not await user_can_access_workflow(db, current_user, run.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to pause this run")
+
+    try:
+        paused = await WorkflowEngine().request_pause(db, run_id, requested_by=current_user.username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return WorkflowRunResponse.model_validate(paused)
+
+
+@runs_router.post("/runs/{run_id}/resume", response_model=WorkflowRunResponse)
+async def resume_run(
+    run_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """T4.2: resume a paused run from where it stopped."""
+    from app.services.workflow_engine import WorkflowEngine
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+    run = (await db.execute(stmt)).scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not await user_can_access_workflow(db, current_user, run.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to resume this run")
+
+    try:
+        resumed = await WorkflowEngine().resume_run(db, run_id, resumed_by=current_user.username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return WorkflowRunResponse.model_validate(resumed)
+
+
+@runs_router.post("/runs/{run_id}/steps/{step_id}/skip", response_model=StepInstanceResponse)
+async def skip_run_step(
+    run_id: int,
+    step_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """T4.2: skip a pending step of a paused run."""
+    from app.services.workflow_engine import WorkflowEngine
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+    run = (await db.execute(stmt)).scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not await user_can_access_workflow(db, current_user, run.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to change this run")
+
+    try:
+        skipped = await WorkflowEngine().skip_step(
+            db, run_id, step_id, skipped_by=current_user.username
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return StepInstanceResponse.model_validate(skipped)
+
+
+@runs_router.post("/runs/{run_id}/steps/{step_id}/force-complete", response_model=WorkflowRunResponse)
+async def force_complete_run_step(
+    run_id: int,
+    step_id: int,
+    payload: Optional[ForceCompleteRequest] = None,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """T4.2: mark a pending or failed step as completed with operator output."""
+    from app.services.workflow_engine import WorkflowEngine
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+    run = (await db.execute(stmt)).scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not await user_can_access_workflow(db, current_user, run.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to change this run")
+
+    try:
+        updated = await WorkflowEngine().force_complete_step(
+            db,
+            run_id,
+            step_id,
+            output_data=payload.output_data if payload else None,
+            completed_by=current_user.username,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return WorkflowRunResponse.model_validate(updated)
 
 
 @runs_router.get("/runs/{run_id}/inspector")

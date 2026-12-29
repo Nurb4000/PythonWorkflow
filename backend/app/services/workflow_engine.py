@@ -7,7 +7,7 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Dict, Any, List, Optional, Set
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy import select, func
@@ -629,18 +629,7 @@ class WorkflowEngine:
         # nodes as skipped with no skip reason). Completed steps and explicitly
         # skipped steps (disabled, on-failure route) keep their state, so the
         # resume-aware executor re-runs from the failed step on.
-        reset_ids = []
-        for inst in instances:
-            reason = (inst.output_data or {}).get("skipped_reason") if isinstance(inst.output_data, dict) else None
-            if inst.status == "failed" or (inst.status == "skipped" and reason not in ("step_disabled", "on_failure_route")):
-                inst.status = "pending"
-                inst.error_message = ""
-                inst.last_error = ""
-                inst.output_data = {}
-                inst.completed_at = None
-                inst.started_at = None
-                inst.retry_count = 0
-                reset_ids.append(inst.step_id)
+        reset_ids = self._reset_run_instances_for_resume(instances)
 
         run.status = "pending"
         run.error_message = ""
@@ -663,6 +652,254 @@ class WorkflowEngine:
         await db.refresh(run)
 
         asyncio.create_task(self._execute_workflow(run.id))
+        return run
+
+    @staticmethod
+    def _reset_run_instances_for_resume(instances, keep_ids=()) -> List[int]:
+        """Reset failed steps and failure-skipped steps to pending (T4.1/T4.2).
+
+        Completed steps and explicitly skipped steps (disabled, on-failure route)
+        keep their state so the resume-aware executor re-runs from the reset
+        steps on. Returns the step ids that were reset.
+        """
+        reset_ids: List[int] = []
+        for inst in instances:
+            if inst.step_id in keep_ids:
+                continue
+            reason = (inst.output_data or {}).get("skipped_reason") if isinstance(inst.output_data, dict) else None
+            if inst.status == "failed" or (inst.status == "skipped" and reason not in ("step_disabled", "on_failure_route", "manual_skip")):
+                inst.status = "pending"
+                inst.error_message = ""
+                inst.last_error = ""
+                inst.output_data = {}
+                inst.completed_at = None
+                inst.started_at = None
+                inst.retry_count = 0
+                reset_ids.append(inst.step_id)
+        return reset_ids
+
+    @staticmethod
+    def _append_intervention(run: WorkflowRun, entry: Dict[str, Any]) -> None:
+        """T4.2: append an audit entry to ``custom_data.interventions``."""
+        custom = dict(run.custom_data or {})
+        log = list(custom.get("interventions") or [])
+        log.append(entry)
+        custom["interventions"] = log
+        run.custom_data = custom
+
+    async def _apply_pause_request(self, db, run) -> bool:
+        """T4.2: apply a pending pause request on the run (linear execution)."""
+        custom = dict(run.custom_data or {})
+        if not custom.get("pause_requested"):
+            return False
+        custom.pop("pause_requested", None)
+        custom["paused_at"] = datetime.now(timezone.utc).isoformat()
+        run.custom_data = custom
+        run.status = "paused"
+        await db.commit()
+        return True
+
+    async def _get_run_or_raise(self, db: AsyncSession, run_id: int) -> WorkflowRun:
+        result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+        run = result.scalar_one_or_none()
+        if run is None:
+            raise ValueError("Run not found")
+        return run
+
+    async def request_pause(
+        self, db: AsyncSession, run_id: int, requested_by: Optional[str] = None
+    ) -> WorkflowRun:
+        """T4.2: ask a pending/running run to pause before its next step.
+
+        The engine checks for the request at each step boundary. Steps that are
+        already running finish first; then the run moves to status ``paused``.
+        """
+        run = await self._get_run_or_raise(db, run_id)
+        if run.status not in ("pending", "running"):
+            raise ValueError(f"Run cannot be paused (status: {run.status})")
+        custom = dict(run.custom_data or {})
+        if custom.get("pause_requested"):
+            return run
+        now = datetime.now(timezone.utc).isoformat()
+        custom["pause_requested"] = {"by": requested_by, "at": now}
+        run.custom_data = custom
+        self._append_intervention(run, {
+            "type": "pause", "step_id": None, "by": requested_by, "at": now,
+        })
+        await db.commit()
+        await db.refresh(run)
+        return run
+
+    async def resume_run(
+        self, db: AsyncSession, run_id: int, resumed_by: Optional[str] = None
+    ) -> WorkflowRun:
+        """T4.2: resume a paused run from where it stopped.
+
+        Already completed/skipped steps keep their state and are not re-run. Time
+        spent paused does not count toward the run timeout.
+        """
+        run = await self._get_run_or_raise(db, run_id)
+        if run.workflow_id is None:
+            raise ValueError("Cannot resume: original workflow has been deleted")
+        if run.status != "paused":
+            raise ValueError(f"Run cannot be resumed (status: {run.status})")
+        inst_result = await db.execute(
+            select(StepInstance).where(StepInstance.workflow_run_id == run_id)
+        )
+        if any(i.status == "running" for i in inst_result.scalars().all()):
+            raise ValueError("Run is still stopping; try to resume again shortly")
+
+        custom = dict(run.custom_data or {})
+        custom.pop("pause_requested", None)
+        paused_at = custom.pop("paused_at", None)
+        if paused_at and run.started_at is not None:
+            try:
+                paused_dt = datetime.fromisoformat(paused_at)
+                started = run.started_at
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                if paused_dt.tzinfo is None:
+                    paused_dt = paused_dt.replace(tzinfo=timezone.utc)
+                paused_seconds = (datetime.now(timezone.utc) - paused_dt).total_seconds()
+                if paused_seconds > 0:
+                    run.started_at = started + timedelta(seconds=paused_seconds)
+            except (TypeError, ValueError):
+                pass
+        run.custom_data = custom
+        run.status = "pending"
+        run.error_message = ""
+        run.completed_at = None
+        self._append_intervention(run, {
+            "type": "resume", "step_id": None, "by": resumed_by,
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
+        await db.commit()
+        await db.refresh(run)
+        asyncio.create_task(self._execute_workflow(run.id))
+        return run
+
+    async def skip_step(
+        self, db: AsyncSession, run_id: int, step_id: int,
+        skipped_by: Optional[str] = None,
+    ) -> StepInstance:
+        """T4.2: mark a pending step of a paused run as skipped.
+
+        The step is not executed; the run continues with the next step on resume.
+        """
+        run = await self._get_run_or_raise(db, run_id)
+        if run.status != "paused":
+            raise ValueError(
+                f"Pause the run before skipping steps (status: {run.status})"
+            )
+        inst_result = await db.execute(
+            select(StepInstance).where(
+                StepInstance.workflow_run_id == run_id,
+                StepInstance.step_id == step_id,
+            )
+        )
+        instance = inst_result.scalar_one_or_none()
+        if instance is None:
+            raise ValueError(f"Step {step_id} is not part of this run")
+        if instance.status != "pending":
+            raise ValueError(
+                f"Step {step_id} cannot be skipped (status: {instance.status})"
+            )
+        instance.status = "skipped"
+        instance.output_data = {"skipped_reason": "manual_skip"}
+        instance.error_message = ""
+        instance.last_error = ""
+        instance.started_at = None
+        instance.completed_at = datetime.utcnow()
+        self._append_intervention(run, {
+            "type": "skip", "step_id": step_id, "by": skipped_by,
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
+        await db.commit()
+        await db.refresh(instance)
+        return instance
+
+    async def force_complete_step(
+        self, db: AsyncSession, run_id: int, step_id: int,
+        output_data: Optional[Dict[str, Any]] = None,
+        completed_by: Optional[str] = None,
+    ) -> WorkflowRun:
+        """T4.2: mark a pending or failed step as completed with operator data.
+
+        Allowed while the run is ``paused`` (the step becomes completed and the run
+        stays paused until ``resume_run``) or ``failed`` (the step becomes completed
+        and the run restarts from its remaining failed steps, like partial replay).
+        """
+        if output_data is not None and not isinstance(output_data, dict):
+            raise ValueError("Output data must be a JSON object")
+        output = dict(output_data or {})
+        run = await self._get_run_or_raise(db, run_id)
+        if run.workflow_id is None:
+            raise ValueError("Cannot force-complete: original workflow has been deleted")
+        if run.status not in ("paused", "failed"):
+            raise ValueError(
+                f"Pause the run before force-completing steps (status: {run.status})"
+            )
+
+        inst_result = await db.execute(
+            select(StepInstance)
+            .where(StepInstance.workflow_run_id == run_id)
+            .order_by(StepInstance.position)
+        )
+        instances = list(inst_result.scalars().all())
+        instance = next((i for i in instances if i.step_id == step_id), None)
+        if instance is None:
+            raise ValueError(f"Step {step_id} is not part of this run")
+        if instance.status not in ("pending", "failed"):
+            raise ValueError(
+                f"Step {step_id} cannot be force-completed (status: {instance.status})"
+            )
+
+        failed_run = run.status == "failed"
+        if failed_run:
+            if any(i.status == "running" for i in instances):
+                raise ValueError("Run is still stopping; try the action again shortly")
+            for entry in (run.custom_data or {}).get("compensations") or []:
+                detail = entry.get("detail")
+                if isinstance(detail, dict) and detail.get("compensated") is True:
+                    raise ValueError(
+                        "Cannot force-complete: completed steps were undone by "
+                        "compensation; use Re-run with the same input instead"
+                    )
+
+        now = datetime.now(timezone.utc)
+        instance.status = "completed"
+        instance.output_data = output
+        instance.error_message = ""
+        instance.last_error = ""
+        instance.completed_at = datetime.utcnow()
+        if instance.started_at is None:
+            instance.started_at = datetime.utcnow()
+        instance.retry_count = 0
+        run.input_data = {**(run.input_data or {}), **output}
+
+        custom = dict(run.custom_data or {})
+        custom.pop("pause_requested", None)
+        run.custom_data = custom
+        self._append_intervention(run, {
+            "type": "force_complete",
+            "step_id": step_id,
+            "output_keys": sorted(output.keys()),
+            "by": completed_by,
+            "at": now.isoformat(),
+        })
+
+        if failed_run:
+            self._reset_run_instances_for_resume(instances, keep_ids={step_id})
+            run.status = "pending"
+            run.error_message = ""
+            run.completed_at = None
+            run.output_data = {}
+            run.started_at = None
+
+        await db.commit()
+        await db.refresh(run)
+        if failed_run:
+            asyncio.create_task(self._execute_workflow(run.id))
         return run
 
     async def _check_timeout(self, db, run):
@@ -751,8 +988,20 @@ class WorkflowEngine:
                         if await self._check_timeout(db, run):
                             break
 
+                        # T4.2: refresh control state so pause / cancel requests
+                        # from another session take effect at this step boundary.
+                        await db.refresh(
+                            run,
+                            attribute_names=[
+                                "status", "custom_data", "input_data",
+                                "error_message", "completed_at",
+                            ],
+                        )
+                        await self._apply_pause_request(db, run)
                         if run.status != "running":
                             break
+                        # Pick up manual skip / force-complete on this instance.
+                        await db.refresh(instance)
                         step = step_lookup.get(instance.step_id)
                         if not step:
                             continue
@@ -1461,8 +1710,25 @@ class WorkflowEngine:
             # run_id and all the shared state dicts); it is NOT a method on self.
             tasks[tid] = asyncio.create_task(dag_step(tid))
 
+        async def control_state(tdb):
+            """T4.2: return "paused"/"cancelled" when the run row asks for a stop."""
+            res = await tdb.execute(
+                select(WorkflowRun.status, WorkflowRun.custom_data).where(WorkflowRun.id == run_id)
+            )
+            row = res.first()
+            if row is None:
+                return None
+            status, custom = row
+            if status in ("cancelled", "timeout"):
+                return status
+            if (custom or {}).get("pause_requested"):
+                return "paused"
+            return None
+
         async def handle_ready(succ):
             """Called when ``succ``'s predecessor counter has just hit zero."""
+            if ctx.status in ("paused", "cancelled", "timeout"):
+                return
             if succ in resolved or executed[succ] or counter[succ] != 0:
                 return
             # Runnable only if it was actually reached, or it is a wired start node.
@@ -1511,6 +1777,12 @@ class WorkflowEngine:
 
                 # Timeout guard (checked per step, like the sequential model).
                 if await self._check_timeout(tdb, ctx):
+                    return
+
+                # T4.2: stop before running this node when a pause/cancel was requested.
+                ctrl = await control_state(tdb)
+                if ctrl in ("paused", "cancelled", "timeout"):
+                    ctx.status = ctrl
                     return
 
                 # Resume-aware: a step already in a terminal state is resolved without
@@ -1628,6 +1900,17 @@ class WorkflowEngine:
         run.input_data = ctx.input_data
         run.error_message = ctx.error_message
 
+        # T4.2: consume an applied pause request and remember when the run paused
+        # (the timeout clock is extended by the paused time on resume).
+        if ctx.status == "paused":
+            # Refresh first: another session recorded the pause request (and its
+            # audit entry) in custom_data after this session loaded the run.
+            await db.refresh(run, attribute_names=["custom_data"])
+            custom = dict(run.custom_data or {})
+            custom.pop("pause_requested", None)
+            custom["paused_at"] = datetime.now(timezone.utc).isoformat()
+            run.custom_data = custom
+
         # G6: surface the compensation audit trail on the run for inspection.
         if ctx.compensations is not None:
             custom = dict(run.custom_data or {})
@@ -1639,11 +1922,12 @@ class WorkflowEngine:
         # ran, so the check must read the *value* (``not executed[...]``), not test key
         # presence (every id is always a key).
         finalized = False
-        for inst in step_instances:
-            if inst.status == "pending" and not executed.get(inst.step_id, False) and inst.step_id not in resolved:
-                inst.status = "skipped"
-                inst.completed_at = datetime.utcnow()
-                finalized = True
+        if run.status not in ("paused", "cancelled"):
+            for inst in step_instances:
+                if inst.status == "pending" and not executed.get(inst.step_id, False) and inst.step_id not in resolved:
+                    inst.status = "skipped"
+                    inst.completed_at = datetime.utcnow()
+                    finalized = True
         if finalized:
             await db.commit()
 
