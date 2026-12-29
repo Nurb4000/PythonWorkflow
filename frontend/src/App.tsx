@@ -7,6 +7,7 @@ import { AuthProvider, useAuth, LoginForm, RegisterForm, roleDefaultPath } from 
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
+import { MfaModal } from './components/MfaModal'
 import { ThemeToggle } from './components/ThemeToggle'
 import { LanguageSelector } from './components/LanguageSelector'
 import { I18nProvider, useTranslation } from './i18n'
@@ -281,6 +282,7 @@ const Navbar: React.FC = () => {
   const [navSearch, setNavSearch] = useState('')
   const [showPwdModal, setShowPwdModal] = useState(false)
   const [showSessionsModal, setShowSessionsModal] = useState(false)
+  const [showMfaModal, setShowMfaModal] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [pwdForm, setPwdForm] = useState({ old_password: '', new_password: '', confirm_password: '' })
   const [pwdMsg, setPwdMsg] = useState('')
@@ -371,6 +373,9 @@ const Navbar: React.FC = () => {
           <button onClick={() => setShowPwdModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
             {t('nav.changePassword')}
           </button>
+          <button onClick={() => setShowMfaModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
+            {t('mfa.button')}
+          </button>
           <button onClick={() => setShowSessionsModal(true)} className="btn btn-sm btn-secondary" style={{ marginLeft: '0.25rem' }}>
             {t('nav.sessions')}
           </button>
@@ -442,6 +447,8 @@ const Navbar: React.FC = () => {
           </div>
         </div>
       )}
+
+      {showMfaModal && <MfaModal onClose={() => setShowMfaModal(false)} />}
 
       {showSessionsModal && (
         <div style={{

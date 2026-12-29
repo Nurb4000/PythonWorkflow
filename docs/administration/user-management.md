@@ -134,6 +134,31 @@ Username/password stored in database (hashed with bcrypt).
 
 **Reset password:** Admin → Users → Reset password (sends email or generates temp password)
 
+### Multi-Factor Authentication (TOTP)
+
+Users can protect their account with a 6-digit code from any TOTP authenticator app
+(Google Authenticator, Authy, 1Password, Microsoft Authenticator).
+
+**Set up:**
+1. Open the **MFA** button in the header. The modal shows the current status.
+2. Click **Set up MFA**. The modal shows a base32 secret key and an `otpauth://` setup link.
+3. Add the secret to the authenticator app and enter the current 6-digit code.
+4. Click **Enable MFA**. From now on, login asks for a code after the password.
+
+**Login with MFA:** after the password is correct, the server returns a short-lived
+MFA challenge token instead of access tokens. The login page asks for the 6-digit code;
+`POST /auth/mfa/verify` returns the normal access and refresh tokens. The challenge token
+cannot be used as an access token. A code is accepted once; replaying the same code
+(or an older one) is rejected.
+
+**Disable MFA:** open **MFA**, enter the account password and a current 6-digit code.
+Disabling clears the stored secret.
+
+**Admin notes:** an admin cannot enable MFA for another user (the user must enroll it in
+their own account). An admin can switch `mfa_enabled` off for a user, which resets the
+secret so the user can enroll again. Accounts with the legacy `mfa_enabled` flag but no
+secret are treated as not enrolled at login.
+
 ### LDAP Authentication
 
 If LDAP is configured, users can authenticate with LDAP credentials.
@@ -158,6 +183,11 @@ If LDAP is configured, users can authenticate with LDAP credentials.
 | `DELETE` | `/auth/users/{id}` | Deactivate user (admin) |
 | `GET` | `/auth/me` | Get current user profile |
 | `PUT` | `/auth/me/password` | Change own password |
+| `GET` | `/auth/mfa/status` | Check whether MFA is active for the signed-in user |
+| `POST` | `/auth/mfa/setup` | Start TOTP enrollment (returns secret + otpauth URL) |
+| `POST` | `/auth/mfa/enable` | Confirm enrollment with a 6-digit code |
+| `POST` | `/auth/mfa/disable` | Turn MFA off (password + current code) |
+| `POST` | `/auth/mfa/verify` | Complete an MFA login (mfa_token + code → tokens) |
 
 ---
 

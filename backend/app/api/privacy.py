@@ -304,6 +304,8 @@ async def erase_user_data(
     user.is_active = False
     user.is_verified = False
     user.mfa_enabled = False
+    user.mfa_secret = None
+    user.mfa_last_used_counter = None
     user.ldap_dn = None
     user.custom_data = {"erased": True, "erased_at": erased_at.isoformat()}
     user.tenant_id = None

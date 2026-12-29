@@ -58,7 +58,8 @@ interface AuthContextType {
   tenants: Tenant[]
   activeTenantId: number | null
   initializing: boolean
-  login: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: User }>
+  login: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: User; mfaRequired?: boolean; mfaToken?: string }>
+  verifyMfa: (mfaToken: string, code: string) => Promise<{ success: boolean; error?: string; user?: User }>
   register: (username: string, email: string, password: string, full_name?: string) => Promise<{ success: boolean; error?: string }>
   logout: () => Promise<void>
   // Switch the active tenant for the session. Persisted so every subsequent request is
@@ -270,6 +271,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
       })
 
+      // T3.3: an MFA-enabled account gets a short-lived challenge token instead
+      // of access tokens; the login form then asks for the 6-digit TOTP code.
+      if (response.data?.mfa_required) {
+        return { success: false, mfaRequired: true, mfaToken: response.data.mfa_token }
+      }
+
       const { access_token, refresh_token, user } = response.data
 
       localStorage.setItem('token', access_token)
@@ -287,6 +294,26 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       return { 
         success: false, 
         error: error.response?.data?.detail || 'Login failed' 
+      }
+    }
+  }
+
+  const verifyMfa = async (mfaToken: string, code: string) => {
+    try {
+      const response = await axios.post(`${API_URL}/auth/mfa/verify`, {
+        mfa_token: mfaToken,
+        code,
+      })
+      const { access_token, refresh_token, user } = response.data
+      localStorage.setItem('token', access_token)
+      if (refresh_token) localStorage.setItem('refreshToken', refresh_token)
+      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
+      const fullUser = await fetchCurrentUser(access_token)
+      return { success: true, user: fullUser ?? user }
+    } catch (error: any) {
+      return {
+        success: false,
+        error: error.response?.data?.detail || 'Invalid authentication code.',
       }
     }
   }
@@ -342,6 +369,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       ...authState,
       initializing,
       login,
+      verifyMfa,
       register,
       logout,
       setActiveTenant
@@ -357,7 +385,9 @@ export const LoginForm: React.FC = () => {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const { login } = useAuth()
+  const [mfaToken, setMfaToken] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const { login, verifyMfa } = useAuth()
   const navigate = useNavigate()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -367,10 +397,26 @@ export const LoginForm: React.FC = () => {
 
     const result = await login(username, password)
     
-    if (result.success) {
+    if (result.mfaRequired && result.mfaToken) {
+      setMfaToken(result.mfaToken)
+      setMfaCode('')
+    } else if (result.success) {
       navigate(result.user ? roleDefaultPath(result.user.role) : '/workflows')
     } else {
       setError(result.error || t('auth.loginFailed'))
+    }
+    setLoading(false)
+  }
+
+  const handleMfaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    const result = await verifyMfa(mfaToken, mfaCode)
+    if (result.success) {
+      navigate(result.user ? roleDefaultPath(result.user.role) : '/workflows')
+    } else {
+      setError(result.error || t('mfa.invalidCode'))
     }
     setLoading(false)
   }
@@ -384,6 +430,36 @@ export const LoginForm: React.FC = () => {
       <div className="card">
         <h2 className="card-title">{t('auth.login')}</h2>
         {error && <div className="error">{error}</div>}
+        {mfaToken ? (
+          <form onSubmit={handleMfaSubmit}>
+            <p style={{ marginTop: 0 }}>{t('mfa.loginHint')}</p>
+            <div className="form-group">
+              <label className="form-label">{t('mfa.codeLabel')}</label>
+              <input
+                type="text"
+                className="form-input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder={t('mfa.codePlaceholder')}
+                autoFocus
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+              {loading ? t('mfa.verifying') : t('mfa.verifyButton')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ width: '100%', marginTop: '0.5rem' }}
+              onClick={() => { setMfaToken(''); setMfaCode(''); setError('') }}
+            >
+              {t('mfa.backToLogin')}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label className="form-label">{t('auth.username')}</label>
@@ -409,6 +485,7 @@ export const LoginForm: React.FC = () => {
             {loading ? t('auth.loggingIn') : t('auth.login')}
           </button>
         </form>
+        )}
       </div>
     </div>
   )

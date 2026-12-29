@@ -16,9 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from sqlalchemy.orm import selectinload
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.core.database import get_db
+from app.services import mfa_service
 from app.services.auth_service import (
     auth_service,
     pwd_context,
@@ -167,6 +168,11 @@ async def get_current_user(
     """
     payload = await auth_service.verify_token(db, token)
     if payload is None:
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
+
+    # T3.3: purpose-scoped tokens (type=mfa, type=email_verification) must never
+    # authenticate API requests. Only plain access tokens have no ``type`` claim.
+    if payload.get("type"):
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
 
     user_id = payload.get("sub")
@@ -355,19 +361,30 @@ async def login(
     reset_login_state(form_data.username)
     _ip_login_times[client_ip].clear()
 
+    # T3.3: when MFA is enabled and enrolled, do not issue tokens yet. Return a
+    # short-lived single-purpose token that can only be used with /auth/mfa/verify.
+    if user.mfa_enabled and user.mfa_secret:
+        mfa_token = auth_service.create_access_token(
+            data={"sub": str(user.id), "type": "mfa", "username": user.username},
+            expires_delta=timedelta(minutes=5),
+        )
+        return {"mfa_required": True, "mfa_token": mfa_token}
+
     # Update last login
     user.last_login = datetime.utcnow()
     await db.commit()
-    
-    # Create access token
+
+    return await _issue_login_tokens(db, user)
+
+
+async def _issue_login_tokens(db: AsyncSession, user: User) -> dict:
+    """Issue an access token and a refresh token for an authenticated user."""
     access_token = auth_service.create_access_token(
         data={"sub": str(user.id), "role": user.role, "username": user.username}
     )
-
     # Issue a refresh token the client can use to mint new access tokens without
     # re-entering credentials (feature gap #1b: refresh-token rotation).
     refresh_token = await auth_service.issue_refresh_token(db, user.id)
-
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -377,9 +394,131 @@ async def login(
             "username": user.username,
             "email": user.email,
             "role": user.role,
-            "full_name": user.full_name
-        }
+            "full_name": user.full_name,
+        },
     }
+
+
+@router.post("/auth/mfa/verify")
+async def verify_mfa_login(data: dict = Body(...), db: AsyncSession = Depends(get_db)):
+    """Complete an MFA login: exchange mfa_token + TOTP code for real tokens."""
+    token = data.get("mfa_token") or ""
+    code = data.get("code") or ""
+    payload = auth_service.decode_token(token) if token else None
+    if not payload or payload.get("type") != "mfa":
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired MFA token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        user = await auth_service.get_user_by_id(db, int(payload.get("sub")))
+    except (TypeError, ValueError):
+        user = None
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Invalid or expired MFA token")
+
+    if check_login_rate_limit(user.username):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Please try again later.",
+        )
+
+    if not user.mfa_enabled or not user.mfa_secret:
+        raise HTTPException(status_code=400, detail="MFA is not enabled for this user")
+
+    ok, counter = mfa_service.verify_totp(
+        user.mfa_secret, code, last_counter=user.mfa_last_used_counter
+    )
+    if not ok:
+        record_failed_login(user.username)
+        raise HTTPException(status_code=401, detail="Invalid authentication code")
+
+    reset_login_state(user.username)
+    user.mfa_last_used_counter = counter
+    user.last_login = datetime.utcnow()
+    await db.commit()
+    return await _issue_login_tokens(db, user)
+
+
+@router.get("/auth/mfa/status")
+async def mfa_status(current_user: User = Depends(get_current_user)):
+    """Return whether MFA is active for the signed-in user."""
+    return {"mfa_enabled": bool(current_user.mfa_enabled and current_user.mfa_secret)}
+
+
+@router.post("/auth/mfa/setup")
+async def setup_mfa(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Start TOTP enrollment: generate a secret and return provisioning data."""
+    if current_user.mfa_enabled:
+        raise HTTPException(
+            status_code=400, detail="MFA is already enabled. Disable it first."
+        )
+    secret = mfa_service.generate_secret()
+    current_user.mfa_secret = secret
+    current_user.mfa_last_used_counter = None
+    await db.commit()
+    return {
+        "secret": secret,
+        "otpauth_url": mfa_service.build_otpauth_url(
+            secret, current_user.username or current_user.email or str(current_user.id)
+        ),
+        "issuer": mfa_service.ISSUER,
+        "digits": mfa_service.DIGITS,
+        "period": mfa_service.PERIOD,
+    }
+
+
+@router.post("/auth/mfa/enable")
+async def enable_mfa(
+    data: dict = Body(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Confirm enrollment with a valid code and turn MFA on."""
+    if current_user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is already enabled")
+    if not current_user.mfa_secret:
+        raise HTTPException(status_code=400, detail="Start MFA setup first")
+    ok, counter = mfa_service.verify_totp(
+        current_user.mfa_secret,
+        data.get("code"),
+        last_counter=current_user.mfa_last_used_counter,
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail="Invalid authentication code")
+    current_user.mfa_enabled = True
+    current_user.mfa_last_used_counter = counter
+    await db.commit()
+    return {"message": "MFA enabled", "mfa_enabled": True}
+
+
+@router.post("/auth/mfa/disable")
+async def disable_mfa(
+    data: dict = Body(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Turn MFA off after re-checking the password and a current code."""
+    if not current_user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is not enabled")
+    if not pwd_context.verify(data.get("password") or "", current_user.password_hash or ""):
+        raise HTTPException(status_code=400, detail="Incorrect password")
+    ok, _counter = mfa_service.verify_totp(
+        current_user.mfa_secret,
+        data.get("code"),
+        last_counter=current_user.mfa_last_used_counter,
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail="Invalid authentication code")
+    current_user.mfa_enabled = False
+    current_user.mfa_secret = None
+    current_user.mfa_last_used_counter = None
+    await db.commit()
+    return {"message": "MFA disabled", "mfa_enabled": False}
 
 
 @router.post("/auth/logout")
@@ -796,6 +935,16 @@ async def update_user(
         # Admins can only update non-admin users unless they're updating themselves
         if role and role != "admin" and admin_user.id != user_id:
             pass  # Allow role change for non-admins
+
+        if mfa_enabled is True:
+            # T3.3: MFA must be enrolled by the user (secret + verified code);
+            # an admin cannot switch it on for someone else.
+            target = await auth_service.get_user_by_id(db, user_id)
+            if target is not None and not target.mfa_enabled:
+                raise HTTPException(
+                    status_code=400,
+                    detail="MFA can only be enabled by the user in their own account",
+                )
 
         kwargs = {}
         if email is not None:

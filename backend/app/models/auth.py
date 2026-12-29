@@ -57,6 +57,10 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     mfa_enabled = Column(Boolean, default=False)
+    # T3.3: TOTP secret (base32) and the last accepted time-step counter
+    # (prevents replay of the same 6-digit code within its validity window).
+    mfa_secret = Column(String(64), nullable=True)
+    mfa_last_used_counter = Column(Integer, nullable=True)
     ldap_dn = Column(String(500))  # For LDAP integration
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

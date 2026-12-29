@@ -277,6 +277,12 @@ class AuthService:
             if field in kwargs:
                 setattr(user, field, kwargs[field])
 
+        # T3.3: an admin disabling MFA also clears the enrolled TOTP secret so
+        # the next login is a normal password login and the user can re-enroll.
+        if 'mfa_enabled' in kwargs and not kwargs['mfa_enabled']:
+            user.mfa_secret = None
+            user.mfa_last_used_counter = None
+
         if 'password' in kwargs and kwargs['password']:
             # Enforce the configured password policy on admin-reset passwords
             # (findings T3.5) so a weak reset cannot bypass registration rules.
