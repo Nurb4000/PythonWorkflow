@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import axios from 'axios'
+import { useTranslation } from '../i18n'
 
 const API_URL = '/api'
 
@@ -44,8 +45,9 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   readOnly = false,
   initialData,
   onSubmitData,
-  submitLabel = 'Submit'
+  submitLabel
 }) => {
+  const { t } = useTranslation()
   const [schema, setSchema] = useState<FormSchema | null>(null)
   const [formName, setFormName] = useState('')
   const [formData, setFormData] = useState<Record<string, any>>({})
@@ -88,7 +90,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       appliedInitialRef.current = JSON.stringify(initialData || {})
       setLoading(false)
     } catch (err) {
-      setError('Failed to load form')
+      setError(t('formRenderer.loadFailed'))
       setLoading(false)
     }
   }
@@ -118,7 +120,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       })
       setFormData({ ...formData, [fieldName]: res.data.filename })
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Upload failed')
+      setError(err.response?.data?.detail || t('formRenderer.uploadFailed'))
     }
   }
 
@@ -138,7 +140,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Download failed')
+      setError(err.response?.data?.detail || t('formRenderer.downloadFailed'))
     }
   }
 
@@ -169,24 +171,24 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
         }
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || err.message || 'Submission failed')
+      setError(err.response?.data?.detail || err.message || t('formRenderer.submissionFailed'))
     }
     setSubmitting(false)
   }
 
   if (loading) {
-    return <div className="loading">Loading form...</div>
+    return <div className="loading">{t('formRenderer.loading')}</div>
   }
 
   if (!schema) {
-    return <div className="error">Form not found</div>
+    return <div className="error">{t('formRenderer.notFound')}</div>
   }
 
   if (success) {
     return (
       <div className="card">
-        <h3 className="card-title">Thank you!</h3>
-        <p>Your submission has been received.</p>
+        <h3 className="card-title">{t('formRenderer.thankYou')}</h3>
+        <p>{t('formRenderer.received')}</p>
       </div>
     )
   }
@@ -204,7 +206,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           fontSize: '0.95rem',
           lineHeight: 1.6
         }}>
-          {field.content || field.title || '(info text)'}
+          {field.content || field.title || t('formRenderer.infoFallback')}
         </div>
       )
     }
@@ -238,7 +240,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             onChange={(e) => handleInputChange(key, e.target.value)}
             disabled={readOnly}
           >
-            <option value="">Select...</option>
+            <option value="">{t('formRenderer.select')}</option>
             {field.options.map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
@@ -263,10 +265,10 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           readOnly ? (
             formData[key] ? (
               <button type="button" className="btn btn-sm btn-primary" onClick={() => downloadFile(formData[key])}>
-                ⬇ Download {originalUploadName(formData[key])}
+                ⬇ {t('formRenderer.download', { name: originalUploadName(formData[key]) })}
               </button>
             ) : (
-              <small style={{ color: '#999' }}>No file uploaded</small>
+              <small style={{ color: '#999' }}>{t('formRenderer.noFile')}</small>
             )
           ) : (
             <input
@@ -364,7 +366,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   return (
     <div className="card">
-      <h3 className="card-title">{formName || 'Form'}</h3>
+      <h3 className="card-title">{formName || t('formRenderer.formFallback')}</h3>
       {error && <div className="error">{error}</div>}
 
       <form onSubmit={handleSubmit}>
@@ -372,7 +374,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
         {!readOnly && (
           <button type="submit" className="btn btn-success" disabled={submitting}>
-            {submitting ? 'Submitting...' : submitLabel}
+            {submitting ? t('formRenderer.submitting') : (submitLabel ?? t('formRenderer.submit'))}
           </button>
         )}
       </form>

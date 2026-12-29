@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react'
+import { useTranslation } from '../i18n'
 
 export interface TableInfo {
   table: string
@@ -41,17 +42,17 @@ export interface VisualQuery {
 }
 
 export const OPERATORS = [
-  { value: '=', label: 'Equals' },
-  { value: '!=', label: 'Not Equals' },
-  { value: '>', label: 'Greater Than' },
-  { value: '<', label: 'Less Than' },
-  { value: '>=', label: 'Greater Or Equal' },
-  { value: '<=', label: 'Less Or Equal' },
-  { value: 'contains', label: 'Contains' },
-  { value: 'starts_with', label: 'Starts With' },
-  { value: 'ends_with', label: 'Ends With' },
-  { value: 'is_null', label: 'Is Null / Not Null' },
-  { value: 'in', label: 'In (comma-separated)' },
+  { value: '=', labelKey: 'queryBuilder.opEquals' },
+  { value: '!=', labelKey: 'queryBuilder.opNotEquals' },
+  { value: '>', labelKey: 'queryBuilder.opGreater' },
+  { value: '<', labelKey: 'queryBuilder.opLess' },
+  { value: '>=', labelKey: 'queryBuilder.opGreaterEqual' },
+  { value: '<=', labelKey: 'queryBuilder.opLessEqual' },
+  { value: 'contains', labelKey: 'queryBuilder.opContains' },
+  { value: 'starts_with', labelKey: 'queryBuilder.opStartsWith' },
+  { value: 'ends_with', labelKey: 'queryBuilder.opEndsWith' },
+  { value: 'is_null', labelKey: 'queryBuilder.opIsNull' },
+  { value: 'in', labelKey: 'queryBuilder.opIn' },
 ]
 
 interface QueryBuilderProps {
@@ -69,7 +70,8 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
   onRun,
   showRunButton = false,
 }) => {
-  const currentTable = tables?.find(t => t.table === value.table)
+  const { t } = useTranslation()
+  const currentTable = tables?.find(tbl => tbl.table === value.table)
 
   const update = useCallback((updates: Partial<VisualQuery>) => {
     onChange({ ...value, ...updates })
@@ -96,15 +98,15 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
       <div className="card">
         <div className="grid grid-2" style={{ marginBottom: '1rem' }}>
           <div className="form-group">
-            <label className="form-label">Table *</label>
+            <label className="form-label">{t('queryBuilder.tableRequired')}</label>
             <select
               className="form-select"
               value={value.table}
               onChange={(e) => update({ table: e.target.value, sortBy: '', sortOrder: 'desc', limit: 100 })}
             >
-              <option value="">Select a table...</option>
-              {(tables || []).map(t => (
-                <option key={t.table} value={t.table}>{t.display_name}</option>
+              <option value="">{t('queryBuilder.selectTable')}</option>
+              {(tables || []).map(tbl => (
+                <option key={tbl.table} value={tbl.table}>{tbl.display_name}</option>
               ))}
             </select>
           </div>
@@ -117,57 +119,57 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
     <div className="card">
       {currentTable?.error && (
         <div className="error" style={{ marginBottom: '0.5rem' }}>
-          Error loading "{currentTable.display_name}": {currentTable.error}
+          {t('queryBuilder.loadError', { name: currentTable.display_name, error: currentTable.error })}
         </div>
       )}
 
       {!currentTable?.error && currentTable && currentTable.native_columns.length === 0 && (
         <div style={{ marginBottom: '0.5rem', padding: '0.5rem', background: '#fff3cd', borderRadius: '4px', fontSize: '0.875rem' }}>
-          No columns found for "{currentTable.display_name}". The table may not exist or has no accessible fields.
+          {t('queryBuilder.noColumns', { name: currentTable.display_name })}
         </div>
       )}
 
       <div className="grid grid-2" style={{ marginBottom: '1rem' }}>
         <div className="form-group">
-          <label className="form-label">Table</label>
+          <label className="form-label">{t('queryBuilder.table')}</label>
           <select
             className="form-select"
             value={value.table}
             onChange={(e) => update({ table: e.target.value, sortBy: '', sortOrder: 'desc', limit: 100 })}
           >
-            {(tables || []).map(t => (
-              <option key={t.table} value={t.table}>{t.display_name}</option>
+            {(tables || []).map(tbl => (
+              <option key={tbl.table} value={tbl.table}>{tbl.display_name}</option>
             ))}
           </select>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Sort By</label>
+          <label className="form-label">{t('queryBuilder.sortBy')}</label>
           <select
             className="form-select"
             value={value.sortBy}
             onChange={(e) => update({ sortBy: e.target.value })}
           >
-            <option value="">No sort</option>
+            <option value="">{t('queryBuilder.noSort')}</option>
             {(currentTable?.native_columns || []).map(c => (
               <option key={c.name} value={c.name}>{c.name}</option>
             ))}
             {(currentTable?.custom_fields || []).map(c => (
-              <option key={c.field_key} value={c.field_key}>{c.label} (custom)</option>
+              <option key={c.field_key} value={c.field_key}>{t('queryBuilder.customSuffix', { label: c.label })}</option>
             ))}
           </select>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Sort Order</label>
+          <label className="form-label">{t('queryBuilder.sortOrder')}</label>
           <select className="form-select" value={value.sortOrder} onChange={(e) => update({ sortOrder: e.target.value as 'asc' | 'desc' })}>
-            <option value="asc">Ascending</option>
-            <option value="desc">Descending</option>
+            <option value="asc">{t('queryBuilder.ascending')}</option>
+            <option value="desc">{t('queryBuilder.descending')}</option>
           </select>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Limit</label>
+          <label className="form-label">{t('queryBuilder.limit')}</label>
           <input
             type="number"
             className="form-input"
@@ -180,11 +182,11 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
       </div>
 
       <div style={{ marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <strong>Filters</strong>
+        <strong>{t('queryBuilder.filters')}</strong>
         <button className="btn btn-sm btn-secondary" onClick={() => update({ logic: value.logic === 'AND' ? 'OR' : 'AND' })}>
-          Logic: {value.logic}
+          {t('queryBuilder.logic', { logic: value.logic })}
         </button>
-        <button className="btn btn-sm btn-primary" onClick={addFilter}>+ Add Filter</button>
+        <button className="btn btn-sm btn-primary" onClick={addFilter}>{t('queryBuilder.addFilter')}</button>
       </div>
 
       {value.filters.map((f) => (
@@ -195,9 +197,9 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
             onChange={(e) => updateFilter(f.id, { mode: e.target.value as any, column: '', rel_chain: [] })}
             style={{ width: '140px', flexShrink: 0 }}
           >
-            <option value="native">Column</option>
-            <option value="custom">Custom Field</option>
-            {currentTable?.relationship_columns.length ? <option value="relationship">Related</option> : null}
+            <option value="native">{t('queryBuilder.column')}</option>
+            <option value="custom">{t('queryBuilder.customField')}</option>
+            {currentTable?.relationship_columns.length ? <option value="relationship">{t('queryBuilder.related')}</option> : null}
           </select>
 
           {f.mode === 'native' && (
@@ -207,7 +209,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               onChange={(e) => updateFilter(f.id, { column: e.target.value })}
               style={{ flex: 1, minWidth: '150px' }}
             >
-              <option value="">Select column...</option>
+              <option value="">{t('queryBuilder.selectColumn')}</option>
               {(currentTable?.native_columns || []).map(c => (
                 <option key={c.name} value={c.name}>{c.name}</option>
               ))}
@@ -221,7 +223,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               onChange={(e) => updateFilter(f.id, { column: e.target.value })}
               style={{ flex: 1, minWidth: '150px' }}
             >
-              <option value="">Select custom field...</option>
+              <option value="">{t('queryBuilder.selectCustomField')}</option>
               {(currentTable?.custom_fields || []).map(c => (
                 <option key={c.field_key} value={c.field_key}>{c.label}</option>
               ))}
@@ -235,7 +237,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               onChange={(e) => updateFilter(f.id, { column: e.target.value, rel_chain: f.rel_chain.length ? f.rel_chain : [{ target_table: '', fk_column: '' }] })}
               style={{ flex: 1, minWidth: '150px' }}
             >
-              <option value="">Select related column...</option>
+              <option value="">{t('queryBuilder.selectRelatedColumn')}</option>
               {(currentTable?.relationship_columns || []).map(rc =>
                 rc.available_columns.map(ac => (
                   <option key={`${rc.target_table}.${ac.name}`} value={`${rc.target_table}.${ac.name}`}>
@@ -253,7 +255,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
             style={{ width: '150px', flexShrink: 0 }}
           >
             {OPERATORS.map(op => (
-              <option key={op.value} value={op.value}>{op.label}</option>
+              <option key={op.value} value={op.value}>{t(op.labelKey)}</option>
             ))}
           </select>
 
@@ -263,7 +265,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               className="form-input"
               value={f.value}
               onChange={(e) => updateFilter(f.id, { value: e.target.value })}
-              placeholder="Value"
+              placeholder={t('queryBuilder.value')}
               style={{ flex: 1, minWidth: '120px' }}
             />
           )}
@@ -275,8 +277,8 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
               onChange={(e) => updateFilter(f.id, { value: e.target.value })}
               style={{ width: '120px', flexShrink: 0 }}
             >
-              <option value="">Is Null</option>
-              <option value="true">Is Not Null</option>
+              <option value="">{t('queryBuilder.isNull')}</option>
+              <option value="true">{t('queryBuilder.isNotNull')}</option>
             </select>
           )}
 
@@ -288,7 +290,7 @@ export const QueryBuilder: React.FC<QueryBuilderProps> = ({
 
       {showRunButton && onRun && (
         <button className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={onRun}>
-          Run Query
+          {t('queryBuilder.runQuery')}
         </button>
       )}
     </div>

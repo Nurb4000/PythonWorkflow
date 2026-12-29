@@ -13,6 +13,8 @@ import {
 import en from './locales/en'
 import de from './locales/de'
 import { LanguageSelector } from '../components/LanguageSelector'
+import { QueryBuilder } from '../components/QueryBuilder'
+import { DateTargetBadge, describeTarget, targetUrgency } from '../components/DateTargetBadge'
 
 function Demo() {
   const { t, locale } = useTranslation()
@@ -123,5 +125,73 @@ describe('I18nProvider and LanguageSelector', () => {
     )
     expect(screen.getByTestId('locale').textContent).toContain('de')
     expect(screen.getByTestId('nav').textContent).toContain('Dashboard')
+  })
+})
+
+describe('Shared components and Settings sections i18n (N16)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('translates the shared-component and Settings-section dictionaries', () => {
+    for (const prefix of ['formRenderer.', 'marketplaceFlow.', 'dateTarget.', 'queryBuilder.']) {
+      const keys = Object.keys(en).filter((key) => key.startsWith(prefix))
+      expect(keys.length, prefix).toBeGreaterThan(3)
+      for (const key of keys) {
+        expect(de[key], `de missing ${key}`).toBeTruthy()
+      }
+    }
+    expect(translate('de', 'settings.llmTitle')).toBe('LLM-Konfiguration')
+    expect(translate('de', 'settings.ldapTitle')).toBe('LDAP-Integration')
+    expect(translate('de', 'settings.emailTitle')).toBe('E-Mail-Konfiguration')
+    expect(translate('de', 'settings.brandingTitle')).toBe('Branding')
+    expect(translate('de', 'settings.offeringsTitle')).toBe('Angebots-Banner')
+    expect(translate('de', 'formRenderer.submit')).toBe('Absenden')
+  })
+
+  it('renders QueryBuilder labels in German and English', () => {
+    const query = {
+      table: '', filters: [], logic: 'AND' as const, sortBy: '', sortOrder: 'desc' as const, limit: 100,
+    }
+    const deView = render(
+      <I18nProvider initialLocale="de">
+        <QueryBuilder tables={[]} value={query} onChange={() => undefined} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('Tabelle *')).toBeTruthy()
+    expect(screen.getByText('Tabelle auswählen...')).toBeTruthy()
+    deView.unmount()
+
+    render(
+      <I18nProvider initialLocale="en">
+        <QueryBuilder tables={[]} value={query} onChange={() => undefined} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('Table *')).toBeTruthy()
+    expect(screen.getByText('Select a table...')).toBeTruthy()
+  })
+
+  it('renders the DateTargetBadge and CSV label in the active locale', () => {
+    const future = new Date(Date.now() + 2 * 3600 * 1000).toISOString()
+    const target = {
+      id: 1, workflow_run_id: 1, step_id: null, task_id: null,
+      target_key: 'resolve', target_datetime: future, status: 'pending',
+    }
+    expect(targetUrgency(target)).toBe('approaching')
+
+    render(
+      <I18nProvider initialLocale="de">
+        <DateTargetBadge target={target} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('Fällig bald')).toBeTruthy()
+
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'de')
+    expect(describeTarget(target)).toBe('Fällig bald')
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en')
+    expect(describeTarget(target)).toBe('Due soon')
   })
 })

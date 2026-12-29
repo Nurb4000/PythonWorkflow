@@ -11,6 +11,7 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react'
 import { marketplaceApi } from '../services/api'
+import { useTranslation } from '../i18n'
 import '@xyflow/react/dist/style.css'
 
 const END_TARGET = -1
@@ -80,6 +81,7 @@ const StepNode: React.FC<any> = ({ data }) => (
 const nodeTypes = { startNode: StartNode, endNode: EndNode, stepNode: StepNode }
 
 const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
+  const { t } = useTranslation()
   const toNum = (v: any) => (typeof v === 'string' ? Number(v) : v)
   const steps = graphData.steps
   const stepMap = useMemo(() => new Map(steps.map((s: any) => [s.id, s])), [steps])
@@ -87,7 +89,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
 
   const [nodes] = useNodesState(
     [
-      { id: 'start', type: 'startNode', position: { x: 250, y: 0 }, data: { label: 'Start' } },
+      { id: 'start', type: 'startNode', position: { x: 250, y: 0 }, data: { label: t('marketplaceFlow.start') } },
       ...steps.map((step: any, index: number) => {
         const info = nodeTypeInfo[step.step_type] || { icon: '\ud83d\udce6', bg: '#f5f5f5', border: '#999' }
         return {
@@ -104,7 +106,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
           },
         }
       }),
-      { id: 'end', type: 'endNode', position: { x: 250, y: 100 + (steps.length * 130) }, data: { label: 'End' } },
+      { id: 'end', type: 'endNode', position: { x: 250, y: 100 + (steps.length * 130) }, data: { label: t('marketplaceFlow.end') } },
     ]
   )
 
@@ -147,7 +149,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
               source: `step-${step.id}`,
               target: numTarget === END_TARGET ? 'end' : `step-${numTarget}`,
               animated: true,
-              label: route.expression || `Route ${i + 1}`,
+              label: route.expression || t('marketplaceFlow.route', { number: i + 1 }),
               style: { strokeWidth: 2, stroke: '#c2185b', fontSize: 10 },
             })
           }
@@ -159,7 +161,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
             id: `e-${step.id}-def`,
             source: `step-${step.id}`,
             target: numDefault === END_TARGET ? 'end' : `step-${numDefault}`,
-            animated: true, label: 'Else',
+            animated: true, label: t('marketplaceFlow.else'),
             style: { strokeWidth: 2, stroke: '#95a5a6', fontSize: 10 },
           })
         }
@@ -233,9 +235,9 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
         <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <h4 style={{ margin: 0 }}>
-              {nodeTypeInfo[selectedStep.step_type]?.icon || '\ud83d\udce6'} Step Details: {selectedStep.title || selectedStep.step_type}
+              {nodeTypeInfo[selectedStep.step_type]?.icon || '\ud83d\udce6'} {t('marketplaceFlow.stepDetails')}: {selectedStep.title || selectedStep.step_type}
             </h4>
-            <button className="btn btn-sm btn-secondary" onClick={() => setSelectedStep(null)}>✕ Close</button>
+            <button className="btn btn-sm btn-secondary" onClick={() => setSelectedStep(null)}>✕ {t('marketplaceFlow.close')}</button>
           </div>
 
           {selectedStep.description && (
@@ -243,18 +245,18 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
-            <div><strong>Step Type:</strong> {selectedStep.step_type}</div>
-            <div><strong>Position:</strong> {selectedStep.position}</div>
+            <div><strong>{t('marketplaceFlow.stepType')}</strong> {selectedStep.step_type}</div>
+            <div><strong>{t('marketplaceFlow.position')}</strong> {selectedStep.position}</div>
           </div>
 
           {selectedStep.step_type === 'condition' && (selectedStep.definition?.routes || []).length > 0 && (
             <div style={{ marginBottom: '0.75rem' }}>
-              <strong>Routes:</strong>
+              <strong>{t('marketplaceFlow.routes')}</strong>
               <ul style={{ margin: '0.25rem 0 0 1.25rem', fontSize: '0.85rem' }}>
                 {(selectedStep.definition.routes || []).map((route: any, i: number) => (
                   <li key={i}>
-                    <code>{route.expression || `Route ${i + 1}`}</code> →{' '}
-                    {route.target_step_id === END_TARGET ? 'End' : route.target_step_id ? `Step #${route.target_step_id}` : 'Unconnected'}
+                    <code>{route.expression || t('marketplaceFlow.route', { number: i + 1 })}</code> →{' '}
+                    {route.target_step_id === END_TARGET ? t('marketplaceFlow.end') : route.target_step_id ? t('marketplaceFlow.stepNumber', { id: route.target_step_id }) : t('marketplaceFlow.unconnected')}
                   </li>
                 ))}
               </ul>
@@ -263,10 +265,10 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
 
           {(selectedStep.definition?.next_step_ids || []).length > 0 && (
             <div style={{ marginBottom: '0.75rem' }}>
-              <strong>Outputs:</strong>{' '}
+              <strong>{t('marketplaceFlow.outputs')}</strong>{' '}
               {(selectedStep.definition.next_step_ids || []).map((tid: number, i: number) => (
                 <span key={i}>
-                  {tid === END_TARGET ? 'End' : `Step #${tid}`}
+                  {tid === END_TARGET ? t('marketplaceFlow.end') : t('marketplaceFlow.stepNumber', { id: tid })}
                   {i < (selectedStep.definition.next_step_ids || []).length - 1 ? ', ' : ''}
                 </span>
               ))}
@@ -274,7 +276,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
           )}
 
           <details>
-            <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}>Step Definition (JSON)</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}>{t('marketplaceFlow.definition')}</summary>
             <pre style={{ background: 'var(--surface-alt)', padding: '0.5rem', borderRadius: '4px', fontSize: '0.75rem', overflow: 'auto', maxHeight: '200px', marginTop: '0.5rem' }}>
               {JSON.stringify(selectedStep.definition, null, 2)}
             </pre>
@@ -286,6 +288,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
 }
 
 export const MarketplaceFlowPreview: React.FC<{ itemId: number }> = ({ itemId }) => {
+  const { t } = useTranslation()
   const { data, isLoading, error } = useQuery({
     queryKey: ['marketplace-graph', itemId],
     queryFn: async () => {
@@ -296,16 +299,16 @@ export const MarketplaceFlowPreview: React.FC<{ itemId: number }> = ({ itemId })
   })
 
   if (isLoading) {
-    return <div style={{ textAlign: 'center', padding: '3rem', color: '#7f8c8d' }}>Loading workflow graph...</div>
+    return <div style={{ textAlign: 'center', padding: '3rem', color: '#7f8c8d' }}>{t('marketplaceFlow.loading')}</div>
   }
   if (error || !data) {
-    return <div style={{ textAlign: 'center', padding: '2rem', color: '#e74c3c' }}>Failed to load workflow graph</div>
+    return <div style={{ textAlign: 'center', padding: '2rem', color: '#e74c3c' }}>{t('marketplaceFlow.loadFailed')}</div>
   }
   if (data.error) {
     return <div style={{ textAlign: 'center', padding: '2rem', color: '#e67e22' }}>{data.error}</div>
   }
   if (!data.steps || data.steps.length === 0) {
-    return <div style={{ textAlign: 'center', padding: '2rem', color: '#7f8c8d' }}>No steps in this workflow</div>
+    return <div style={{ textAlign: 'center', padding: '2rem', color: '#7f8c8d' }}>{t('marketplaceFlow.noSteps')}</div>
   }
 
   return (

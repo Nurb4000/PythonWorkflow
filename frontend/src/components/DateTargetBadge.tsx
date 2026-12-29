@@ -1,4 +1,5 @@
 import React from 'react'
+import { LANGUAGE_STORAGE_KEY, detectLocale, translate, useTranslation } from '../i18n'
 
 // INCIDENT_CHANGE_PLAN Phase 4.2 — task date badge.
 // Targets resolve at the run level (calc steps create them without a task_id),
@@ -25,17 +26,23 @@ export const targetUrgency = (t: DateTargetInfo): Urgency => {
   return remainingMs < APPROACHING_HOURS * 3600000 ? 'approaching' : 'on_track'
 }
 
-const URGENCY_LABEL: Record<Urgency, string> = {
-  met: 'Met',
-  breached: 'Breached',
-  approaching: 'Due soon',
-  on_track: 'On track'
+const URGENCY_KEYS: Record<Urgency, string> = {
+  met: 'dateTarget.met',
+  breached: 'dateTarget.breached',
+  approaching: 'dateTarget.approaching',
+  on_track: 'dateTarget.onTrack',
 }
 
-// Short human label used by both the badge and CSV export
+const storedLocale = () =>
+  detectLocale(
+    undefined,
+    typeof localStorage !== 'undefined' ? localStorage.getItem(LANGUAGE_STORAGE_KEY) : null,
+  )
+
+// Short human label used by both the badge and CSV export (follows the saved UI language)
 export const describeTarget = (t?: DateTargetInfo): string => {
   if (!t) return ''
-  return URGENCY_LABEL[targetUrgency(t)]
+  return translate(storedLocale(), URGENCY_KEYS[targetUrgency(t)])
 }
 
 // Pick the most relevant target when a run has several:
@@ -61,11 +68,12 @@ interface DateTargetBadgeProps {
 }
 
 export const DateTargetBadge: React.FC<DateTargetBadgeProps> = ({ target }) => {
+  const { t } = useTranslation()
   if (!target) return <>-</>
 
   const urgency = targetUrgency(target)
   const due = new Date(target.target_datetime)
-  const title = `${target.target_key} — due ${due.toLocaleString()}`
+  const title = t('dateTarget.title', { key: target.target_key, date: due.toLocaleString() })
 
   let badgeClass = 'badge-success'
   if (urgency === 'breached') badgeClass = 'badge-danger'
@@ -73,7 +81,7 @@ export const DateTargetBadge: React.FC<DateTargetBadgeProps> = ({ target }) => {
 
   return (
     <span className={`badge ${badgeClass}`} title={title}>
-      {URGENCY_LABEL[urgency]}
+      {t(URGENCY_KEYS[urgency])}
     </span>
   )
 }

@@ -254,10 +254,10 @@ export const SettingsPage: React.FC = () => {
           headers: { Authorization: `Bearer ${token}` }
         }
       )
-      setMessage('Banner settings updated successfully')
+      setMessage(t('settings.bannerSaved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update banner settings')
+      setMessage(error.response?.data?.detail || t('settings.bannerSaveFailed'))
       setMessageType('error')
     }
   }
@@ -403,10 +403,10 @@ export const SettingsPage: React.FC = () => {
         )
       }
       
-      setMessage('AI settings updated successfully')
+      setMessage(t('settings.aiSaved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update AI settings')
+      setMessage(error.response?.data?.detail || t('settings.aiSaveFailed'))
       setMessageType('error')
     }
   }
@@ -477,10 +477,10 @@ export const SettingsPage: React.FC = () => {
           headers: { Authorization: `Bearer ${token}` }
         }
       )
-      setMessage('LDAP settings updated successfully')
+      setMessage(t('settings.ldapSaved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update LDAP settings')
+      setMessage(error.response?.data?.detail || t('settings.ldapSaveFailed'))
       setMessageType('error')
     }
   }
@@ -502,10 +502,10 @@ export const SettingsPage: React.FC = () => {
         }
       )
       setLdapTestSuccess(true)
-      setLdapTestResult(res.data.message || 'Connection successful')
+      setLdapTestResult(res.data.message || t('settings.ldapTestOk'))
     } catch (error: any) {
       setLdapTestSuccess(false)
-      setLdapTestResult(error.response?.data?.detail || 'Connection failed')
+      setLdapTestResult(error.response?.data?.detail || t('settings.ldapTestFailed'))
     }
   }
 
@@ -519,10 +519,10 @@ export const SettingsPage: React.FC = () => {
         { headers: { Authorization: `Bearer ${token}` } }
       )
       setLdapSyncSuccess(true)
-      setLdapSyncResult(`Synced: ${res.data.created} created, ${res.data.updated} updated`)
+      setLdapSyncResult(t('settings.ldapSyncResult', { created: res.data.created, updated: res.data.updated }))
     } catch (error: any) {
       setLdapSyncSuccess(false)
-      setLdapSyncResult(error.response?.data?.detail || 'Sync failed')
+      setLdapSyncResult(error.response?.data?.detail || t('settings.ldapSyncFailed'))
     } finally {
       setLdapSyncing(false)
     }
@@ -547,11 +547,11 @@ export const SettingsPage: React.FC = () => {
           headers: { Authorization: `Bearer ${token}` }
         }
       )
-      setMessage('Email settings updated successfully')
+      setMessage(t('settings.emailSaved'))
       setMessageType('success')
       setEmailPassword('')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to update email settings')
+      setMessage(error.response?.data?.detail || t('settings.emailSaveFailed'))
       setMessageType('error')
     }
   }
@@ -567,7 +567,7 @@ export const SettingsPage: React.FC = () => {
       )
       setTestEmail({ loading: false, result: response.data, error: '' })
     } catch (error: any) {
-      setTestEmail({ loading: false, result: null, error: error.response?.data?.detail || 'Test failed' })
+      setTestEmail({ loading: false, result: null, error: error.response?.data?.detail || t('settings.emailTestFailed') })
     }
   }
 
@@ -585,10 +585,10 @@ export const SettingsPage: React.FC = () => {
       )
       // Refresh branding context
       await refreshBranding()
-      setMessage('Branding updated successfully')
+      setMessage(t('settings.brandingSaved'))
     } catch (error: any) {
       console.error('Save error:', error.response?.data || error.message)
-      setMessage(error.response?.data?.detail || 'Failed to update branding')
+      setMessage(error.response?.data?.detail || t('settings.brandingSaveFailed'))
       setMessageType('error')
     }
   }
@@ -604,10 +604,10 @@ export const SettingsPage: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       })
       await refreshBranding()
-      setMessage('Logo uploaded successfully')
+      setMessage(t('settings.logoUploaded'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to upload logo')
+      setMessage(error.response?.data?.detail || t('settings.logoUploadFailed'))
       setMessageType('error')
     }
   }
@@ -619,10 +619,10 @@ export const SettingsPage: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       })
       await refreshBranding()
-      setMessage('Logo removed successfully')
+      setMessage(t('settings.logoRemoved'))
       setMessageType('success')
     } catch (error: any) {
-      setMessage(error.response?.data?.detail || 'Failed to remove logo')
+      setMessage(error.response?.data?.detail || t('settings.logoRemoveFailed'))
       setMessageType('error')
     }
   }
@@ -720,23 +720,23 @@ export const SettingsPage: React.FC = () => {
         </p>
       </CollapsibleCard>
 
-      <CollapsibleCard title="LLM Configuration" defaultOpen={false}>
+      <CollapsibleCard title={t('settings.llmTitle')} defaultOpen={false}>
         <form onSubmit={handleLLMUpdate}>
           <div className="form-group">
-            <label className="form-label">AI Provider</label>
+            <label className="form-label">{t('settings.aiProvider')}</label>
             <select
               className="form-input"
               value={settings.ai_provider}
               onChange={(e) => setSettings({...settings, ai_provider: e.target.value})}
             >
-              <option value="llama_cpp">llama.cpp (local)</option>
-              <option value="openai">OpenAI / GPT-4 (cloud)</option>
-              <option value="anthropic">Anthropic Claude (cloud)</option>
+              <option value="llama_cpp">{t('settings.aiProviderLlama')}</option>
+              <option value="openai">{t('settings.aiProviderOpenai')}</option>
+              <option value="anthropic">{t('settings.aiProviderAnthropic')}</option>
             </select>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Fallback Providers (optional)</label>
+            <label className="form-label">{t('settings.aiFallbackProviders')}</label>
             <input
               type="text"
               className="form-input"
@@ -745,14 +745,14 @@ export const SettingsPage: React.FC = () => {
               placeholder="openai,anthropic,llama_cpp"
             />
             <small style={{ color: '#7f8c8d' }}>
-              Comma-separated order (llama_cpp, openai, anthropic) tried when the primary fails. Leave empty for single-provider behavior.
+              {t('settings.aiFallbackHint')}
             </small>
           </div>
 
           {settings.ai_provider === 'llama_cpp' && (
             <>
               <div className="form-group">
-                <label className="form-label">llama.cpp Server URL</label>
+                <label className="form-label">{t('settings.llamaUrl')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -762,7 +762,7 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Model Name</label>
+                <label className="form-label">{t('settings.modelName')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -777,7 +777,7 @@ export const SettingsPage: React.FC = () => {
           {settings.ai_provider === 'openai' && (
             <>
               <div className="form-group">
-                <label className="form-label">OpenAI API Key</label>
+                <label className="form-label">{t('settings.openaiApiKey')}</label>
                 <input
                   type="password"
                   className="form-input"
@@ -787,7 +787,7 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Model (GPT-4 presets available)</label>
+                <label className="form-label">{t('settings.openaiModel')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -803,11 +803,11 @@ export const SettingsPage: React.FC = () => {
                   <option value="gpt-3.5-turbo" />
                 </datalist>
                 <small style={{ color: '#7f8c8d' }}>
-                  Any OpenAI-compatible model ID works; presets are suggestions only.
+                  {t('settings.openaiModelHint')}
                 </small>
               </div>
               <div className="form-group">
-                <label className="form-label">Base URL</label>
+                <label className="form-label">{t('settings.baseUrl')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -822,7 +822,7 @@ export const SettingsPage: React.FC = () => {
           {settings.ai_provider === 'anthropic' && (
             <>
               <div className="form-group">
-                <label className="form-label">Anthropic API Key</label>
+                <label className="form-label">{t('settings.anthropicApiKey')}</label>
                 <input
                   type="password"
                   className="form-input"
@@ -832,7 +832,7 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Model (Claude presets available)</label>
+                <label className="form-label">{t('settings.anthropicModel')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -848,7 +848,7 @@ export const SettingsPage: React.FC = () => {
                 </datalist>
               </div>
               <div className="form-group">
-                <label className="form-label">Base URL</label>
+                <label className="form-label">{t('settings.baseUrl')}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -860,14 +860,14 @@ export const SettingsPage: React.FC = () => {
             </>
           )}
 
-          <button type="submit" className="btn btn-success">Save AI Settings</button>
+          <button type="submit" className="btn btn-success">{t('settings.saveAi')}</button>
         </form>
       </CollapsibleCard>
 
-      <CollapsibleCard title="LDAP Integration" defaultOpen={false}>
+      <CollapsibleCard title={t('settings.ldapTitle')} defaultOpen={false}>
         <form onSubmit={handleLDAPUpdate}>
           <div className="form-group">
-            <label className="form-label">LDAP Server URL</label>
+            <label className="form-label">{t('settings.ldapServerUrl')}</label>
             <input
               type="text"
               className="form-input"
@@ -878,7 +878,7 @@ export const SettingsPage: React.FC = () => {
           </div>
           
           <div className="form-group">
-            <label className="form-label">Base DN</label>
+            <label className="form-label">{t('settings.ldapBaseDn')}</label>
             <input
               type="text"
               className="form-input"
@@ -889,7 +889,7 @@ export const SettingsPage: React.FC = () => {
           </div>
           
           <div className="form-group">
-            <label className="form-label">Bind DN (Service Account)</label>
+            <label className="form-label">{t('settings.ldapBindDn')}</label>
             <input
               type="text"
               className="form-input"
@@ -900,19 +900,19 @@ export const SettingsPage: React.FC = () => {
           </div>
           
           <div className="form-group">
-            <label className="form-label">Bind Password</label>
+            <label className="form-label">{t('settings.ldapBindPassword')}</label>
             <input
               type="password"
               className="form-input"
               value={settings.ldap_bind_password || ''}
               onChange={(e) => setSettings({...settings, ldap_bind_password: e.target.value})}
-              placeholder="Enter password to update (leave blank to keep current)"
+              placeholder={t('settings.ldapBindPasswordPlaceholder')}
             />
           </div>
           
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">Username Attribute</label>
+              <label className="form-label">{t('settings.ldapUsernameAttr')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -922,7 +922,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Email Attribute</label>
+              <label className="form-label">{t('settings.ldapEmailAttr')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -935,7 +935,7 @@ export const SettingsPage: React.FC = () => {
           
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">Full Name Attribute</label>
+              <label className="form-label">{t('settings.ldapFullnameAttr')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -945,7 +945,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">User Filter</label>
+              <label className="form-label">{t('settings.ldapUserFilter')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -963,13 +963,13 @@ export const SettingsPage: React.FC = () => {
                 checked={settings.ldap_sync_enabled}
                 onChange={(e) => setSettings({...settings, ldap_sync_enabled: e.target.checked})}
               />
-              Enable automatic sync
+              {t('settings.ldapSyncEnabled')}
             </label>
           </div>
           
           {settings.ldap_sync_enabled && (
             <div className="form-group">
-              <label className="form-label">Sync Interval (hours)</label>
+              <label className="form-label">{t('settings.ldapSyncInterval')}</label>
               <input
                 type="number"
                 className="form-input"
@@ -982,12 +982,12 @@ export const SettingsPage: React.FC = () => {
           )}
           
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="submit" className="btn btn-success">Save LDAP Settings</button>
+            <button type="submit" className="btn btn-success">{t('settings.saveLdap')}</button>
             <button type="button" className="btn btn-secondary" onClick={handleTestLDAP}>
-              Test Connection
+              {t('settings.ldapTest')}
             </button>
             <button type="button" className="btn btn-primary" onClick={handleSyncLDAP} disabled={ldapSyncing}>
-              {ldapSyncing ? 'Syncing...' : 'Sync Users Now'}
+              {ldapSyncing ? t('settings.ldapSyncing') : t('settings.ldapSyncNow')}
             </button>
           </div>
           
@@ -999,7 +999,7 @@ export const SettingsPage: React.FC = () => {
           
           {ldapSyncResult && (
             <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '4px', backgroundColor: ldapSyncSuccess ? '#d4edda' : '#f8d7da', color: ldapSyncSuccess ? '#155724' : '#721c24' }}>
-              <strong>Sync Result:</strong> {ldapSyncResult}
+              <strong>{t('settings.ldapSyncResultLabel')}</strong> {ldapSyncResult}
             </div>
           )}
         </form>
@@ -1164,11 +1164,11 @@ export const SettingsPage: React.FC = () => {
         </form>
       </CollapsibleCard>
 
-<CollapsibleCard title="Email Configuration" defaultOpen={false}>
+<CollapsibleCard title={t('settings.emailTitle')} defaultOpen={false}>
         <form onSubmit={handleEmailUpdate}>
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">SMTP Host</label>
+              <label className="form-label">{t('settings.smtpHost')}</label>
               <input
                 type="text"
                 className="form-input"
@@ -1178,7 +1178,7 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">SMTP Port</label>
+              <label className="form-label">{t('settings.smtpPort')}</label>
               <input
                 type="number"
                 className="form-input"
@@ -1189,29 +1189,29 @@ export const SettingsPage: React.FC = () => {
           </div>
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">Username</label>
+              <label className="form-label">{t('settings.username')}</label>
               <input
                 type="text"
                 className="form-input"
                 value={settings.smtp_username}
                 onChange={(e) => setSettings({...settings, smtp_username: e.target.value})}
-                placeholder="(leave empty for no auth)"
+                placeholder={t('settings.smtpUsernamePlaceholder')}
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Password {settings.smtp_username ? '' : '(unused without username)'}</label>
+              <label className="form-label">{t('settings.password')} {settings.smtp_username ? '' : t('settings.smtpPasswordUnused')}</label>
               <input
                 type="password"
                 className="form-input"
                 value={emailPassword}
                 onChange={(e) => setEmailPassword(e.target.value)}
-                placeholder={settings.smtp_username ? 'Enter new password' : ''}
+                placeholder={settings.smtp_username ? t('settings.smtpPasswordPlaceholder') : ''}
               />
             </div>
           </div>
           <div className="grid grid-2">
             <div className="form-group">
-              <label className="form-label">From Address</label>
+              <label className="form-label">{t('settings.fromAddress')}</label>
               <input
                 type="email"
                 className="form-input"
@@ -1227,18 +1227,17 @@ export const SettingsPage: React.FC = () => {
                   checked={settings.smtp_tls}
                   onChange={(e) => setSettings({...settings, smtp_tls: e.target.checked})}
                 />
-                Use STARTTLS
+                {t('settings.useStarttls')}
               </label>
             </div>
           </div>
-          <button type="submit" className="btn btn-success">Save Email Settings</button>
+          <button type="submit" className="btn btn-success">{t('settings.saveEmail')}</button>
         </form>
 
         <div style={{ marginTop: '1.25rem', borderTop: '1px solid #dee2e6', paddingTop: '1rem' }}>
-          <h4 style={{ margin: '0 0 0.5rem 0' }}>Send Test Email</h4>
+          <h4 style={{ margin: '0 0 0.5rem 0' }}>{t('settings.emailTestTitle')}</h4>
           <p style={{ color: '#6c757d', fontSize: '0.85rem', margin: '0 0 0.75rem 0' }}>
-            Attempts a real send with the saved settings and reports exactly where it failed
-            (connect / STARTTLS / login / send). Save settings first.
+            {t('settings.emailTestHint')}
           </p>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <input
@@ -1254,7 +1253,7 @@ export const SettingsPage: React.FC = () => {
               onClick={handleTestEmail}
               disabled={testEmail.loading || !testEmailTo.trim()}
             >
-              {testEmail.loading ? 'Sending...' : 'Send Test'}
+              {testEmail.loading ? t('settings.emailTestSending') : t('settings.emailTestSend')}
             </button>
           </div>
           {testEmail.error && (
@@ -1268,29 +1267,33 @@ export const SettingsPage: React.FC = () => {
               fontSize: '0.9rem'
             }}>
               {testEmail.result.ok ? (
-                <strong>Delivered to {testEmail.result.to} via {testEmail.result.host}:{testEmail.result.port}{testEmail.result.tls ? ' (STARTTLS)' : ''}</strong>
+                <strong>{t('settings.emailDeliveredTo', { to: testEmail.result.to, host: testEmail.result.host, port: testEmail.result.port, tls: testEmail.result.tls ? ' (STARTTLS)' : '' })}</strong>
               ) : (
                 <>
-                  <strong>Failed at stage: {testEmail.result.stage}</strong>
+                  <strong>{t('settings.emailFailedStage', { stage: testEmail.result.stage })}</strong>
                   <div style={{ marginTop: '0.25rem', fontFamily: 'monospace', wordBreak: 'break-word' }}>
                     {testEmail.result.error}
                   </div>
                 </>
               )}
               <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', opacity: 0.8 }}>
-                Config in use — host: {testEmail.result.host || '(none)'} · port: {testEmail.result.port} ·
-                {' '}STARTTLS: {testEmail.result.tls ? 'on' : 'off'} · from: {testEmail.result.from_addr || '(none)'} ·
-                {' '}auth: {testEmail.result.username_configured ? 'yes' : 'no'}
+                {t('settings.emailConfigInUse', {
+                  host: testEmail.result.host || t('settings.emailNone'),
+                  port: testEmail.result.port,
+                  tls: testEmail.result.tls ? t('settings.emailOn') : t('settings.emailOff'),
+                  from: testEmail.result.from_addr || t('settings.emailNone'),
+                  auth: testEmail.result.username_configured ? t('settings.emailYes') : t('settings.emailNo'),
+                })}
               </div>
             </div>
           )}
         </div>
 </CollapsibleCard>
 
-<CollapsibleCard title="Branding" defaultOpen={false}>
+<CollapsibleCard title={t('settings.brandingTitle')} defaultOpen={false}>
         <form onSubmit={handleBrandingSave}>
           <div className="form-group">
-            <label className="form-label">System Name</label>
+            <label className="form-label">{t('settings.systemName')}</label>
             <input
               type="text"
               className="form-input"
@@ -1299,25 +1302,25 @@ export const SettingsPage: React.FC = () => {
               placeholder="Instant Workflow"
             />
           </div>
-          <button type="submit" className="btn btn-success">Save Branding</button>
+          <button type="submit" className="btn btn-success">{t('settings.saveBranding')}</button>
         </form>
 
         <div style={{ marginTop: '1rem' }}>
-          <label className="form-label">Logo</label>
+          <label className="form-label">{t('settings.logo')}</label>
           {logoPreview && (
             <div style={{ marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <img src={logoPreview} alt="Logo preview" className="brand-logo" style={{ height: '48px' }} />
-              <button type="button" className="btn btn-sm btn-danger" onClick={handleLogoRemove}>Remove</button>
+              <img src={logoPreview} alt={t('settings.logoPreview')} className="brand-logo" style={{ height: '48px' }} />
+              <button type="button" className="btn btn-sm btn-danger" onClick={handleLogoRemove}>{t('settings.remove')}</button>
             </div>
           )}
           <input type="file" accept="image/*" className="form-input" onChange={handleLogoUpload} />
-          <small style={{ color: '#7f8c8d' }}>PNG, JPG, SVG, GIF, or WebP. Shown in the navbar and login page.</small>
+          <small style={{ color: '#7f8c8d' }}>{t('settings.logoHint')}</small>
         </div>
 </CollapsibleCard>
 
-<CollapsibleCard title="Offerings Banner" defaultOpen={false}>
+<CollapsibleCard title={t('settings.offeringsTitle')} defaultOpen={false}>
         <p style={{ color: '#7f8c8d', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Optional banner displayed at the top of the Offerings page for important notices. Hidden when disabled.
+          {t('settings.offeringsHint')}
         </p>
         <form onSubmit={handleBannerSave}>
           <div className="form-group" style={{ marginBottom: '0.75rem' }}>
@@ -1328,39 +1331,39 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setBannerForm({ ...bannerForm, banner_enabled: e.target.checked })}
                 style={{ width: '18px', height: '18px' }}
               />
-              <span className="form-label" style={{ margin: 0 }}>Show Banner on Offerings Page</span>
+              <span className="form-label" style={{ margin: 0 }}>{t('settings.bannerShow')}</span>
               {bannerForm.banner_enabled && (
-                <span className="badge badge-success" style={{ marginLeft: '0.5rem' }}>Visible</span>
+                <span className="badge badge-success" style={{ marginLeft: '0.5rem' }}>{t('settings.bannerVisible')}</span>
               )}
             </label>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Title</label>
+            <label className="form-label">{t('settings.bannerTitle')}</label>
             <input
               type="text"
               className="form-input"
               value={bannerForm.banner_title}
               onChange={(e) => setBannerForm({ ...bannerForm, banner_title: e.target.value })}
-              placeholder="Important Notice"
+              placeholder={t('settings.bannerTitlePlaceholder')}
               disabled={!bannerForm.banner_enabled}
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Message</label>
+            <label className="form-label">{t('settings.bannerMessage')}</label>
             <textarea
               className="form-textarea"
               value={bannerForm.banner_message}
               onChange={(e) => setBannerForm({ ...bannerForm, banner_message: e.target.value })}
-              placeholder="System maintenance scheduled for..."
+              placeholder={t('settings.bannerMessagePlaceholder')}
               rows={3}
               disabled={!bannerForm.banner_enabled}
             />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Banner Color</label>
+            <label className="form-label">{t('settings.bannerColor')}</label>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
               <input
                 type="color"
@@ -1381,7 +1384,7 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-success">Save Banner Settings</button>
+          <button type="submit" className="btn btn-success">{t('settings.saveBanner')}</button>
         </form>
 </CollapsibleCard>
 
