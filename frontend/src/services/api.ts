@@ -113,8 +113,12 @@ export const authApi = {
   listUsers: (includeInactive?: boolean) => api.get('/auth/users', { params: includeInactive ? { include_inactive: true } : {} }),
   createUser: (data: any) => {
     const { custom_data, ...params } = data
-    return api.post('/auth/register', custom_data || {}, { params })
+    // Admin-only endpoint: honors the requested role (register downgrades it to
+    // "user") and stores custom_data from the JSON body.
+    return api.post('/auth/users', custom_data || {}, { params })
   },
+  importUsers: (rows: Array<Record<string, string>>) => api.post('/auth/users/import', { rows }),
+  sendInvite: (userId: number) => api.post(`/auth/users/${userId}/invite`),
   updateUser: (id: number, data: any) => {
     const { custom_data, ...params } = data
     return api.put(`/auth/users/${id}`, custom_data || {}, { params })

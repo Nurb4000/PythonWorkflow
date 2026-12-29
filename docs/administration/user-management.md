@@ -52,10 +52,23 @@ Create → Active → Deactivated → Deleted (soft)
    - Username (unique, lowercase)
    - Email
    - Full name
-   - Password (or "Send invite" for self-service registration)
+   - Password (must pass the password policy)
    - Role
-   - Group memberships (optional)
+   - Custom fields (optional)
 4. Click **Create**
+
+### Importing Users from CSV
+
+1. Navigate to **Admin → Users**
+2. Click **Import CSV**
+3. Choose a CSV file with the header columns `username`, `email`, `full_name`, `role`, `password`
+4. Click **Import users**
+
+Each row is checked on its own. Valid rows create a verified user. A row is skipped when the username or email already exists, the role is not one of `user`, `staff`, `developer`, `admin`, or `cmdb_manager`, the password breaks the password policy, or a required value is missing. The page shows how many users were created and lists each skipped row with its reason. One import accepts up to 500 rows.
+
+### Inviting a User to Set a Password
+
+Click **Send invite** on a user row to email that user a password reset link (valid for 1 hour). The user opens the link, sets a new password, and can then sign in. This needs SMTP configured in Settings; if SMTP is not configured, the page shows a warning and an admin can set the password in Edit user instead.
 
 ### Resetting a Forgotten Password
 

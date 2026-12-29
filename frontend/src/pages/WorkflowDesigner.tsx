@@ -610,6 +610,86 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const nodePositions = useRef<Record<string, { x: number; y: number }>>({})
   const reactFlowInstance = useRef<any>(null)
 
+  // Undo/redo history for the local draft (steps, config, deletions, positions).
+  type EditorSnapshot = {
+    steps: WorkflowStep[]
+    config: Record<string, any>
+    deletedStepIds: number[]
+    nodePositions: Record<string, { x: number; y: number }>
+  }
+  const undoStack = useRef<EditorSnapshot[]>([])
+  const redoStack = useRef<EditorSnapshot[]>([])
+  const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 })
+  const historyMax = 50
+  // Latest draft values for snapshotting, including inside stale useCallback closures.
+  const latestDraft = useRef({ steps: draftSteps, config: configDraft, deletedStepIds })
+  latestDraft.current = { steps: draftSteps, config: configDraft, deletedStepIds }
+
+  const takeSnapshot = (): EditorSnapshot => {
+    const { steps, config, deletedStepIds: deleted } = latestDraft.current
+    return {
+      steps: JSON.parse(JSON.stringify(steps || [])),
+      config: JSON.parse(JSON.stringify(config || {})),
+      deletedStepIds: [...deleted],
+      nodePositions: JSON.parse(JSON.stringify(nodePositions.current || {})),
+    }
+  }
+
+  const syncHistoryCounts = () => {
+    setHistoryCounts({ undo: undoStack.current.length, redo: redoStack.current.length })
+  }
+
+  const recordHistory = () => {
+    undoStack.current.push(takeSnapshot())
+    if (undoStack.current.length > historyMax) undoStack.current.shift()
+    redoStack.current = []
+    syncHistoryCounts()
+  }
+
+  const applySnapshot = (snap: EditorSnapshot) => {
+    setDraftSteps(snap.steps)
+    setConfigDraft(snap.config)
+    setDeletedStepIds(snap.deletedStepIds)
+    nodePositions.current = { ...(snap.nodePositions || {}) }
+    setSelectedStep(null)
+    setShowStartConfig(false)
+    setIsDirty(true)
+  }
+
+  const handleUndo = () => {
+    const snap = undoStack.current.pop()
+    if (!snap) return
+    redoStack.current.push(takeSnapshot())
+    applySnapshot(snap)
+    syncHistoryCounts()
+  }
+
+  const handleRedo = () => {
+    const snap = redoStack.current.pop()
+    if (!snap) return
+    undoStack.current.push(takeSnapshot())
+    applySnapshot(snap)
+    syncHistoryCounts()
+  }
+
+  // Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes (outside text fields).
+  useEffect(() => {
+    if (readOnly) return
+    const handler = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      const key = e.key.toLowerCase()
+      if (key !== 'z' && key !== 'y') return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return
+      e.preventDefault()
+      if (key === 'y' || e.shiftKey) handleRedo()
+      else handleUndo()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [readOnly, draftSteps, configDraft, deletedStepIds])
+
   const { data: workflow, isLoading } = useQuery({
     queryKey: ['workflow', workflowId],
     queryFn: async () => {
@@ -709,8 +789,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       setIsDirty(false)
       setSaveError('')
       setSavedMessage('')
-      // Clear stale node positions when loading a new workflow
+      // Clear stale node positions and undo history when loading a new workflow
       nodePositions.current = {}
+      undoStack.current = []
+      redoStack.current = []
+      setHistoryCounts({ undo: 0, redo: 0 })
     }
   }, [workflow])
 
@@ -1005,9 +1088,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   }, [])
 
   const handleNodeDragStop = useCallback((_: any, node: Node) => {
-    nodePositions.current[node.id] = { ...node.position }
     const stepId = parseInt((node.id as string).replace('step-', ''))
     if (!isNaN(stepId)) {
+      const current = latestDraft.current.steps.find((s: any) => s.id === stepId)
+      const def = current?.definition || {}
+      if (def.pos_x === node.position.x && def.pos_y === node.position.y) return
+      recordHistory()
+      nodePositions.current[node.id] = { ...node.position }
       setDraftSteps(prev => prev.map(s => {
         if (s.id !== stepId) return s
         return {
@@ -1018,9 +1105,14 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       setIsDirty(true)
     }
     if (node.id === 'start' || node.id === 'end') {
+      const posKey = node.id === 'start' ? 'start_node_pos' : 'end_node_pos'
+      const currentPos = (latestDraft.current.config || {})[posKey]
+      if (currentPos && currentPos.x === node.position.x && currentPos.y === node.position.y) return
+      recordHistory()
+      nodePositions.current[node.id] = { ...node.position }
       setConfigDraft((prev: any) => ({
         ...(prev || {}),
-        [node.id === 'start' ? 'start_node_pos' : 'end_node_pos']: { x: node.position.x, y: node.position.y }
+        [posKey]: { x: node.position.x, y: node.position.y }
       }))
       setIsDirty(true)
     }
@@ -1123,9 +1215,13 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   }
 
   const handleSaveStartConfig = () => {
-    setConfigDraft((prev: any) => ({ ...(prev || {}), start_step_ids: startStepIds }))
+    const current = (configDraft || {}).start_step_ids || []
+    if (JSON.stringify(current) !== JSON.stringify(startStepIds)) {
+      recordHistory()
+      setConfigDraft((prev: any) => ({ ...(prev || {}), start_step_ids: startStepIds }))
+      setIsDirty(true)
+    }
     setShowStartConfig(false)
-    setIsDirty(true)
   }
 
   // AI diagnose for a failed step instance
@@ -1449,6 +1545,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       retry_delay_seconds: node.retry_delay_seconds || 0,
       failure_hook_url: node.failure_hook_url || '',
     }
+    recordHistory()
     setDraftSteps(prev => [...prev, newStep])
     setShowMyNodesPanel(false)
     setIsDirty(true)
@@ -1470,6 +1567,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       title: '',
       description: ''
     }
+    recordHistory()
     setDraftSteps(prev => [...prev, newStep])
     setShowAddStep(false)
     setIsDirty(true)
@@ -1488,6 +1586,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     if (Array.isArray(def.next_step_ids)) {
       def.next_step_ids = def.next_step_ids.filter((target: any) => target)
     }
+    recordHistory()
     setDraftSteps(prev => prev.map(s =>
       s.id === selectedStep.id
         ? {
@@ -1509,6 +1608,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     const stepId = selectedStep.id
     if (!confirm(t('workflowDesigner.deleteStepConfirm', { type: selectedStep.step_type }))) return
 
+    recordHistory()
     setDraftSteps(prev => prev.map(s => {
       if (s.id === stepId) return s
       const def = { ...s.definition }
@@ -3221,6 +3321,22 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               )}
             </div>
             <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+              <button
+                className="btn btn-secondary"
+                onClick={handleUndo}
+                disabled={historyCounts.undo === 0}
+                title={t('workflowDesigner.undoTitle')}
+              >
+                ↶ {t('workflowDesigner.undo')}
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={handleRedo}
+                disabled={historyCounts.redo === 0}
+                title={t('workflowDesigner.redoTitle')}
+              >
+                ↷ {t('workflowDesigner.redo')}
+              </button>
               <button className="btn btn-primary" onClick={() => setShowAddStep(!showAddStep)}>
                 {t('workflowDesigner.addStep')}
               </button>

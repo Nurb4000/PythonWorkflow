@@ -994,6 +994,16 @@ async def create_user_account(
             detail=f"Invalid role {role!r}; allowed roles: {sorted(_VALID_ADMIN_CREATED_ROLES)}",
         )
 
+    # Optional JSON body carries custom fields (same convention as PUT /auth/users/{id}).
+    try:
+        body = await request.json()
+    except (json.JSONDecodeError, RuntimeError):
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    filtered = {k: v for k, v in body.items() if k not in _RESERVED_REGISTRATION_FIELDS}
+    custom_data = filtered or None
+
     try:
         user = await auth_service.create_user(
             db=db,
@@ -1002,6 +1012,7 @@ async def create_user_account(
             password=password,
             role=role,
             full_name=full_name or username,
+            custom_data=custom_data,
             is_verified=True,  # admin-created accounts are trusted
         )
     except ValueError as e:
@@ -1017,6 +1028,69 @@ async def create_user_account(
             "is_verified": user.is_verified,
         }
     }
+
+
+class ImportUsersRequest(BaseModel):
+    rows: List[dict]
+
+
+@router.post("/auth/users/import")
+async def import_users(
+    body: ImportUsersRequest,
+    admin_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin-only CSV import: create users row by row and report each result.
+
+    Rows are plain dicts with keys ``username``, ``email``, ``full_name``,
+    ``role`` (default ``user``) and ``password``. A bad row never stops the
+    import; it is returned in ``skipped`` with a reason. The password policy and
+    duplicate checks from ``auth_service.create_user`` apply to every row.
+    """
+    if len(body.rows) > 500:
+        raise HTTPException(status_code=400, detail="Too many rows in one import (max 500)")
+
+    created: List[dict] = []
+    skipped: List[dict] = []
+    for index, row in enumerate(body.rows, start=1):
+        if not isinstance(row, dict):
+            skipped.append({"row": index, "username": "", "reason": "Row is not an object"})
+            continue
+        username = str(row.get("username") or "").strip()
+        email = str(row.get("email") or "").strip()
+        password = str(row.get("password") or "")
+        full_name = str(row.get("full_name") or username).strip()
+        role = str(row.get("role") or "user").strip().lower() or "user"
+
+        missing = [name for name, value in (("username", username), ("email", email), ("password", password)) if not value]
+        if missing:
+            skipped.append({"row": index, "username": username, "reason": "Missing " + ", ".join(missing)})
+            continue
+        if role not in _VALID_ADMIN_CREATED_ROLES:
+            skipped.append({"row": index, "username": username, "reason": f"Invalid role '{role}'"})
+            continue
+        try:
+            user = await auth_service.create_user(
+                db=db,
+                username=username,
+                email=email,
+                password=password,
+                role=role,
+                full_name=full_name,
+                is_verified=True,
+            )
+        except ValueError as exc:
+            skipped.append({"row": index, "username": username, "reason": str(exc)})
+            continue
+        created.append({
+            "row": index,
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role,
+        })
+
+    return {"created": created, "skipped": skipped, "total": len(body.rows)}
 
 
 @router.post("/auth/verify-email")
@@ -1098,29 +1172,62 @@ async def forgot_password(
         result = await db.execute(stmt)
         user = result.scalars().first()
         if user is not None and user.is_active:
-            token = auth_service.create_password_reset_token(user.id)
-            parsed_url = urlparse(str(request.url))
-            base = f"{parsed_url.scheme}://{parsed_url.netloc}"
-            # The reset page lives in the frontend. Prefer the browser Origin
-            # header (set by the frontend API call); fall back to the API host.
-            origin = (request.headers.get("origin") or "").strip().rstrip("/")
-            frontend_base = origin or base
-            reset_link = f"{frontend_base}/reset-password?token={quote(token)}"
-            try:
-                from app.services.email_service import send_email
-                send_email(
-                    to=user.email,
-                    subject="Reset your PythonWorkflow password",
-                    body=(
-                        "We received a request to reset your password.\n\n"
-                        f"Open this link to set a new password:\n\n{reset_link}\n\n"
-                        "This link expires in 1 hour. If you did not ask for a reset, "
-                        "you can ignore this email."
-                    ),
-                )
-            except Exception as exc:  # never reveal delivery state to the caller
-                logger.warning("Failed to send password reset email to %s: %s", user.email, exc)
+            _send_password_reset_email(request, user)
     return {"message": PASSWORD_RESET_REQUEST_MESSAGE}
+
+
+def _send_password_reset_email(request: Request, user: User) -> bool:
+    """Email a password reset link to ``user``. Best effort; returns True when sent."""
+    if not user.email:
+        return False
+    token = auth_service.create_password_reset_token(user.id)
+    parsed_url = urlparse(str(request.url))
+    base = f"{parsed_url.scheme}://{parsed_url.netloc}"
+    # The reset page lives in the frontend. Prefer the browser Origin header
+    # (set by the frontend API call); fall back to the API host.
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    frontend_base = origin or base
+    reset_link = f"{frontend_base}/reset-password?token={quote(token)}"
+    try:
+        from app.services.email_service import send_email
+        result = send_email(
+            to=user.email,
+            subject="Reset your PythonWorkflow password",
+            body=(
+                "We received a request to reset your password.\n\n"
+                f"Open this link to set a new password:\n\n{reset_link}\n\n"
+                "This link expires in 1 hour. If you did not ask for a reset, "
+                "you can ignore this email."
+            ),
+        )
+        return bool(isinstance(result, dict) and result.get("sent"))
+    except Exception as exc:  # never reveal delivery state to the caller
+        logger.warning("Failed to send password reset email to %s: %s", user.email, exc)
+        return False
+
+
+@router.post("/auth/users/{user_id}/invite")
+async def invite_user(
+    request: Request,
+    user_id: int,
+    admin_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin-only: email a user a reset link so they can set their own password."""
+    user = await auth_service.get_user_by_id(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="User is inactive")
+    sent = _send_password_reset_email(request, user)
+    return {
+        "sent": sent,
+        "message": (
+            "Invitation email sent"
+            if sent
+            else "Invitation email could not be sent. Check the SMTP settings."
+        ),
+    }
 
 
 @router.post("/auth/reset-password")

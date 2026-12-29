@@ -30,6 +30,46 @@ interface Group {
   custom_data?: Record<string, any>
 }
 
+// Parse a CSV file with a header row into objects. Handles quoted commas and
+// doubled quotes; header names are lower-cased with spaces turned into "_".
+const parseCsv = (text: string): Array<Record<string, string>> => {
+  const lines: string[][] = []
+  let field = ''
+  let row: string[] = []
+  let inQuotes = false
+  const input = text.replace(/^\uFEFF/, '')
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') { field += '"'; i++ } else { inQuotes = false }
+      } else {
+        field += ch
+      }
+    } else if (ch === '"') {
+      inQuotes = true
+    } else if (ch === ',') {
+      row.push(field); field = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && input[i + 1] === '\n') i++
+      row.push(field); field = ''
+      if (row.some(c => c.trim() !== '')) lines.push(row)
+      row = []
+    } else {
+      field += ch
+    }
+  }
+  row.push(field)
+  if (row.some(c => c.trim() !== '')) lines.push(row)
+  if (lines.length < 2) return []
+  const headers = lines[0].map(h => h.trim().toLowerCase().replace(/\s+/g, '_'))
+  return lines.slice(1).map(cols => {
+    const obj: Record<string, string> = {}
+    headers.forEach((h, i) => { obj[h] = (cols[i] ?? '').trim() })
+    return obj
+  })
+}
+
 export const UsersPage: React.FC = () => {
   const { t } = useTranslation()
   const [showCreateUser, setShowCreateUser] = useState(false)
@@ -42,6 +82,14 @@ export const UsersPage: React.FC = () => {
   const [error, setError] = useState('')
   const [showUserModal, setShowUserModal] = useState(false)
   const [tokenUser, setTokenUser] = useState<User | null>(null)
+  const [notice, setNotice] = useState('')
+  // CSV import state
+  const [showImport, setShowImport] = useState(false)
+  const [importRows, setImportRows] = useState<Array<Record<string, string>>>([])
+  const [importFileName, setImportFileName] = useState('')
+  const [importError, setImportError] = useState('')
+  const [importResult, setImportResult] = useState<{ created: any[]; skipped: any[]; total: number } | null>(null)
+  const [importing, setImporting] = useState(false)
 
   // Filter state
   const [searchInput, setSearchInput] = useState('')
@@ -122,6 +170,55 @@ export const UsersPage: React.FC = () => {
     }
   })
 
+  const inviteMutation = useMutation({
+    mutationFn: (user: User) => authApi.sendInvite(user.id),
+    onSuccess: (res: any, user: User) => {
+      setError('')
+      setNotice(res.data?.sent ? t('users.inviteSent', { email: user.email }) : t('users.inviteNotSent'))
+    },
+    onError: (err: any) => {
+      setNotice('')
+      setError(err.response?.data?.detail || t('users.inviteFailed'))
+    }
+  })
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    setImportResult(null)
+    setImportError('')
+    setImportRows([])
+    setImportFileName('')
+    if (!file) return
+    setImportFileName(file.name)
+    try {
+      const rows = parseCsv(await file.text())
+      if (rows.length === 0) {
+        setImportError(t('users.importEmpty'))
+        return
+      }
+      setImportRows(rows)
+    } catch {
+      setImportError(t('users.importFailed'))
+    }
+  }
+
+  const handleImport = async () => {
+    if (importRows.length === 0) return
+    setImporting(true)
+    setImportError('')
+    setNotice('')
+    try {
+      const res = await authApi.importUsers(importRows)
+      setImportResult(res.data)
+      setImportRows([])
+      queryClient.invalidateQueries({ queryKey: ['users'], refetchType: 'all' })
+    } catch (err: any) {
+      setImportError(err.response?.data?.detail || t('users.importFailed'))
+    } finally {
+      setImporting(false)
+    }
+  }
+
   if (usersLoading) {
     return <div className="loading">{t('users.loading')}</div>
   }
@@ -164,11 +261,20 @@ export const UsersPage: React.FC = () => {
   return (
     <div>
       {error && <div className="error" style={{ marginBottom: '1rem' }}>{error}</div>}
+      {notice && <div className="success" style={{ marginBottom: '1rem' }}>{notice}</div>}
       <div className="card-header">
         <h2>{t('users.title')}</h2>
-        <button className="btn btn-primary" onClick={() => setShowCreateUser(!showCreateUser)}>
-          {showCreateUser ? t('users.cancel') : t('users.newUser')}
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => { setShowImport(!showImport); setImportError(''); setImportResult(null) }}
+          >
+            {showImport ? t('users.cancel') : t('users.importCsv')}
+          </button>
+          <button className="btn btn-primary" onClick={() => setShowCreateUser(!showCreateUser)}>
+            {showCreateUser ? t('users.cancel') : t('users.newUser')}
+          </button>
+        </div>
       </div>
 
       {showCreateUser && (
@@ -214,6 +320,50 @@ export const UsersPage: React.FC = () => {
               {createUserMutation.isPending ? t('users.creating') : t('users.create')}
             </button>
           </form>
+        </div>
+      )}
+
+      {showImport && (
+        <div className="card">
+          <h3 className="card-title">{t('users.importTitle')}</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{t('users.importHint')}</p>
+          {importError && <div className="error">{importError}</div>}
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
+            {importRows.length > 0 && <span>{t('users.importRowsReady', { count: importRows.length })}</span>}
+            <button className="btn btn-success" onClick={handleImport} disabled={importRows.length === 0 || importing}>
+              {importing ? t('users.importing') : t('users.importSubmit')}
+            </button>
+          </div>
+          {importFileName && <small style={{ color: 'var(--text-muted)' }}>{importFileName}</small>}
+          {importResult && (
+            <div style={{ marginTop: '1rem' }}>
+              <p>{t('users.importDone', { created: importResult.created.length, skipped: importResult.skipped.length })}</p>
+              {importResult.skipped.length > 0 && (
+                <>
+                  <h4 style={{ margin: '0.5rem 0' }}>{t('users.importSkippedTitle')}</h4>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>{t('users.username')}</th>
+                        <th>{t('users.importReason')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {importResult.skipped.map((s: any) => (
+                        <tr key={s.row}>
+                          <td>{s.row}</td>
+                          <td>{s.username || '-'}</td>
+                          <td>{s.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -316,6 +466,14 @@ export const UsersPage: React.FC = () => {
                 </td>
                 <td>{user.last_login ? new Date(user.last_login).toLocaleString() : t('users.never')}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
+                  <button
+                    className="btn btn-sm btn-info"
+                    style={{ marginRight: '0.3rem' }}
+                    onClick={() => inviteMutation.mutate(user)}
+                    disabled={inviteMutation.isPending}
+                  >
+                    {t('users.sendInvite')}
+                  </button>
                   <button
                     className="btn btn-sm btn-secondary"
                     style={{ marginRight: '0.3rem' }}

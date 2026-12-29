@@ -21,6 +21,9 @@ export const MySubmissions: React.FC = () => {
   const [runs, setRuns] = useState<MyRun[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const pageSize = 20
 
   const load = useCallback(async () => {
     try {
@@ -37,9 +40,20 @@ export const MySubmissions: React.FC = () => {
     load()
   }, [load])
 
-  const filtered = statusFilter
-    ? runs.filter(r => r.status === statusFilter)
-    : runs
+  const filtered = runs.filter(r => {
+    if (statusFilter && r.status !== statusFilter) return false
+    const q = search.trim().toLowerCase()
+    if (!q) return true
+    return (
+      `#${r.id}`.includes(q) ||
+      String(r.id) === q.replace('#', '') ||
+      (r.workflow_name || '').toLowerCase().includes(q) ||
+      (r.error_message || '').toLowerCase().includes(q)
+    )
+  })
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const statuses = Array.from(new Set(runs.map(r => r.status)))
 
@@ -55,10 +69,19 @@ export const MySubmissions: React.FC = () => {
         </div>
       ) : (
         <>
-          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+          <div style={{ marginBottom: '1rem', maxWidth: '360px' }}>
+            <input
+              type="text"
+              className="form-input"
+              placeholder={t('submissions.searchPlaceholder')}
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
             <button
               className={`btn btn-sm ${!statusFilter ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setStatusFilter('')}
+              onClick={() => { setStatusFilter(''); setPage(1) }}
             >
               {t('submissions.allCount', { count: runs.length })}
             </button>
@@ -66,7 +89,7 @@ export const MySubmissions: React.FC = () => {
               <button
                 key={s}
                 className={`btn btn-sm ${statusFilter === s ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => { setStatusFilter(s); setPage(1) }}
               >
                 {s} ({runs.filter(r => r.status === s).length})
               </button>
@@ -86,7 +109,7 @@ export const MySubmissions: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(run => (
+              {paged.map(run => (
                 <tr key={run.id}>
                   <td>#{run.id}</td>
                   <td>{run.workflow_name || t('submissions.workflowFallback', { id: run.workflow_id })}</td>
@@ -105,6 +128,22 @@ export const MySubmissions: React.FC = () => {
               ))}
             </tbody>
           </table>
+          {filtered.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '2rem', color: '#7f8c8d' }}>
+              {t('submissions.noMatch')}
+            </div>
+          )}
+          {filtered.length > pageSize && (
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', justifyContent: 'center', marginTop: '1rem' }}>
+              <button className="btn btn-sm btn-secondary" onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1}>
+                {t('submissions.prev')}
+              </button>
+              <span>{t('submissions.pageInfo', { page: currentPage, pages: totalPages })}</span>
+              <button className="btn btn-sm btn-secondary" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages}>
+                {t('submissions.next')}
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>
