@@ -60,6 +60,7 @@ interface AuthContextType {
   initializing: boolean
   login: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: User; mfaRequired?: boolean; mfaToken?: string }>
   verifyMfa: (mfaToken: string, code: string) => Promise<{ success: boolean; error?: string; user?: User }>
+  loginWithTokens: (accessToken: string, refreshToken?: string | null) => Promise<{ success: boolean; user?: User | null }>
   register: (username: string, email: string, password: string, full_name?: string) => Promise<{ success: boolean; error?: string }>
   logout: () => Promise<void>
   // Switch the active tenant for the session. Persisted so every subsequent request is
@@ -318,6 +319,15 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   }
 
+  // T3.4: adopt tokens issued by an external flow (OIDC SSO callback / exchange).
+  const loginWithTokens = async (accessToken: string, refreshToken?: string | null) => {
+    localStorage.setItem('token', accessToken)
+    if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
+    const fullUser = await fetchCurrentUser(accessToken)
+    return { success: true, user: fullUser }
+  }
+
   const register = async (username: string, email: string, password: string, full_name?: string) => {
     try {
       const response = await axios.post(`${API_URL}/auth/register`, null, {
@@ -370,6 +380,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       initializing,
       login,
       verifyMfa,
+      loginWithTokens,
       register,
       logout,
       setActiveTenant
@@ -387,8 +398,15 @@ export const LoginForm: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [mfaToken, setMfaToken] = useState('')
   const [mfaCode, setMfaCode] = useState('')
+  const [ssoProviders, setSsoProviders] = useState<Array<{ id: string; label: string }>>([])
   const { login, verifyMfa } = useAuth()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    axios.get(`${API_URL}/auth/sso/providers`)
+      .then((res) => setSsoProviders(Array.isArray(res.data?.providers) ? res.data.providers : []))
+      .catch(() => setSsoProviders([]))
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -485,6 +503,24 @@ export const LoginForm: React.FC = () => {
             {loading ? t('auth.loggingIn') : t('auth.login')}
           </button>
         </form>
+        )}
+        {!mfaToken && ssoProviders.length > 0 && (
+          <div style={{ marginTop: '1rem' }}>
+            <div style={{ textAlign: 'center', color: 'var(--text-muted)', margin: '0.5rem 0' }}>
+              {t('sso.or')}
+            </div>
+            {ssoProviders.map((provider) => (
+              <button
+                key={provider.id}
+                type="button"
+                className="btn btn-secondary"
+                style={{ width: '100%', marginBottom: '0.5rem' }}
+                onClick={() => { window.location.href = `${API_URL}/auth/oidc/login` }}
+              >
+                {t('sso.signInWith', { provider: provider.label })}
+              </button>
+            ))}
+          </div>
         )}
       </div>
     </div>

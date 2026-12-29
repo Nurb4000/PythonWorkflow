@@ -3,13 +3,15 @@ Authentication API endpoints
 """
 import logging
 import json
+import secrets
 import time
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, Body
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +20,9 @@ from sqlalchemy.orm import selectinload
 from typing import Optional, List
 from datetime import datetime, timedelta
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.services import mfa_service
+from app.services import mfa_service, oidc_service
 from app.services.auth_service import (
     auth_service,
     pwd_context,
@@ -519,6 +522,136 @@ async def disable_mfa(
     current_user.mfa_last_used_counter = None
     await db.commit()
     return {"message": "MFA disabled", "mfa_enabled": False}
+
+
+# ---------------------------------------------------------------------------
+# T3.4: OIDC single sign-on (authorization code flow)
+# ---------------------------------------------------------------------------
+
+def _sso_frontend_base() -> str:
+    return (settings.oidc_frontend_url or "").strip().rstrip("/")
+
+
+def _sso_error_redirect(message: str) -> RedirectResponse:
+    base = _sso_frontend_base()
+    return RedirectResponse(
+        url=f"{base}/sso-callback?error={quote(message)}", status_code=302
+    )
+
+
+@router.get("/auth/sso/providers")
+async def list_sso_providers():
+    """Public list of enabled SSO providers for the login page."""
+    return {"providers": oidc_service.public_providers()}
+
+
+@router.get("/auth/oidc/login")
+async def oidc_login(request: Request):
+    """Start the OIDC login: redirect the browser to the identity provider."""
+    if not oidc_service.is_enabled():
+        raise HTTPException(status_code=400, detail="OIDC single sign-on is not enabled")
+    try:
+        metadata = await oidc_service.discover(settings.oidc_issuer_url)
+    except Exception as exc:  # noqa: BLE001 - surfaced to the caller
+        raise HTTPException(status_code=502, detail=f"OIDC discovery failed: {exc}")
+
+    redirect_uri = settings.oidc_redirect_uri or (
+        str(request.base_url).rstrip("/") + "/auth/oidc/callback"
+    )
+    nonce = secrets.token_urlsafe(24)
+    state = auth_service.create_access_token(
+        {"type": "oidc_state", "nonce": nonce, "redirect_uri": redirect_uri},
+        expires_delta=timedelta(minutes=10),
+    )
+    url = oidc_service.build_authorize_url(
+        metadata,
+        settings.oidc_client_id,
+        redirect_uri,
+        settings.oidc_scopes,
+        state,
+        nonce,
+    )
+    return RedirectResponse(url=url, status_code=302)
+
+
+@router.get("/auth/oidc/callback")
+async def oidc_callback(
+    request: Request,
+    code: Optional[str] = Query(None),
+    state: Optional[str] = Query(None),
+    error: Optional[str] = Query(None),
+    error_description: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Handle the identity-provider redirect, verify the ID token, sign the user in."""
+    if error:
+        detail = f"{error}: {error_description}" if error_description else error
+        return _sso_error_redirect(detail)
+    if not oidc_service.is_enabled():
+        raise HTTPException(status_code=400, detail="OIDC single sign-on is not enabled")
+    if not code or not state:
+        raise HTTPException(status_code=400, detail="Missing code or state")
+
+    state_payload = auth_service.decode_token(state)
+    if not state_payload or state_payload.get("type") != "oidc_state":
+        raise HTTPException(status_code=400, detail="Invalid or expired SSO state")
+    redirect_uri = state_payload.get("redirect_uri") or settings.oidc_redirect_uri or (
+        str(request.base_url).rstrip("/") + "/auth/oidc/callback"
+    )
+
+    try:
+        metadata = await oidc_service.discover(settings.oidc_issuer_url)
+        tokens = await oidc_service.exchange_code(metadata, code, redirect_uri)
+        jwks = await oidc_service.fetch_jwks(metadata)
+        claims = oidc_service.verify_id_token(
+            tokens["id_token"],
+            jwks,
+            metadata.get("issuer") or settings.oidc_issuer_url,
+            settings.oidc_client_id,
+            state_payload.get("nonce"),
+        )
+        user = await oidc_service.resolve_or_provision_user(db, claims)
+    except PermissionError as exc:
+        return _sso_error_redirect(str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - surfaced to the browser
+        raise HTTPException(status_code=400, detail=f"SSO login failed: {exc}")
+
+    user.last_login = datetime.utcnow()
+    await db.commit()
+
+    # Short-lived one-time exchange token: the SPA trades it for normal tokens via
+    # POST /auth/oidc/exchange. The token is revoked on first use.
+    exchange = auth_service.create_access_token(
+        {"sub": str(user.id), "type": "oidc_exchange"},
+        expires_delta=timedelta(minutes=2),
+    )
+    base = _sso_frontend_base()
+    return RedirectResponse(
+        url=f"{base}/sso-callback?code={quote(exchange)}", status_code=302
+    )
+
+
+@router.post("/auth/oidc/exchange")
+async def oidc_exchange(data: dict = Body(...), db: AsyncSession = Depends(get_db)):
+    """Trade a one-time SSO exchange token for access and refresh tokens."""
+    token = data.get("code") or ""
+    payload = auth_service.decode_token(token) if token else None
+    if not payload or payload.get("type") != "oidc_exchange":
+        raise HTTPException(status_code=401, detail="Invalid or expired SSO code")
+    if await auth_service.is_token_revoked(db, payload.get("jti"), payload):
+        raise HTTPException(status_code=401, detail="Invalid or expired SSO code")
+    try:
+        user = await auth_service.get_user_by_id(db, int(payload.get("sub")))
+    except (TypeError, ValueError):
+        user = None
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Invalid or expired SSO code")
+    jti = payload.get("jti")
+    if jti:
+        await auth_service.revoke_token(db, jti, reason="oidc_exchange")
+    return await _issue_login_tokens(db, user)
 
 
 @router.post("/auth/logout")

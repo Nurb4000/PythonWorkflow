@@ -119,6 +119,22 @@ export const SettingsPage: React.FC = () => {
     imap_default_workflow_id: ''
   })
   const [imapPassword, setImapPassword] = useState('')
+  const [oidc, setOidc] = useState({
+    oidc_enabled: false,
+    oidc_issuer_url: '',
+    oidc_client_id: '',
+    oidc_client_secret: '',
+    has_client_secret: false,
+    oidc_scopes: 'openid email profile',
+    oidc_allowed_domains: '',
+    oidc_auto_provision: true,
+    oidc_default_role: 'user',
+    oidc_redirect_uri: '',
+    oidc_frontend_url: '',
+    oidc_provider_name: 'Single Sign-On',
+    configured: false,
+  })
+  const [oidcTest, setOidcTest] = useState<{ ok: boolean; message: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'success' | 'error'>('success')
@@ -175,6 +191,7 @@ export const SettingsPage: React.FC = () => {
     loadBannerSettings()
     loadMarketplaceCategories()
     loadPriorityMatrix()
+    loadOidcConfig()
   }, [])
 
   useEffect(() => {
@@ -391,6 +408,49 @@ export const SettingsPage: React.FC = () => {
     } catch (error: any) {
       setMessage(error.response?.data?.detail || 'Failed to update AI settings')
       setMessageType('error')
+    }
+  }
+
+  const loadOidcConfig = async () => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.get(`${API_URL}/admin/oidc/config`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setOidc({ ...res.data, oidc_client_secret: '' })
+    } catch (error) {
+      console.error('Failed to load OIDC settings:', error)
+    }
+  }
+
+  const handleOidcUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.put(`${API_URL}/admin/oidc/config`, oidc, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setOidc({ ...res.data, oidc_client_secret: '' })
+      setMessage(t('sso.saved'))
+      setMessageType('success')
+    } catch (error: any) {
+      setMessage(error.response?.data?.detail || t('sso.saveFailed'))
+      setMessageType('error')
+    }
+  }
+
+  const handleTestOidc = async () => {
+    setOidcTest(null)
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.post(
+        `${API_URL}/admin/oidc/test`,
+        { issuer_url: oidc.oidc_issuer_url },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      setOidcTest({ ok: true, message: t('sso.testOk', { issuer: res.data.issuer || '' }) })
+    } catch (error: any) {
+      setOidcTest({ ok: false, message: error.response?.data?.detail || t('sso.testFailed') })
     }
   }
 
@@ -940,6 +1000,165 @@ export const SettingsPage: React.FC = () => {
           {ldapSyncResult && (
             <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '4px', backgroundColor: ldapSyncSuccess ? '#d4edda' : '#f8d7da', color: ldapSyncSuccess ? '#155724' : '#721c24' }}>
               <strong>Sync Result:</strong> {ldapSyncResult}
+            </div>
+          )}
+        </form>
+      </CollapsibleCard>
+
+      <CollapsibleCard title={t('sso.settingsTitle')} defaultOpen={false}>
+        <form onSubmit={handleOidcUpdate}>
+          <div className="form-group">
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <input
+                type="checkbox"
+                checked={oidc.oidc_enabled}
+                onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })}
+              />
+              {t('sso.enabled')}
+            </label>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.issuerUrl')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_issuer_url}
+                onChange={(e) => setOidc({ ...oidc, oidc_issuer_url: e.target.value })}
+                placeholder="https://idp.example.com"
+              />
+              <small style={{ color: '#7f8c8d' }}>{t('sso.issuerHint')}</small>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.providerName')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_provider_name}
+                onChange={(e) => setOidc({ ...oidc, oidc_provider_name: e.target.value })}
+                placeholder="Single Sign-On"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.clientId')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_client_id}
+                onChange={(e) => setOidc({ ...oidc, oidc_client_id: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.clientSecret')}</label>
+              <input
+                type="password"
+                className="form-input"
+                value={oidc.oidc_client_secret}
+                onChange={(e) => setOidc({ ...oidc, oidc_client_secret: e.target.value })}
+                placeholder={t('sso.clientSecretPlaceholder')}
+              />
+              {oidc.has_client_secret && (
+                <small style={{ color: '#7f8c8d' }}>{t('sso.secretStored')}</small>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.scopes')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_scopes}
+                onChange={(e) => setOidc({ ...oidc, oidc_scopes: e.target.value })}
+                placeholder="openid email profile"
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.allowedDomains')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_allowed_domains}
+                onChange={(e) => setOidc({ ...oidc, oidc_allowed_domains: e.target.value })}
+                placeholder="example.com,corp.example.com"
+              />
+              <small style={{ color: '#7f8c8d' }}>{t('sso.allowedDomainsHint')}</small>
+            </div>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('sso.redirectUri')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_redirect_uri}
+                onChange={(e) => setOidc({ ...oidc, oidc_redirect_uri: e.target.value })}
+                placeholder="https://workflow.example.com/auth/oidc/callback"
+              />
+              <small style={{ color: '#7f8c8d' }}>{t('sso.redirectUriHint')}</small>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.frontendUrl')}</label>
+              <input
+                type="text"
+                className="form-input"
+                value={oidc.oidc_frontend_url}
+                onChange={(e) => setOidc({ ...oidc, oidc_frontend_url: e.target.value })}
+                placeholder="https://workflow.example.com"
+              />
+              <small style={{ color: '#7f8c8d' }}>{t('sso.frontendUrlHint')}</small>
+            </div>
+          </div>
+
+          <div className="grid grid-2">
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={oidc.oidc_auto_provision}
+                  onChange={(e) => setOidc({ ...oidc, oidc_auto_provision: e.target.checked })}
+                />
+                {t('sso.autoProvision')}
+              </label>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('sso.defaultRole')}</label>
+              <select
+                className="form-input"
+                value={oidc.oidc_default_role}
+                onChange={(e) => setOidc({ ...oidc, oidc_default_role: e.target.value })}
+              >
+                <option value="user">user</option>
+                <option value="staff">staff</option>
+                <option value="developer">developer</option>
+                <option value="cmdb_manager">cmdb_manager</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="submit" className="btn btn-success">{t('sso.save')}</button>
+            <button type="button" className="btn btn-secondary" onClick={handleTestOidc}>
+              {t('sso.test')}
+            </button>
+          </div>
+
+          {oidcTest && (
+            <div
+              role="status"
+              style={{
+                marginTop: '1rem', padding: '0.75rem', borderRadius: '4px',
+                backgroundColor: oidcTest.ok ? '#d4edda' : '#f8d7da',
+                color: oidcTest.ok ? '#155724' : '#721c24',
+              }}
+            >
+              {oidcTest.message}
             </div>
           )}
         </form>

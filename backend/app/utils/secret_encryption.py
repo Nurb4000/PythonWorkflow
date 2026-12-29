@@ -53,6 +53,8 @@ SECRET_SETTING_KEYS = frozenset({
     # read back via decrypt_secret(get_setting(...)).
     "openai_api_key",
     "anthropic_api_key",
+    # T3.4: OIDC client secret. Encrypted at rest like the other credentials.
+    "oidc_client_secret",
     # Bootstrap admin password created on first run (findings #7). Stored encrypted
     # at rest so the retrievable fallback credential never sits in cleartext in the
     # database; read back via decrypt_secret(get_setting(db, "bootstrap_admin_password")).

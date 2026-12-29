@@ -8,6 +8,7 @@ import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
 import { MfaModal } from './components/MfaModal'
+import { SsoCallback } from './components/SsoCallback'
 import { ThemeToggle } from './components/ThemeToggle'
 import { LanguageSelector } from './components/LanguageSelector'
 import { I18nProvider, useTranslation } from './i18n'
@@ -521,6 +522,7 @@ const AppContent: React.FC = () => {
     return (
       <Routes>
         <Route path="/login" element={<PublicRoute><LoginForm /></PublicRoute>} />
+        <Route path="/sso-callback" element={<SsoCallback />} />
         <Route path="/register" element={<SetupCheck><RegisterForm /></SetupCheck>} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import init_db, close_db, async_session_factory, engine
-from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, report_dashboards, scheduled_reports, ldap, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
+from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, report_dashboards, scheduled_reports, ldap, oidc, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
 from app.api import privacy
 from app.services.scheduler import scheduler_service
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
@@ -178,6 +178,9 @@ async def lifespan(fastapi_app: FastAPI):
     # so admin edits survive restarts instead of resetting to env defaults.
     from app.services.ldap_service import load_ldap_overrides
     await load_ldap_overrides()
+    # T3.4: re-apply DB-persisted OIDC SSO settings (incl. encrypted client secret).
+    from app.services.oidc_service import load_oidc_overrides
+    await load_oidc_overrides()
     # T5.1: seed the in-memory maintenance/read-only flag from persisted settings so
     # an operator's read-only window survives restarts.
     from app.services.maintenance_mode import load_maintenance_mode
@@ -360,6 +363,7 @@ app.include_router(report_dashboards.router, tags=["report-dashboards"])
 app.include_router(reports.router, tags=["reports"])
 app.include_router(scheduled_reports.router, tags=["scheduled-reports"])
 app.include_router(ldap.router, tags=["ldap"])
+app.include_router(oidc.router, tags=["oidc"])
 app.include_router(lookup.router, tags=["lookup"])
 app.include_router(roles.router, tags=["roles"])
 app.include_router(where_used.router, tags=["where-used"])

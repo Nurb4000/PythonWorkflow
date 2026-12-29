@@ -155,7 +155,22 @@ class Settings(BaseSettings):
     ldap_fullname_attribute: str = "cn"  # Attribute for full name
     ldap_sync_enabled: bool = False  # Enable automatic sync
     ldap_sync_interval_hours: int = 24  # How often to sync
-    
+
+    # T3.4: OIDC single sign-on (optional). Admin-managed values are persisted in
+    # system_settings and re-applied at startup (load_oidc_overrides); these are
+    # the env defaults.
+    oidc_enabled: bool = False
+    oidc_issuer_url: str = ""  # e.g. https://login.microsoftonline.com/<tenant>/v2.0
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid email profile"
+    oidc_allowed_domains: str = ""  # comma-separated email domains; empty = allow all
+    oidc_auto_provision: bool = True  # create a local user on first SSO login
+    oidc_default_role: str = "user"  # role for auto-provisioned users
+    oidc_redirect_uri: str = ""  # explicit callback URL; empty = derived from request
+    oidc_frontend_url: str = ""  # frontend origin for redirect; empty = relative path
+    oidc_provider_name: str = "Single Sign-On"  # label shown on the login button
+
     # Security
     secret_key: str = "change-me-in-production"
     # N13: secret rotation. After changing SECRET_KEY, list the previous key(s)

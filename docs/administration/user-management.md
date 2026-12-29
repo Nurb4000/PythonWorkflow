@@ -159,6 +159,12 @@ their own account). An admin can switch `mfa_enabled` off for a user, which rese
 secret so the user can enroll again. Accounts with the legacy `mfa_enabled` flag but no
 secret are treated as not enrolled at login.
 
+### OIDC Single Sign-On
+
+OIDC single sign-on (Google, Microsoft, Okta, Keycloak and others) is configured
+under **Admin → Settings → Single Sign-On (OIDC)**. See
+[Single Sign-On with OIDC](./sso-oidc.md).
+
 ### LDAP Authentication
 
 If LDAP is configured, users can authenticate with LDAP credentials.
@@ -215,6 +221,7 @@ If LDAP is configured, users can authenticate with LDAP credentials.
 
 ## Related Documentation
 
+- [Single Sign-On with OIDC](./sso-oidc.md)
 - [LDAP Integration](./ldap-integration.md)
 - [Table and Field Security](./table-field-security.md)
 - [Production Security](../deployment/production.md)
