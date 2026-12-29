@@ -32,7 +32,7 @@ CATEGORIES = [
     {
         "key": "hr_services",
         "name": "HR Services",
-        "icon": "\ud83d\udc65",
+        "icon": "\U0001f465",
         "description": "Human resources requests and onboarding.",
         "sort_order": 20,
     },
@@ -46,7 +46,7 @@ SERVICES = [
     {
         "key": "it_service_desk",
         "name": "IT Service Desk",
-        "icon": "\ud83c\udfa7",
+        "icon": "\U0001f3a7",
         "description": "General IT support — report incidents, get things fixed.",
         "category_key": "it_operations",
         "sort_order": 1,
@@ -58,7 +58,7 @@ SERVICES = [
     {
         "key": "it_change_management",
         "name": "IT Change Management",
-        "icon": "\ud83d\udd04",
+        "icon": "\U0001f504",
         "description": "Submit and track infrastructure and application changes.",
         "category_key": "it_operations",
         "sort_order": 2,
@@ -70,7 +70,7 @@ SERVICES = [
     {
         "key": "hr_onboarding",
         "name": "HR Onboarding",
-        "icon": "\ud83d\udc64",
+        "icon": "\U0001f464",
         "description": "New employee onboarding and equipment requests.",
         "category_key": "hr_services",
         "sort_order": 1,
@@ -169,7 +169,7 @@ CI_TYPES = [
     {
         "key": "server",
         "name": "Server",
-        "icon": "\ud83d\udcbe",
+        "icon": "\U0001f4be",
         "description": "Physical or virtual server infrastructure.",
         "field_schema": [
             {"key": "hostname", "label": "Hostname", "type": "string"},
@@ -184,7 +184,7 @@ CI_TYPES = [
     {
         "key": "network_device",
         "name": "Network Device",
-        "icon": "\ud83c\udf10",
+        "icon": "\U0001f310",
         "description": "Routers, switches, firewalls, and other network hardware.",
         "field_schema": [
             {"key": "hostname", "label": "Hostname", "type": "string"},
@@ -198,7 +198,7 @@ CI_TYPES = [
     {
         "key": "application",
         "name": "Application",
-        "icon": "\ud83d\udcf1",
+        "icon": "\U0001f4f1",
         "description": "Software applications and services.",
         "field_schema": [
             {"key": "app_name", "label": "Application Name", "type": "string"},
@@ -410,15 +410,18 @@ DEMO_FORM = {
 
 async def seed_incident_change_demo_data(
     db: AsyncSession,
+    tenant_id: Optional[int] = None,
 ) -> Dict[str, int]:
     """Create demo categories, services, and groups idempotently.
 
     Returns a mapping of group name -> group ID so the workflow installer
     can resolve ``assigned_group_id`` references in step definitions.
     """
-    category_ids = await _seed_categories(db)
-    service_ids = await _seed_services(db, category_ids)
-    group_ids = await _seed_groups(db)
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
+    category_ids = await _seed_categories(db, tenant_id)
+    service_ids = await _seed_services(db, category_ids, tenant_id)
+    group_ids = await _seed_groups(db, tenant_id)
 
     logger.info(
         "Demo data seeded — categories=%s, services=%s, groups=%s",
@@ -429,11 +432,16 @@ async def seed_incident_change_demo_data(
     return group_ids
 
 
-async def seed_cmdb_demo_data(db: AsyncSession) -> Dict[str, int]:
+async def seed_cmdb_demo_data(
+    db: AsyncSession,
+    tenant_id: Optional[int] = None,
+) -> Dict[str, int]:
     """Seed CMDB types and sample items idempotently.
 
     Returns {type_key: type_id} mapping.
     """
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     result: Dict[str, int] = {}
     for ci_type_def in CI_TYPES:
         from app.models.cmdb import CIType
@@ -444,6 +452,7 @@ async def seed_cmdb_demo_data(db: AsyncSession) -> Dict[str, int]:
             continue
 
         ci_type = CIType(
+            tenant_id=tenant_id,
             name=ci_type_def["name"],
             key=ci_type_def["key"],
             icon=ci_type_def.get("icon", ""),
@@ -472,6 +481,7 @@ async def seed_cmdb_demo_data(db: AsyncSession) -> Dict[str, int]:
                 continue
 
             ci = ConfigurationItem(
+                tenant_id=tenant_id,
                 type_id=type_id,
                 name=item_def["name"],
                 status=item_def.get("status", "active"),
@@ -485,8 +495,14 @@ async def seed_cmdb_demo_data(db: AsyncSession) -> Dict[str, int]:
     return result
 
 
-async def seed_kb_demo_data(db: AsyncSession, service_ids: Dict[str, int]) -> int:
+async def seed_kb_demo_data(
+    db: AsyncSession,
+    service_ids: Dict[str, int],
+    tenant_id: Optional[int] = None,
+) -> int:
     """Seed KB articles idempotently. Returns count of articles created."""
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     created = 0
     for article_def in KB_ARTICLES:
         from app.models.services import KnowledgeBaseArticle
@@ -501,6 +517,7 @@ async def seed_kb_demo_data(db: AsyncSession, service_ids: Dict[str, int]) -> in
         service_id = service_ids.get(svc_key) if svc_key else None
 
         article = KnowledgeBaseArticle(
+            tenant_id=tenant_id,
             title=article_def["title"],
             slug=article_def["slug"],
             content=article_def["content"],
@@ -516,7 +533,10 @@ async def seed_kb_demo_data(db: AsyncSession, service_ids: Dict[str, int]) -> in
     return created
 
 
-async def seed_demo_form(db: AsyncSession) -> Optional[int]:
+async def seed_demo_form(
+    db: AsyncSession,
+    tenant_id: Optional[int] = None,
+) -> Optional[int]:
     """Seed the demo Incident Report form idempotently. Returns form ID or None."""
     from app.models.forms import Form
     stmt = select(Form).where(Form.name == DEMO_FORM["name"])
@@ -524,8 +544,9 @@ async def seed_demo_form(db: AsyncSession) -> Optional[int]:
     if existing:
         return existing.id
 
-    # Multi-tenancy (§3.1): demo forms land in the seeded default tenant.
-    tenant_id = await resolve_creation_tenant_id(db, None)
+    # Multi-tenancy (§3.1): demo forms land in the caller's tenant (default fallback).
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     form = Form(
         name=DEMO_FORM["name"],
         description=DEMO_FORM["description"],
@@ -542,7 +563,10 @@ async def seed_demo_form(db: AsyncSession) -> Optional[int]:
     return form.id
 
 
-async def seed_all_demo_data(db: AsyncSession) -> Dict[str, any]:
+async def seed_all_demo_data(
+    db: AsyncSession,
+    tenant_id: Optional[int] = None,
+) -> Dict[str, any]:
     """Seed all demo data: categories, services, groups, CMDB, KB articles, and forms.
 
     Self-contained: every ``seed_*`` helper only ``flush()``s (assigning IDs) but
@@ -551,13 +575,16 @@ async def seed_all_demo_data(db: AsyncSession) -> Dict[str, any]:
     callers can never observe flushed-but-uncommitted demo data — either everything
     is committed or nothing is. Callers no longer need to invoke ``commit_demo_data``.
     """
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
+
     try:
-        category_ids = await _seed_categories(db)
-        service_ids = await _seed_services(db, category_ids)
-        group_ids = await _seed_groups(db)
-        ci_type_ids = await seed_cmdb_demo_data(db)
-        kb_count = await seed_kb_demo_data(db, service_ids)
-        form_id = await seed_demo_form(db)
+        category_ids = await _seed_categories(db, tenant_id)
+        service_ids = await _seed_services(db, category_ids, tenant_id)
+        group_ids = await _seed_groups(db, tenant_id)
+        ci_type_ids = await seed_cmdb_demo_data(db, tenant_id)
+        kb_count = await seed_kb_demo_data(db, service_ids, tenant_id)
+        form_id = await seed_demo_form(db, tenant_id)
     except Exception:
         # Roll back the half-flushed batch so a partial seed never leaks
         # flushed-but-uncommitted rows into the caller's transaction.
@@ -581,8 +608,13 @@ async def seed_all_demo_data(db: AsyncSession) -> Dict[str, any]:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-async def _seed_categories(db: AsyncSession) -> Dict[str, int]:
+async def _seed_categories(
+    db: AsyncSession,
+    tenant_id: Optional[int] = None,
+) -> Dict[str, int]:
     """Return {key: id} for all categories."""
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     result: Dict[str, int] = {}
     for cat_def in CATEGORIES:
         stmt = select(Category).where(Category.key == cat_def["key"])
@@ -592,6 +624,7 @@ async def _seed_categories(db: AsyncSession) -> Dict[str, int]:
             continue
 
         cat = Category(
+            tenant_id=tenant_id,
             name=cat_def["name"],
             key=cat_def["key"],
             icon=cat_def.get("icon", ""),
@@ -606,8 +639,14 @@ async def _seed_categories(db: AsyncSession) -> Dict[str, int]:
     return result
 
 
-async def _seed_services(db: AsyncSession, category_ids: Dict[str, int]) -> Dict[str, int]:
+async def _seed_services(
+    db: AsyncSession,
+    category_ids: Dict[str, int],
+    tenant_id: Optional[int] = None,
+) -> Dict[str, int]:
     """Return {key: id} for all services."""
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     result: Dict[str, int] = {}
     for svc_def in SERVICES:
         stmt = select(Service).where(Service.key == svc_def["key"])
@@ -620,6 +659,7 @@ async def _seed_services(db: AsyncSession, category_ids: Dict[str, int]) -> Dict
         category_id = category_ids.get(cat_key) if cat_key else None
 
         svc = Service(
+            tenant_id=tenant_id,
             name=svc_def["name"],
             key=svc_def["key"],
             icon=svc_def.get("icon", ""),
@@ -636,8 +676,13 @@ async def _seed_services(db: AsyncSession, category_ids: Dict[str, int]) -> Dict
     return result
 
 
-async def _seed_groups(db: AsyncSession) -> Dict[str, int]:
+async def _seed_groups(
+    db: AsyncSession,
+    tenant_id: Optional[int] = None,
+) -> Dict[str, int]:
     """Return {name: id} for all groups."""
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
     result: Dict[str, int] = {}
     for grp_def in GROUPS:
         stmt = select(Group).where(Group.name == grp_def["name"])
@@ -650,6 +695,7 @@ async def _seed_groups(db: AsyncSession) -> Dict[str, int]:
             continue
 
         grp = Group(
+            tenant_id=tenant_id,
             name=grp_def["name"],
             description=grp_def.get("description", ""),
             group_type="internal",

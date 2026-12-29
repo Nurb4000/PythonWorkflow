@@ -552,8 +552,9 @@ async def seed_demo_data(
     from app.services.demo_data_service import seed_all_demo_data
 
     # seed_all_demo_data commits atomically on success (and rolls back on partial
-    # failure), so no separate commit_demo_data call is needed.
-    result = await seed_all_demo_data(db)
+    # failure), so no separate commit_demo_data call is needed. Seeded rows belong
+    # to the admin's current tenant so the scoped pages can see them.
+    result = await seed_all_demo_data(db, tenant_id=current_tenant_id(current_user))
 
     return {
         "success": True,

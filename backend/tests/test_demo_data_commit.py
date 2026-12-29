@@ -39,7 +39,7 @@ def _patch_stubs(monkeypatch, fail_on: str | None = None):
         return extra or {"ok": gid}
 
     def make(name):
-        async def stub(db, *args):
+        async def stub(db, *args, **kwargs):
             return await ok(db, extra={"name": name})
         return stub
 
@@ -54,7 +54,7 @@ def _patch_stubs(monkeypatch, fail_on: str | None = None):
     for attr, fn in specs.items():
         if fail_on == attr:
 
-            async def boom(db):
+            async def boom(db, *args, **kwargs):
                 raise RuntimeError("seed failed midway")
 
             monkeypatch.setattr(dms, attr, boom)
