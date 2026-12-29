@@ -27,7 +27,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:8000',
-        changeOrigin: true
+        changeOrigin: true,
+        // The backend serves routes without the /api prefix (same as nginx.conf).
+        rewrite: (path) => path.replace(/^\/api/, '')
       }
     }
   },

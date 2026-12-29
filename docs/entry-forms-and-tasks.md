@@ -125,3 +125,5 @@ Both entry forms and form tasks support these field types:
 ## Reference Existing Fields
 
 Form fields can be configured as "Reference Existing" to link to columns on other database tables. On submission, values save back to the referenced table. The target record ID is resolved from workflow context via `__ref_{field_name}` in submission data.
+
+Select fields with `source: "reference"` also show the existing values of the referenced column as dropdown options. The form renderer calls `GET /forms/{form_id}/reference-options` after the form loads. The endpoint returns distinct, non-empty values for each reference field, scoped to the caller's tenant. Authored `options` and the table values are merged. Unknown tables, unknown columns, non-scalar columns, and sensitive columns (passwords, tokens, secrets) are skipped. The `services` table is available as a reference source.

@@ -551,6 +551,7 @@ const NotificationBell: React.FC = () => {
       className="nav-link bell"
       style={{ position: 'relative', display: 'flex', alignItems: 'center', color: 'white', textDecoration: 'none', fontSize: '1.1rem' }}
       title={t('notifications.title')}
+      aria-label={t('notifications.title')}
     >
       <svg
         width="20"

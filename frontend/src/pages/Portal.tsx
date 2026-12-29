@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { portalApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
+import { PortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
 
 interface PortalWorkflow {
@@ -271,7 +272,7 @@ export const Portal: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
-                <span style={{ fontSize: '2.2rem', lineHeight: 1 }}>{wf.portal_icon || '⚙️'}</span>
+                <PortalIcon icon={wf.portal_icon} size={36} />
                 <h3 className="card-title" style={{ margin: 0, flex: 1 }}>{wf.name}</h3>
               </div>
               <p style={{ margin: 0, opacity: 0.75, fontSize: '0.9rem', flex: 1 }}>

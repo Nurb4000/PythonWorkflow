@@ -17,6 +17,9 @@ interface FormField {
   description?: string
   required: boolean
   options?: string[]
+  source?: string
+  ref_table?: string
+  ref_column?: string
   column?: number
   display_size?: string
   content?: string
@@ -51,6 +54,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   const [schema, setSchema] = useState<FormSchema | null>(null)
   const [formName, setFormName] = useState('')
   const [formData, setFormData] = useState<Record<string, any>>({})
+  const [referenceOptions, setReferenceOptions] = useState<Record<string, string[]>>({})
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -89,9 +93,29 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       setFormData(buildInitialData(response.data.schema.properties || {}, initialData))
       appliedInitialRef.current = JSON.stringify(initialData || {})
       setLoading(false)
+      await loadReferenceOptions(response.data.schema.properties || {}, token)
     } catch (err) {
       setError(t('formRenderer.loadFailed'))
       setLoading(false)
+    }
+  }
+
+  const loadReferenceOptions = async (props: Record<string, FormField>, token: string | null) => {
+    const hasReference = Object.values(props || {}).some(
+      f => f && f.source === 'reference' && f.ref_table && f.ref_column
+    )
+    if (!hasReference) {
+      setReferenceOptions({})
+      return
+    }
+    try {
+      const res = await axios.get(`${API_URL}/forms/${formId}/reference-options`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setReferenceOptions(res.data?.options || {})
+    } catch {
+      // Options are optional: keep the field usable with its authored options.
+      setReferenceOptions({})
     }
   }
 
@@ -211,6 +235,11 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       )
     }
 
+    const refValues = field.source === 'reference' && field.ref_table && field.ref_column
+      ? (referenceOptions[key] || [])
+      : []
+    const selectOptions = Array.from(new Set([...(field.options || []), ...refValues]))
+
     return (
       <div className="form-group">
         <label className="form-label">
@@ -233,7 +262,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             onChange={(e) => handleInputChange(key, e.target.checked)}
             disabled={readOnly}
           />
-        ) : field.type === 'select' && field.options ? (
+        ) : field.type === 'select' && (field.options?.length || field.source === 'reference') ? (
           <select
             className="form-select"
             value={formData[key] || ''}
@@ -241,7 +270,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             disabled={readOnly}
           >
             <option value="">{t('formRenderer.select')}</option>
-            {field.options.map(opt => (
+            {selectOptions.map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
           </select>

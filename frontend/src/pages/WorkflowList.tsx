@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { workflowApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { PortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
 
 interface Workflow {
@@ -303,8 +304,8 @@ export const WorkflowList: React.FC = () => {
               <tr key={workflow.id}>
                 <td style={{ color: '#7f8c8d', fontSize: '0.85rem' }}>#{workflow.id}</td>
                 <td>
-                  <Link to={`/workflows/${workflow.id}`} style={{ fontWeight: 600 }}>
-                    {workflow.portal_icon ? `${workflow.portal_icon} ` : ''}{workflow.name}
+                  <Link to={`/workflows/${workflow.id}`} style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    {workflow.portal_icon && <PortalIcon icon={workflow.portal_icon} size={16} />}{workflow.name}
                   </Link>
                 </td>
                 <td>{workflow.description}</td>

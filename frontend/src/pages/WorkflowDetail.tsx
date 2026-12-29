@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
+import { PortalIcon, PORTAL_ICON_NAMES, resolvePortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
 
 interface Workflow {
@@ -682,14 +683,24 @@ export const WorkflowDetail: React.FC = () => {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('workflowDetail.iconLabel')}</label>
-              <input
-                type="text"
-                className="form-input"
-                value={portalSettings.icon}
-                onChange={(e) => setPortalSettings(s => ({ ...s, icon: e.target.value }))}
-                placeholder="🚀"
-                style={{ width: '180px' }}
-              />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <PortalIcon icon={portalSettings.icon} size={26} />
+                <select
+                  className="form-select"
+                  aria-label={t('workflowDetail.iconLabel')}
+                  value={resolvePortalIcon(portalSettings.icon) || '__custom__'}
+                  onChange={(e) => setPortalSettings(s => ({ ...s, icon: e.target.value === '' ? '' : e.target.value }))}
+                  style={{ width: '180px' }}
+                >
+                  <option value="">{t('portalIcon.default')}</option>
+                  {PORTAL_ICON_NAMES.map(name => (
+                    <option key={name} value={name}>{t(`portalIcon.${name}`)}</option>
+                  ))}
+                  {!resolvePortalIcon(portalSettings.icon) && (
+                    <option value="__custom__">{portalSettings.icon}</option>
+                  )}
+                </select>
+              </div>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('workflowDetail.orderLabel')}</label>

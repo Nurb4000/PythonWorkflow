@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { servicesApi, portalApi, priorityApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
+import { PortalIcon } from '../components/PortalIcon'
 import { useAuth } from '../components/Auth'
 import { useTranslation } from '../i18n'
 
@@ -448,7 +449,7 @@ export const ServiceCatalog: React.FC = () => {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
-                    <span style={{ fontSize: '2rem', lineHeight: 1 }}>{wf.portal_icon || '⚙️'}</span>
+                    <PortalIcon icon={wf.portal_icon} size={32} />
                     <h3 className="card-title" style={{ margin: 0, flex: 1 }}>{wf.name}</h3>
                   </div>
                   <p style={{ margin: 0, opacity: 0.75, fontSize: '0.9rem', flex: 1 }}>

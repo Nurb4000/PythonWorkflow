@@ -566,6 +566,7 @@ async def seed_demo_data(
             "ci_types": len(result.get("ci_types", {})),
             "kb_articles_created": result.get("kb_articles_created", 0),
             "demo_form_id": result.get("demo_form_id"),
+            "demo_portal_workflow_id": result.get("demo_portal_workflow_id"),
         },
     }
 

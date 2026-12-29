@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File a
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
-from typing import Optional, List
+from typing import Optional, List, Dict
 from app.core.database import get_db
 from app.services.form_service import form_service
 from app.services.auth_service import auth_service
@@ -327,6 +327,62 @@ async def get_form(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/forms/{form_id}/reference-options")
+async def get_form_reference_options(
+    form_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return distinct values for the 'Reference Existing' fields of a form.
+
+    Fields with ``source == "reference"`` point at a column on another table
+    (for example ``configuration_items.name``). The form renderer shows these
+    values as dropdown options. Only scalar, non-empty values from the
+    referenced column are returned; unknown tables or columns are skipped.
+    """
+    from sqlalchemy import Integer, String, Text
+    from app.services.data_query_service import QUERYABLE_TABLES
+    from app.models.services import Service
+    from app.services.tenant_scoping import current_tenant_id
+
+    # Services are not in the Data Explorer registry, but demo/entry forms use
+    # them as a reference source (Affected Service). Add them for this endpoint.
+    reference_tables = dict(QUERYABLE_TABLES)
+    reference_tables.setdefault("services", (Service, "Services"))
+
+    blocked_columns = {
+        "password", "password_hash", "refresh_token", "token", "api_token",
+        "auth_token", "secret", "private_key",
+    }
+
+    form = await form_service.get_form(db, form_id)
+    if not form:
+        raise HTTPException(status_code=404, detail="Form not found")
+
+    properties = (form.schema_json or {}).get("properties", {})
+    tenant_id = current_tenant_id(current_user)
+    options: Dict[str, List[str]] = {}
+    for field_name, field_def in properties.items():
+        if not isinstance(field_def, dict) or field_def.get("source") != "reference":
+            continue
+        ref_table = field_def.get("ref_table")
+        ref_column = field_def.get("ref_column")
+        if not ref_table or not ref_column or ref_table not in reference_tables:
+            continue
+        if str(ref_column) in blocked_columns:
+            continue
+        model = reference_tables[ref_table][0]
+        col = model.__table__.columns.get(ref_column)
+        if col is None or not isinstance(col.type, (String, Text, Integer)):
+            continue
+        stmt = select(col).where(col.is_not(None)).distinct().order_by(col).limit(200)
+        if hasattr(model, "tenant_id") and tenant_id is not None:
+            stmt = stmt.where(model.tenant_id == tenant_id)
+        rows = (await db.execute(stmt)).all()
+        options[field_name] = [str(r[0]) for r in rows if str(r[0]).strip()]
+    return {"options": options}
 
 
 @router.put("/forms/{form_id}")

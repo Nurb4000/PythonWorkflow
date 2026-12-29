@@ -404,6 +404,17 @@ DEMO_FORM = {
 }
 
 
+# Demo portal workflow using the Incident Report form (seeded so a fresh install
+# shows an offering with an entry form on the Offerings page right away).
+DEMO_PORTAL_WORKFLOW = {
+    "name": "Report an Incident",
+    "description": "Report an IT incident affecting a system or application.",
+    "icon": "incident",
+    "step_title": "Triage incident",
+    "step_description": "Log the reported incident for the triage team",
+}
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -563,6 +574,61 @@ async def seed_demo_form(
     return form.id
 
 
+async def seed_demo_portal_workflow(
+    db: AsyncSession,
+    form_id: Optional[int],
+    tenant_id: Optional[int] = None,
+) -> Optional[int]:
+    """Seed the demo portal workflow (Report an Incident) idempotently.
+
+    Returns the workflow ID, or None when the entry form is missing.
+    """
+    from app.models.schemas import Workflow, WorkflowStep
+
+    stmt = select(Workflow).where(Workflow.name == DEMO_PORTAL_WORKFLOW["name"])
+    existing = (await db.execute(stmt)).scalar_one_or_none()
+    if existing:
+        return existing.id
+    if not form_id:
+        return None
+
+    if tenant_id is None:
+        tenant_id = await resolve_creation_tenant_id(db, None)
+    workflow = Workflow(
+        name=DEMO_PORTAL_WORKFLOW["name"],
+        description=DEMO_PORTAL_WORKFLOW["description"],
+        version=1,
+        is_active=True,
+        is_published=True,
+        environment="production",
+        portal_icon=DEMO_PORTAL_WORKFLOW["icon"],
+        portal_order=0,
+        portal_visible=True,
+        show_in_portal=True,
+        entry_form_id=form_id,
+        tags=["demo", "incident", "portal"],
+        tenant_id=tenant_id,
+    )
+    db.add(workflow)
+    await db.flush()
+
+    step = WorkflowStep(
+        workflow_id=workflow.id,
+        tenant_id=tenant_id,
+        step_type="custom_code",
+        title=DEMO_PORTAL_WORKFLOW["step_title"],
+        description=DEMO_PORTAL_WORKFLOW["step_description"],
+        definition={"code": 'print("Incident reported:", "$input.incident_title")'},
+        position=0,
+    )
+    db.add(step)
+    await db.flush()
+    workflow.config = {"start_step_ids": [step.id]}
+    await db.flush()
+    logger.info("Created demo portal workflow: %s (id=%d)", workflow.name, workflow.id)
+    return workflow.id
+
+
 async def seed_all_demo_data(
     db: AsyncSession,
     tenant_id: Optional[int] = None,
@@ -585,6 +651,7 @@ async def seed_all_demo_data(
         ci_type_ids = await seed_cmdb_demo_data(db, tenant_id)
         kb_count = await seed_kb_demo_data(db, service_ids, tenant_id)
         form_id = await seed_demo_form(db, tenant_id)
+        portal_workflow_id = await seed_demo_portal_workflow(db, form_id, tenant_id)
     except Exception:
         # Roll back the half-flushed batch so a partial seed never leaks
         # flushed-but-uncommitted rows into the caller's transaction.
@@ -601,6 +668,7 @@ async def seed_all_demo_data(
         "ci_types": ci_type_ids,
         "kb_articles_created": kb_count,
         "demo_form_id": form_id,
+        "demo_portal_workflow_id": portal_workflow_id,
     }
 
 

@@ -21,6 +21,7 @@ from app.api.auth import get_current_admin
 from app.models.auth import Group, User
 from app.models.cmdb import CIType, ConfigurationItem
 from app.models.forms import Form
+from app.models.schemas import Workflow, WorkflowStep
 from app.models.services import Category, KnowledgeBaseArticle, Service
 from app.models.tenancy import Tenant
 
@@ -93,11 +94,13 @@ def test_seed_demo_data_endpoint_sets_tenant_id(ctx):
     assert body["details"]["ci_types"] == 3
     assert body["details"]["kb_articles_created"] == 2
     assert body["details"]["demo_form_id"]
+    assert body["details"]["demo_portal_workflow_id"]
 
     # Idempotent: a second call creates nothing new and still returns 200.
     r2 = client.post("/admin/seed-demo-data")
     assert r2.status_code == 200, r2.text
     assert r2.json()["details"]["kb_articles_created"] == 0
+    assert r2.json()["details"]["demo_portal_workflow_id"] == body["details"]["demo_portal_workflow_id"]
 
     import asyncio
 
@@ -120,5 +123,22 @@ def test_seed_demo_data_endpoint_sets_tenant_id(ctx):
                 )
             ).scalar_one()
             assert group_wrong == 0
+
+            # Demo portal workflow is published, visible on the portal, and uses
+            # the demo form as its entry form.
+            wf = (
+                await s.execute(select(Workflow).where(Workflow.name == "Report an Incident"))
+            ).scalar_one_or_none()
+            assert wf is not None
+            assert wf.is_active and wf.is_published
+            assert wf.portal_visible and wf.show_in_portal
+            assert wf.entry_form_id == body["details"]["demo_form_id"]
+            assert wf.portal_icon == "incident"
+            assert wf.tenant_id == ctx.tenant.id
+            steps = (
+                await s.execute(select(WorkflowStep).where(WorkflowStep.workflow_id == wf.id))
+            ).scalars().all()
+            assert len(steps) == 1
+            assert wf.config.get("start_step_ids") == [steps[0].id]
 
     asyncio.run(check())
