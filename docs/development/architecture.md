@@ -9,7 +9,7 @@
 
 Instant Workflow is a full-stack workflow automation platform with:
 
-- **Backend:** FastAPI (Python 3.11) + PostgreSQL
+- **Backend:** FastAPI (Python 3.13) + PostgreSQL
 - **Frontend:** React 18 + TypeScript
 - **AI:** llama.cpp (local), OpenAI (cloud, GPT-4 presets), or Anthropic Claude (cloud)
 - **Deployment:** Docker Compose

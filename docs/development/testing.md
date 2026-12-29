@@ -43,6 +43,21 @@ docker compose exec backend python -m pytest -v
 docker compose exec backend python -m pytest -m "not slow"
 ```
 
+### Frontend Tests
+
+```bash
+cd frontend
+
+# Type check
+npx tsc --noEmit
+
+# Unit tests (Vitest + Testing Library + jsdom)
+npm test
+
+# Production build
+npm run build
+```
+
 ### E2E Tests
 
 ```bash
@@ -232,26 +247,32 @@ Focus on:
 
 ---
 
-## Continuous Integration
+## CI Gate (Local)
 
-### GitHub Actions (Planned)
+CI runs locally; the project does not use GitHub Actions. Run the full gate
+before you push:
 
-```yaml
-name: CI
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run backend tests
-        run: make test-backend
-      - name: Run E2E tests
-        run: bash tests/e2e/run-e2e.sh
+```bash
+make ci              # or: bash scripts/ci.sh
 ```
+
+`scripts/ci.sh` has three parts (`--skip-backend`, `--skip-frontend` and
+`--skip-docker` let you run only some of them):
+
+| Part | What it checks |
+|------|----------------|
+| Backend | Python 3.13 container (same as `Dockerfile.backend`); ruff, bandit; **migrations from an empty database** (`workflow_db_migrate`: `alembic upgrade head`, one head, `alembic current` at head, second upgrade is a no-op); full pytest suite against PostgreSQL |
+| Frontend | Node 20 (same as `Dockerfile.frontend`); `npm ci`; `npx tsc --noEmit`; `npm test` (Vitest); `npm run build` |
+| Docker images | Builds the full `Dockerfile.backend` image and the `Dockerfile.frontend` image |
+
+The backend test fixture creates tables with `metadata.create_all`, so the
+empty-database migration step is the check that runs the real Alembic revisions
+end to end. `backend/tests/test_n8_ci_gates.py` pins these gates, the matching
+Python/Node versions, and that `frontend/package-lock.json` stays in sync with
+`frontend/package.json` (needed by `npm ci`).
+
+E2E tests (`tests/e2e/run-e2e.sh`) still need a running full stack and
+Chromium, so they are not part of the gate.
 
 ---
 

@@ -2,11 +2,12 @@
 
 ## Test Overview
 
-Instant Workflow has three layers of testing:
+Instant Workflow has four layers of testing:
 
-1. **Backend Unit/Integration Tests** (pytest) — 141 tests, run against PostgreSQL
-2. **E2E Tests** (Puppeteer + Chromium) — 10 tests, verify full stack
-3. **Manual Testing** — API exploration, designer UX, portal flows
+1. **Backend Unit/Integration Tests** (pytest) — 570+ tests, run against PostgreSQL
+2. **Frontend Unit Tests** (Vitest + Testing Library + jsdom) — 12 tests
+3. **E2E Tests** (Puppeteer + Chromium) — 10 tests, verify full stack
+4. **Manual Testing** — API exploration, designer UX, portal flows
 
 ## Running Tests
 
@@ -30,6 +31,21 @@ docker compose exec backend python -m pytest --cov=app --cov-report=term-missing
 
 # Run only failing tests (from previous run)
 docker compose exec backend python -m pytest --lf
+```
+
+### Frontend Tests
+
+```bash
+cd frontend
+
+# Type check
+npx tsc --noEmit
+
+# Run all frontend tests (Vitest)
+npm test
+
+# Production build
+npm run build
 ```
 
 ### E2E Tests
@@ -185,7 +201,7 @@ docker logs pythonworkflow-e2e
 | Workflow Engine | 90% | ~85% |
 | Executors | 95% | ~90% |
 | API Endpoints | 80% | ~75% |
-| Frontend Components | 70% | N/A (no frontend tests) |
+| Frontend Components | 70% | ErrorBoundary + i18n covered (Vitest) |
 
 ## Performance Testing
 
@@ -214,25 +230,18 @@ SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'workflow_runs';
 
 ## CI/CD Integration
 
-### GitHub Actions (Example)
+CI runs locally with `scripts/ci.sh` (`make ci`); the project does not use
+GitHub Actions:
 
-```yaml
-name: Test
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Start services
-        run: docker compose up -d
-      - name: Run migrations
-        run: make db-upgrade
-      - name: Backend tests
-        run: make test-backend
-      - name: E2E tests
-        run: make test-e2e
-```
+- **backend** (Python 3.13): ruff, bandit, migrations from an empty database
+  (`alembic upgrade head` on `workflow_db_migrate`, single head check, second
+  upgrade is a no-op), then the full pytest suite on PostgreSQL.
+- **frontend** (Node 20): `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run
+  build`.
+- **docker images**: builds the full backend and frontend Docker images.
+
+E2E tests need a running stack and Chromium, so they are not part of the gate.
+The script and gates are pinned by `backend/tests/test_n8_ci_gates.py`.
 
 ## Test Maintenance
 

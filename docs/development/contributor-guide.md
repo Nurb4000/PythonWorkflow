@@ -13,8 +13,8 @@ Guide for developers contributing to Instant Workflow. Follow these steps to set
 
 ## Prerequisites
 
-- Python 3.11+
-- Node.js 18+
+- Python 3.13+ (matches `Dockerfile.backend` and the local CI gate `scripts/ci.sh`)
+- Node.js 20+ (matches `Dockerfile.frontend` and the local CI gate `scripts/ci.sh`)
 - Docker + Docker Compose
 - PostgreSQL 15+ (or use Docker)
 - Git
@@ -112,9 +112,14 @@ Follow the [Adding Features](./adding-features.md) guide for implementation patt
 cd backend
 python -m pytest tests/ -v
 
-# Run frontend type check
+# Run frontend type check, tests and production build
 cd frontend
 npx tsc --noEmit
+npm test
+npm run build
+
+# Run the full local CI gate (backend lint/migrations/tests, frontend, Docker images)
+bash scripts/ci.sh
 
 # Run E2E tests (if applicable)
 bash tests/e2e/run-e2e.sh

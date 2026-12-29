@@ -10,7 +10,7 @@ describe('ErrorBoundary', () => {
         <div data-testid="child">Hello</div>
       </ErrorBoundary>
     )
-    expect(screen.getByTestId('child')).toBeInTheDocument()
+    expect(screen.getByTestId('child')).toBeTruthy()
   })
 
   it('shows fallback UI when child throws', () => {
@@ -27,8 +27,8 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     )
 
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument()
-    expect(screen.getByText('Test error')).toBeInTheDocument()
+    expect(screen.getByText('Something went wrong')).toBeTruthy()
+    expect(screen.getByText('Test error')).toBeTruthy()
   })
 
   it('shows custom fallback when provided', () => {
@@ -42,7 +42,7 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     )
 
-    expect(screen.getByTestId('custom')).toBeInTheDocument()
+    expect(screen.getByTestId('custom')).toBeTruthy()
   })
 
   it('recovers after "Try again" is clicked', async () => {
@@ -52,6 +52,6 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     )
 
-    expect(screen.getByTestId('child')).toBeInTheDocument()
+    expect(screen.getByTestId('child')).toBeTruthy()
   })
 })

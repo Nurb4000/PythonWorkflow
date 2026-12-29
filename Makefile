@@ -1,14 +1,19 @@
-.PHONY: test-backend test-e2e build-backend db-upgrade db-revision
+.PHONY: ci test-backend test-e2e build-backend db-upgrade db-revision
 
-# Run backend tests inside the app container (Python 3.11, pinned deps).
+# Run backend tests inside the app container (Python 3.13, pinned deps).
 # Tests run against PostgreSQL (workflow_db_test, auto-created); the
 # postgres service must be up: docker compose up -d postgres
 test-backend:
 	docker compose exec backend python -m pytest -v
 
 # Note: there is no supported host-venv workflow. The project targets
-# Python 3.11 via Docker (this machine only has 3.13); always use the
-# container command above for backend tests.
+# Python 3.13 via Docker (same as Dockerfile.backend and scripts/ci.sh); always
+# use the container command above for backend tests.
+
+# Run the local CI gate: backend lint, migrations from an empty database,
+# backend tests, frontend type check/tests/build and both Docker image builds
+ci:
+	bash scripts/ci.sh
 
 # Run frontend E2E regression (needs Chromium on 127.0.0.1:9222, see tests/e2e/README.md)
 test-e2e:

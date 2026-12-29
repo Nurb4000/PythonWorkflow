@@ -214,12 +214,13 @@ CSV export applies **defense in depth** so sensitive fields can never be bulk-du
 
 ### Testing
 - **Backend**: 570+ tests (pytest + asyncio) against a dedicated PostgreSQL test database — covering marketplace, engine-behavior regressions, run inspection, and the security-findings regression suite.
+- **Frontend**: Vitest + Testing Library (`npm test` in `frontend/`), plus `tsc --noEmit` and a production build in the local CI gate (`make ci`)
 - **E2E**: Puppeteer + Chromium headless (CDP-driven) smoke/regression scripts, including a mobile-viewport responsive check (`tests/e2e/mobile-responsive.js`)
 - **Regression Net**: Pins current behavior before refactors
 
 ## Tech Stack
 
-- **Backend**: Python 3.11+ (developed and tested on 3.13), FastAPI, SQLAlchemy 2.0 (async), Alembic
+- **Backend**: Python 3.13+, FastAPI, SQLAlchemy 2.0 (async), Alembic
 - **Frontend**: React 18, TypeScript, React Flow, TanStack Query
 - **Database**: PostgreSQL 15 only (production and tests; tests use an auto-created `workflow_db_test`). No SQLite fallback exists.
 - **AI**: Optional LLM backend. Run locally with `llama.cpp` (no API key), or use `openai` (GPT-4 presets in Settings) / `anthropic` (Claude) via the configurable `AI_PROVIDER` with the matching API key. Optional `AI_FALLBACK_PROVIDERS` adds automatic failover without changing callers.
@@ -231,7 +232,8 @@ CSV export applies **defense in depth** so sensitive fields can never be bulk-du
 ### Prerequisites
 - Docker + Docker Compose (v2, `docker compose` syntax)
 - PostgreSQL 15 (or use the provided `docker-compose.yml`)
-- Python 3.11+
+- Python 3.13+ (for host-side commands; Docker Compose is the supported way to run the stack)
+- Node.js 20+ (for frontend commands outside Docker)
 
 ### Quick Start
 
@@ -248,6 +250,8 @@ docker compose exec backend alembic upgrade head
 
 # Run tests
 make test-backend    # 570+ collected (see Testing)
+(cd frontend && npm test)   # 12 Vitest tests
+make ci              # local CI gate (backend, empty-DB migrations, frontend, Docker images)
 make test-e2e        # 18 steps
 ```
 
