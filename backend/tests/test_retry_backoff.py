@@ -144,6 +144,9 @@ async def _wait_run(session, run_id, timeout=20.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         await asyncio.sleep(0.05)
+        # Drop cached objects so the poll sees status written by the background
+        # task's own session (expire_on_commit=False keeps stale attributes).
+        session.expire_all()
         run = await session.get(WorkflowRun, run_id)
         if run is not None and run.status in ("completed", "failed", "waiting"):
             return run

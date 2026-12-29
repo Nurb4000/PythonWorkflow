@@ -988,6 +988,13 @@ class WorkflowEngine:
                         if await self._check_timeout(db, run):
                             break
 
+                        # N12: flush the previous step's deferred completion + route
+                        # before refreshing. Commit batching keeps one commit per
+                        # step boundary (done at the start of the next step) while
+                        # this refresh still reads our own writes and control
+                        # state written by other sessions.
+                        await db.flush()
+
                         # T4.2: refresh control state so pause / cancel requests
                         # from another session take effect at this step boundary.
                         await db.refresh(
@@ -1057,13 +1064,16 @@ class WorkflowEngine:
                                 "output_data": instance.output_data or {},
                             })
                             self._record_route(instance, self._linear_next(step_instances, instance))
-                            await db.commit()
+                            # N12: the completion, run context and route are flushed
+                            # inside _execute_single_step and committed together at
+                            # the next step boundary (or at finalize), not with an
+                            # extra per-step commit.
                         elif outcome.handled:
                             # M6: handled failures do not fail the run or compensate
                             # prior steps; jump to the error handler instead.
                             self._record_route(instance, [outcome.failure_target])
                             skip_until = outcome.failure_target
-                            await db.commit()
+                            # N12: committed at the next step boundary / finalize.
                         else:
                             run_failed = True
                             break
@@ -1149,6 +1159,9 @@ class WorkflowEngine:
                 instance.status = "running"
                 instance.started_at = datetime.utcnow()
                 instance.retry_count = attempt
+                # N12: one commit per step boundary. In linear mode this commit
+                # also persists the previous step's completion + route (deferred
+                # by the caller); in graph mode each node has its own session.
                 await db.commit()
 
                 # Handle human_task and approval steps specially
@@ -1199,7 +1212,10 @@ class WorkflowEngine:
                 # Update run input for next steps
                 run.input_data = merged_context
 
-                await db.commit()
+                # N12: flush only. The caller commits once per step, together with
+                # the recorded route (linear: at the next step boundary/finalize;
+                # graph: right after release bookkeeping in the node session).
+                await db.flush()
                 return StepOutcome("completed")
 
             except Exception as e:
@@ -1259,7 +1275,8 @@ class WorkflowEngine:
                         **error_context,
                         "_error_handled": True,
                     }
-                    await db.commit()
+                    # N12: flushed; the caller commits with the failure route.
+                    await db.flush()
                     return StepOutcome(
                         "handled", handled=True, failure_target=failure_target, error=error_msg
                     )
