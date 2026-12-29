@@ -91,6 +91,36 @@ curl -X POST http://localhost:8000/auth/register \
 
 ---
 
+## Repository Structure
+
+```
+PythonWorkflow/
+├── backend/
+│   ├── app/
+│   │   ├── api/              # FastAPI routers
+│   │   ├── core/             # Config, database, security
+│   │   ├── middleware/       # Request middleware (multi-tenant `X-Tenant-Id` resolution)
+│   │   ├── models/           # SQLAlchemy models
+│   │   ├── schemas/          # Pydantic schemas
+│   │   ├── data/             # Demo workflow packages
+│   │   └── services/         # Business logic
+│   ├── alembic/              # Database migrations
+│   ├── tests/                # Backend tests (PostgreSQL, see tests/conftest.py)
+│   └── pytest.ini
+├── frontend/
+│   └── src/
+│       ├── components/       # React components
+│       ├── pages/            # Page components
+│       └── services/         # API client
+├── knowledge-base/           # AI steering prompts + templates (mounted into backend container)
+├── scripts/                  # Admin utilities (setup_admin, demo seeding)
+├── tests/e2e/                # E2E test scripts (Puppeteer)
+├── docs/                     # Per-feature plans + session logs
+├── .env.example              # Environment variable reference
+└── docker-compose.yml
+```
+---
+
 ## Making Changes
 
 ### 1. Create Branch

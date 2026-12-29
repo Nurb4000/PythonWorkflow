@@ -119,6 +119,32 @@ def _readme() -> str:
     return README.read_text(encoding="utf-8")
 
 
+def _docs_files():
+    """README plus every Markdown file under docs/.
+
+    Overview facts (executor count, bootstrap flow, security summary) stay pinned
+    to README.md; detailed endpoint lists and feature reference live in docs/.
+    """
+    files = [README]
+    docs_dir = README.parent / "docs"
+    if docs_dir.is_dir():
+        files.extend(sorted(docs_dir.rglob("*.md")))
+    return [f for f in files if f.is_file()]
+
+
+def _docs_text() -> str:
+    return "\n\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in _docs_files())
+
+
+def _endpoint_docs_files():
+    """Files that list API endpoints for this test: README + API reference."""
+    files = [README]
+    api_ref = README.parent / "docs" / "development" / "api-reference.md"
+    if api_ref.is_file():
+        files.append(api_ref)
+    return files
+
+
 def _effective_prefixes():
     inline = {}
     for f in API_DIR.glob("*.py"):
@@ -203,17 +229,18 @@ def _collect_documented(headers, norm):
             if m:
                 paths.setdefault(norm(m.group(2)), set()).add(m.group(1).lower())
 
-    text = _readme()
-    if headers is None:
-        _scan(text.splitlines())
-    else:
-        current = None
-        for line in text.splitlines():
-            h = re.match(r"^###\s+(.+)$", line.strip())
-            if h:
-                current = h.group(1)
-            if current in headers:
-                _scan([line])
+    for md in _endpoint_docs_files():
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        if headers is None:
+            _scan(text.splitlines())
+        else:
+            current = None
+            for line in text.splitlines():
+                h = re.match(r"^###\s+(.+)$", line.strip())
+                if h:
+                    current = h.group(1)
+                if current in headers:
+                    _scan([line])
     return paths
 
 
@@ -316,7 +343,7 @@ def test_all_readme_endpoint_paths_exist():
 
 
 def test_previously_undocumented_features_are_documented():
-    readme = _readme()
+    readme = _docs_text()
     for marker in [
         "Field Library",
         "SQL Views",
@@ -334,6 +361,6 @@ def test_previously_undocumented_features_are_documented():
 
 
 def test_feature_endpoints_present():
-    readme = _readme()
+    readme = _docs_text()
     for ep in FEATURE_ENDPOINTS:
         assert ep in readme, f"README should document endpoint {ep}"

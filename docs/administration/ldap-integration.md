@@ -157,7 +157,7 @@ See `docker-compose.ldap-test.yml` and `tests/ldap/users.ldif`.
 
 - [User Management](./user-management.md)
 - [AI Configuration](./ai-configuration.md)
-- [Configuration Reference](../../README.md#configuration)
+- [Configuration Reference](../deployment/configuration.md)
 
 ---
 

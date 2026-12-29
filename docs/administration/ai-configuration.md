@@ -147,7 +147,7 @@ After configuration, test with any AI feature:
 
 - [LDAP Integration](./ldap-integration.md)
 - [Workflow Designer](../features/workflows/designer.md)
-- [Configuration Reference](../../README.md#configuration)
+- [Configuration Reference](../deployment/configuration.md)
 
 ---
 

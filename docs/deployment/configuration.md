@@ -1,0 +1,45 @@
+# Configuration
+
+Instant Workflow is configured with environment variables. Copy `.env.example`
+to `.env` for local runs, or set the variables in your container or deployment
+secrets. The [Production Guide](./production.md) describes the required
+production values.
+
+## Environment Variables
+
+### Environment Variables
+```bash
+# Database (PostgreSQL only)
+DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/db
+
+# Test database (used by make test-backend; auto-created if missing).
+# Provide real credentials via your environment/secret manager, e.g.:
+#   TEST_DATABASE_URL=postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/workflow_db_test
+TEST_DATABASE_URL=postgresql+asyncpg://user:pass@localhost:5432/workflow_db_test
+
+# SMTP (optional, for admin notices + email steps)
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=user
+SMTP_PASSWORD=pass
+SMTP_FROM=noreply@example.com
+ADMIN_NOTIFY_EMAIL=admin@example.com
+
+# Webhook secret (optional)
+WEBHOOK_SECRET=your-secret-here
+
+# AI service (optional)
+AI_PROVIDER=llama_cpp
+AI_FALLBACK_PROVIDERS=
+LLAMA_CPP_URL=http://localhost:8081
+LLAMA_CPP_MODEL=default
+# Cloud alternatives (GPT-4 or Claude); see .env.example
+# OPENAI_API_KEY=
+# OPENAI_MODEL=gpt-4o
+# ANTHROPIC_API_KEY=
+# ANTHROPIC_MODEL=claude-sonnet-5-5
+```
+
+See `.env.example` for the full list of settings. Admin-managed options (SSO,
+LDAP, SMTP, LLM provider, branding, and so on) are stored in the database and
+edited in the Settings page; see the [Administration docs](../administration/).
