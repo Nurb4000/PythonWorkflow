@@ -69,12 +69,19 @@ class QuerySecurityService:
         user
     ) -> List[str]:
         """Get list of tables user has view access to."""
-        from app.models.role_permissions import RolePermission
+        from app.models.role_permissions import RolePermission, resolve_role_ids
+        from app.services.data_query_service import QUERYABLE_TABLES
         from sqlalchemy import select
 
-        # Get all permissions for user's roles. Empty roles must not become an
-        # empty IN() criterion (SQLAlchemy rejects a bare list as a WHERE clause).
-        role_ids = [r.id for r in (user.roles or [])]
+        # Built-in admin/developer roles bypass table-level permission rows here
+        # too, matching validate_query_access(); otherwise a fresh install with
+        # no custom roles leaves the Data Explorer table list empty for admins.
+        if isinstance(getattr(user, "role", None), str) and user.role in ("admin", "developer"):
+            return list(QUERYABLE_TABLES.keys())
+
+        # User.roles holds role names (JSON list), not role objects; resolve them
+        # to custom_roles ids. Empty roles stay an empty result (fail closed).
+        role_ids = await resolve_role_ids(db, user)
         if not role_ids:
             return []
         stmt = select(RolePermission.table_name).where(

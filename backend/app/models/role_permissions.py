@@ -53,7 +53,7 @@ class RolePermissionService:
         
         # Get user's roles. Empty roles must not become an empty IN() criterion
         # (SQLAlchemy raises "SQL expression for WHERE/HAVING role expected, got []").
-        role_ids = [r.id for r in (user.roles or [])]
+        role_ids = await resolve_role_ids(db, user)
         if not role_ids:
             # No roles = no explicit permission = deny by default
             return False
@@ -85,7 +85,7 @@ class RolePermissionService:
         """Get fields visible to user for a table."""
         from sqlalchemy import select
 
-        role_ids = [r.id for r in (user.roles or [])]
+        role_ids = await resolve_role_ids(db, user)
         if not role_ids:
             return []
         stmt = select(RolePermission).where(
@@ -114,7 +114,7 @@ class RolePermissionService:
         """Get fields editable by user for a table."""
         from sqlalchemy import select
 
-        role_ids = [r.id for r in (user.roles or [])]
+        role_ids = await resolve_role_ids(db, user)
         if not role_ids:
             return []
         stmt = select(RolePermission).where(
@@ -136,6 +136,31 @@ class RolePermissionService:
                 editable.update(perm.editable_fields)
         
         return list(editable) if editable else []
+
+
+async def resolve_role_ids(db, user) -> list:
+    """Resolve the custom-role ids for a user.
+
+    ``User.roles`` is a JSON list of role names (for example ``["analyst"]``).
+    Legacy callers and tests may still pass role objects with an ``id``
+    attribute; both forms are accepted.
+    """
+    from sqlalchemy import select
+    from app.models.roles import CustomRole
+
+    roles = list(getattr(user, "roles", None) or [])
+    if not roles:
+        return []
+    ids = {r.id for r in roles if hasattr(r, "id")}
+    names = [
+        r if isinstance(r, str) else getattr(r, "name", None)
+        for r in roles
+    ]
+    names = [n for n in names if isinstance(n, str) and n]
+    if names:
+        result = await db.execute(select(CustomRole.id).where(CustomRole.name.in_(names)))
+        ids.update(result.scalars().all())
+    return list(ids)
 
 
 role_permission_service = RolePermissionService()
