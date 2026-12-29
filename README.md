@@ -4,6 +4,18 @@ A production-ready workflow automation platform with visual designer, AI-assiste
 
 > **⚠️ Work in Progress:** This project is still being actively developed and is only about two-thirds complete. It functions at this point in time, but there are still major bugs and missing or confusing features. Expect breaking changes as we move forward.
 
+## Screenshots
+
+| Dashboard | Workflow Designer |
+|---|---|
+| ![Dashboard](docs/images/screenshots/dashboard.png) | ![Workflow Designer](docs/images/screenshots/designer.png) |
+
+| Workflows | Run Monitor |
+|---|---|
+| ![Workflows](docs/images/screenshots/workflows.png) | ![Run Monitor](docs/images/screenshots/run-monitor.png) |
+
+![Login](docs/images/screenshots/login.png)
+
 ## Architecture
 
 ```
@@ -172,6 +184,10 @@ A production-ready workflow automation platform with visual designer, AI-assiste
 ### Roles & Field-Level Permissions
 - **Roles**: Manage roles and their permissions (`/admin/roles`)
 - **Field RBAC**: Per-table visible/editable-field policies; check which fields a role may view or edit (`/admin/role-permissions/visible-fields/{table_name}`, `/admin/role-permissions/editable-fields/{table_name}`, `/admin/role-permissions/check/{table_name}`)
+
+### Single Sign-On (SSO)
+- **OIDC**: Authorization-code single sign-on with discovery, JWKS/ID-token verification, auto-provisioning, allowed email domains and one-time exchange codes; admin config in Settings
+- **SAML 2.0**: SP-initiated SAML with signed AuthnRequest/RelayState, XML signature verification against the IdP X.509 certificate, Conditions/Audience validation and the same provisioning rules; admin config in Settings
 
 ### LDAP
 - **Config & Test-Connection**: Configure LDAP and test the bind
