@@ -39,9 +39,25 @@ from app.models.services import (
     KnowledgeBaseArticleRating,
 )
 from app.services.auth_service import pwd_context
+from app.services.tenant_scoping import member_tenant_ids
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+async def _shares_tenant(db: AsyncSession, actor: User, target: User) -> bool:
+    """True when ``actor`` and ``target`` share at least one tenant.
+
+    Second review H12: admin privacy actions were only role-checked, so an admin
+    of tenant A could export or erase a user of tenant B. Rows without a tenant
+    (pre-migration legacy data and minimal test fixtures) are treated as one
+    shared unscoped scope so single-tenant installs keep working.
+    """
+    actor_tenants = await member_tenant_ids(db, actor)
+    target_tenants = await member_tenant_ids(db, target)
+    if not actor_tenants and not target_tenants:
+        return True
+    return bool(actor_tenants & target_tenants)
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -82,7 +98,8 @@ async def export_user_data(
 ):
     """Export all personal data held for a user as a JSON download.
 
-    Admins may export any user; a user may export only their own data.
+    Admins may export users in their own tenants; a user may export only their
+    own data.
     """
     if not (has_role(current_user, "admin") or current_user.id == user_id):
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -95,6 +112,10 @@ async def export_user_data(
     user = (await db.execute(stmt)).scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    # Second review H12: an admin may only export users who share a tenant.
+    if current_user.id != user_id and not await _shares_tenant(db, current_user, user):
+        raise HTTPException(status_code=403, detail="User is outside your tenants")
 
     api_tokens = (await db.execute(
         select(APIToken).where(APIToken.user_id == user_id).order_by(APIToken.created_at.asc())
@@ -286,11 +307,26 @@ async def erase_user_data(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    # Second review H12: an admin may only erase users who share a tenant.
+    if not await _shares_tenant(db, current_user, user):
+        raise HTTPException(status_code=403, detail="User is outside your tenants")
+
     if user.role == "admin" and user.is_active:
+        # Count active admins in the target user's tenant scope, not globally:
+        # another tenant having admins must not allow removing the last admin of
+        # this tenant.
         admins = (await db.execute(
-            select(User.id).where(User.role == "admin", User.is_active == True)  # noqa: E712
+            select(User).where(User.role == "admin", User.is_active == True)  # noqa: E712
         )).scalars().all()
-        if len(admins) <= 1:
+        target_tenants = await member_tenant_ids(db, user)
+        if target_tenants:
+            scoped_admins = [
+                a for a in admins
+                if (await member_tenant_ids(db, a)) & target_tenants
+            ]
+        else:
+            scoped_admins = admins
+        if len(scoped_admins) <= 1:
             raise HTTPException(status_code=400, detail="Cannot erase the last active admin")
 
     # 1) Anonymize the profile row (tombstone).
