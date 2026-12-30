@@ -16,6 +16,7 @@ Covers:
 - M7: timezone-aware datetime in SLA checks
 - M9: email uniqueness check
 """
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -802,12 +803,27 @@ class TestL8_FrontendTests:
         test_path = root / "frontend" / "src" / "App.test.tsx"
         assert test_path.exists()
 
-    def test_setup_tests_file_exists(self):
+    def test_vitest_setup_files_exist(self):
         root = _frontend_root()
         if root is None:
             pytest.skip("frontend/ not mounted in this test context")
-        setup_path = root / "frontend" / "src" / "setupTests.ts"
-        assert setup_path.exists()
+        # N8 removed src/setupTests.ts: it imported @testing-library/jest-dom,
+        # which was not declared in package.json, so a clean `npm ci && npm test`
+        # failed. The old L8 test kept asserting that deleted file and was hidden
+        # by the frontend-not-mounted skip. Check what actually matters: every
+        # setup file named in vitest.config.ts must exist.
+        config = (root / "frontend" / "vitest.config.ts").read_text()
+        block = re.search(r"setupFiles:\s*\[([^\]]*)\]", config)
+        if block:
+            for rel in re.findall(r"['\"]([^'\"]+)['\"]", block.group(1)):
+                clean = rel.lstrip("./")
+                candidates = [
+                    root / "frontend" / clean,
+                    root / "frontend" / "src" / clean,
+                ]
+                assert any(c.exists() for c in candidates), (
+                    f"vitest setupFiles entry points at a missing file: {rel}"
+                )
 
 
 class TestL6_CookieAuthSupport:
