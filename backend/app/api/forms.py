@@ -267,8 +267,8 @@ async def get_form(
 ):
     """Get form details with security filtering"""
     try:
-        from app.services.query_security_service import query_security_service
-        
+        from app.services.query_security_service import query_security_service, is_builtin_privileged
+
         form = await form_service.get_form(db, form_id)
         if not form:
             raise HTTPException(status_code=404, detail="Form not found")
@@ -280,13 +280,20 @@ async def get_form(
         if not has_access:
             raise HTTPException(status_code=403, detail="Access denied to this form")
         
-        # Get visible and editable fields for this user
-        visible_fields = await query_security_service.get_visible_fields(
-            db, current_user, "forms"
-        )
-        editable_fields = await query_security_service.get_editable_fields(
-            db, current_user, "forms"
-        )
+        # Get visible and editable fields for this user.
+        # H4 follow-up: built-in admin/developer see/edit every field. Other users
+        # fail closed: an empty selection ([] from a permission row) hides every
+        # field below instead of revealing the whole schema.
+        if is_builtin_privileged(current_user):
+            visible_fields = ["*"]
+            editable_fields = ["*"]
+        else:
+            visible_fields = await query_security_service.get_visible_fields(
+                db, current_user, "forms"
+            )
+            editable_fields = await query_security_service.get_editable_fields(
+                db, current_user, "forms"
+            )
         
         # Filter schema fields based on permissions
         schema = form.schema_json or {}
@@ -295,16 +302,16 @@ async def get_form(
             filtered_properties = {}
             
             for field_name, field_def in properties.items():
-                # Check if field is visible
-                if visible_fields and visible_fields != ["*"]:
-                    if field_name not in visible_fields:
-                        continue  # Skip non-visible fields
-                
+                # H4 follow-up: fail closed when no fields are visible ([] must
+                # not mean "all fields"). ["*"] means all fields.
+                if visible_fields != ["*"] and field_name not in visible_fields:
+                    continue  # Skip non-visible fields
+
                 # Add security metadata to field definition
                 field_copy = dict(field_def) if isinstance(field_def, dict) else {"type": str(field_def)}
                 field_copy["_security"] = {
-                    "is_visible": field_name in (visible_fields or ["*"]),
-                    "is_editable": field_name in (editable_fields or ["*"])
+                    "is_visible": visible_fields == ["*"] or field_name in visible_fields,
+                    "is_editable": editable_fields == ["*"] or field_name in editable_fields
                 }
                 filtered_properties[field_name] = field_copy
             

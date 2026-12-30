@@ -110,6 +110,27 @@ class RolePermissionService:
         return list(visible) if visible else []
     
     @staticmethod
+    async def has_active_permission(db, user, table_name: str) -> bool:
+        """True when the user has at least one active role permission row for the table.
+
+        Second review H4: ``get_visible_fields`` returns [] both for "no row at all"
+        (default-role pages that gate access by role) and for "row exists but no
+        fields were chosen" (must fail closed). Callers use this to tell them apart.
+        """
+        from sqlalchemy import select
+
+        role_ids = await resolve_role_ids(db, user)
+        if not role_ids:
+            return False
+        stmt = select(RolePermission.id).where(
+            RolePermission.role_id.in_(role_ids),
+            RolePermission.table_name == table_name,
+            RolePermission.is_active == True
+        )
+        result = await db.execute(stmt)
+        return result.first() is not None
+
+    @staticmethod
     async def get_editable_fields(db, user, table_name: str) -> list:
         """Get fields editable by user for a table."""
         from sqlalchemy import select

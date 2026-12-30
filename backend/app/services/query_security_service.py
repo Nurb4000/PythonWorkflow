@@ -140,5 +140,9 @@ class QuerySecurityService:
         from app.models.role_permissions import role_permission_service
         return await role_permission_service.get_editable_fields(db, user, table_name)
 
+    async def has_active_permission(self, db, user, table_name: str) -> bool:
+        from app.models.role_permissions import role_permission_service
+        return await role_permission_service.has_active_permission(db, user, table_name)
+
 
 query_security_service = QuerySecurityService()

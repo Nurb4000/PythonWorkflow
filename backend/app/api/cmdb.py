@@ -343,6 +343,47 @@ async def delete_ci_type(
 # Configuration Item endpoints
 # ---------------------------------------------------------------------------
 
+async def _visible_ci_fields(db, user) -> list:
+    """Visible ci_data fields for CMDB reads (H4 follow-up: fail closed).
+
+    * built-in admin/developer -> ["*"] (they bypass permission rows).
+    * non-privileged user with an active permission row for configuration_items:
+      the chosen visible fields, and [] means "row exists but no fields chosen"
+      -> callers hide every ci_data field.
+    * non-privileged user with NO row for the table (for example a cmdb_manager
+      with no custom roles): ["*"], the legacy default for role-gated pages.
+    """
+    from app.services.query_security_service import query_security_service, is_builtin_privileged
+
+    if is_builtin_privileged(user):
+        return ["*"]
+    visible_fields = await query_security_service.get_visible_fields(
+        db, user, "configuration_items"
+    )
+    if not visible_fields:
+        has_row = await query_security_service.has_active_permission(
+            db, user, "configuration_items"
+        )
+        if has_row:
+            return []  # fail closed
+        return ["*"]
+    return visible_fields
+
+
+def _trim_ci_fields(ci_dict: Dict[str, Any], visible_fields: list) -> None:
+    """Trim ci_data to visible_fields. [] hides every field; ["*"] keeps all."""
+    if not ci_dict.get("ci_data"):
+        return
+    if visible_fields == ["*"]:
+        return
+    if not visible_fields:
+        ci_dict["ci_data"] = {}
+        return
+    ci_dict["ci_data"] = {
+        key: value for key, value in ci_dict["ci_data"].items() if key in visible_fields
+    }
+
+
 @router.get("/items")
 async def list_cis(
     type_id: Optional[int] = None,
@@ -386,22 +427,13 @@ async def list_cis(
     result = await db.execute(stmt)
     items = result.scalars().all()
     
-    # Apply security filtering
-    from app.services.query_security_service import query_security_service
-    visible_fields = await query_security_service.get_visible_fields(db, current_user, "configuration_items")
-    
+    # Apply security filtering (H4 follow-up: empty selected fields fail closed)
+    visible_fields = await _visible_ci_fields(db, current_user)
+
     filtered_items = []
     for ci in items:
         ci_dict = _ci_detail_to_dict(ci)
-        
-        # Filter ci_data fields based on visibility
-        if ci_dict.get("ci_data") and visible_fields and visible_fields != ["*"]:
-            filtered_ci_data = {}
-            for key, value in ci_dict["ci_data"].items():
-                if key in visible_fields or "*" in visible_fields:
-                    filtered_ci_data[key] = value
-            ci_dict["ci_data"] = filtered_ci_data
-        
+        _trim_ci_fields(ci_dict, visible_fields)
         filtered_items.append(ci_dict)
     
     return {
@@ -537,17 +569,10 @@ async def get_ci(
 
     ci_dict = _ci_detail_to_dict(ci)
     
-    # Apply security filtering
-    from app.services.query_security_service import query_security_service
-    visible_fields = await query_security_service.get_visible_fields(db, current_user, "configuration_items")
-    
-    if ci_dict.get("ci_data") and visible_fields and visible_fields != ["*"]:
-        filtered_ci_data = {}
-        for key, value in ci_dict["ci_data"].items():
-            if key in visible_fields or "*" in visible_fields:
-                filtered_ci_data[key] = value
-        ci_dict["ci_data"] = filtered_ci_data
-    
+    # Apply security filtering (H4 follow-up: empty selected fields fail closed)
+    visible_fields = await _visible_ci_fields(db, current_user)
+    _trim_ci_fields(ci_dict, visible_fields)
+
     ci_dict["_security"] = {
         "visible_fields": visible_fields,
         "has_access": True
@@ -929,20 +954,12 @@ async def search_cis(
     # Trim each match's ci_data to the caller's visible fields, exactly as
     # list_cis/get_ci do — otherwise /cmdb/search leaks every ci_data field to
     # any cmdb_manager, sidestepping the field-level RBAC (findings #15).
-    from app.services.query_security_service import query_security_service
-    visible_fields = await query_security_service.get_visible_fields(
-        db, current_user, "configuration_items"
-    )
+    visible_fields = await _visible_ci_fields(db, current_user)
 
     out = []
     for ci in items:
         ci_dict = _ci_detail_to_dict(ci)
-        if ci_dict.get("ci_data") and visible_fields and visible_fields != ["*"]:
-            filtered_ci_data = {}
-            for key, value in ci_dict["ci_data"].items():
-                if key in visible_fields or "*" in visible_fields:
-                    filtered_ci_data[key] = value
-            ci_dict["ci_data"] = filtered_ci_data
+        _trim_ci_fields(ci_dict, visible_fields)
         out.append(ci_dict)
     return out
 
