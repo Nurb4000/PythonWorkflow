@@ -30,20 +30,69 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Handle expired/invalid tokens: clear credentials and redirect to login
-// (skips the login endpoint itself so failed password attempts still show an error)
-const handleUnauthorized = (error: any) => {
-  if (error.response?.status === 401) {
-    const url = error.config?.url || ''
-    if (!url.includes('/auth/login') && !url.includes('/auth/me')) {
-      localStorage.removeItem('token')
-      delete api.defaults.headers.common['Authorization']
-      delete axios.defaults.headers.common['Authorization']
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.href = '/login'
+// UX finding: this interceptor used to clear the token and reload to /login on
+// any 401, before the refresh-and-retry interceptor (which lived on a different
+// axios instance in Auth.tsx) could run. An expired access token therefore lost
+// the current screen. Now the shared client refreshes first, retries the
+// original request once, and only clears credentials when refresh fails.
+let refreshInFlight: Promise<string | null> | null = null
+
+const refreshAccessToken = (): Promise<string | null> => {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = localStorage.getItem('refreshToken')
+      if (!refreshToken) return null
+      try {
+        // Bare axios: skips this client's interceptors (no retry loop).
+        const resp: any = await axios.post('/api/auth/refresh', { refresh_token: refreshToken })
+        const { access_token, refresh_token: newRefresh } = resp.data || {}
+        if (!access_token) return null
+        localStorage.setItem('token', access_token)
+        if (newRefresh) localStorage.setItem('refreshToken', newRefresh)
+        api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
+        axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
+        return access_token as string
+      } catch {
+        return null
+      } finally {
+        refreshInFlight = null
+      }
+    })()
+  }
+  return refreshInFlight
+}
+
+const clearCredentialsAndRedirect = () => {
+  localStorage.removeItem('token')
+  localStorage.removeItem('refreshToken')
+  delete api.defaults.headers.common['Authorization']
+  delete axios.defaults.headers.common['Authorization']
+  if (!window.location.pathname.startsWith('/login')) {
+    window.location.href = '/login'
+  }
+}
+
+// Handle expired/invalid tokens: refresh + retry once, else clear and go to login
+// (skips the login endpoint itself so failed password attempts show an error).
+const handleUnauthorized = async (error: any) => {
+  const status = error.response?.status
+  const original: any = error.config
+  const url: string = original?.url || ''
+  if (status === 401) {
+    const isLoginOrRefresh = url.includes('/auth/login') || url.includes('/auth/refresh')
+    if (!isLoginOrRefresh && original && !original._retry) {
+      original._retry = true
+      const newToken = await refreshAccessToken()
+      if (newToken) {
+        original.headers = original.headers || {}
+        original.headers.Authorization = `Bearer ${newToken}`
+        return api(original)
       }
     }
-  } else if (error.response?.status === 403) {
+    if (!url.includes('/auth/login') && !url.includes('/auth/me')) {
+      clearCredentialsAndRedirect()
+    }
+  } else if (status === 403) {
     // Multi-tenancy: a 403 on a request that carried an active-tenant header usually means
     // the persisted tenant selection is stale (membership revoked). Recover by clearing it so
     // the next request falls back to the user's default tenant instead of staying locked out.
