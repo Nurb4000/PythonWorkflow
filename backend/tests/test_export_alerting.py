@@ -131,7 +131,7 @@ async def test_table_export_alerts_at_row_cap(monkeypatch):
     captured = _capture_cap(monkeypatch)
     await _allow_access(monkeypatch)
 
-    async def fake_export(db, table_name, columns, limit, current_user, stats):
+    async def fake_export(db, table_name, columns, limit, current_user, stats, tenant_id=None):
         stats["row_count"] = alerts.EXPORT_ROW_CAP
         return "csv"
 
@@ -150,7 +150,7 @@ async def test_table_export_below_cap_is_silent(monkeypatch):
     captured = _capture_cap(monkeypatch)
     await _allow_access(monkeypatch)
 
-    async def fake_export(db, table_name, columns, limit, current_user, stats):
+    async def fake_export(db, table_name, columns, limit, current_user, stats, tenant_id=None):
         stats["row_count"] = 5
         return "csv"
 

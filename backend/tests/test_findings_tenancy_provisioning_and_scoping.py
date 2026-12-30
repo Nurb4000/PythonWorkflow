@@ -211,6 +211,19 @@ class RecordingSession:
         pass
 
 
+@pytest.fixture(autouse=True)
+def _restore_query_security_singleton():
+    """Undo the singleton monkeypatch below after each test.
+
+    ``_build_client`` assigns directly to the shared ``query_security_service``
+    instance and never restored it, so every later test in the same process saw
+    the stub (``validate_query_access`` always True). Restore it per test.
+    """
+    original = qss_mod.query_security_service.validate_query_access
+    yield
+    qss_mod.query_security_service.validate_query_access = original
+
+
 def _build_client(tenant_id):
     """Build the app with the three content routers and a recording session."""
     rec = RecordingSession()
