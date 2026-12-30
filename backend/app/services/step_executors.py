@@ -9,7 +9,7 @@ import re
 import resource
 from typing import Dict, Any, Optional, List
 import httpx
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text as sa_text, select, func
 
@@ -2641,6 +2641,8 @@ class SubWorkflowExecutor(BaseExecutor):
                 timeout=timeout
             )
         except asyncio.TimeoutError:
+            # H8: do not leave the child running after the parent step gave up.
+            await self._cancel_run_if_active(db, sub_run.id)
             # M6: surface a timed-out child as a failed *step* so on-failure
             # routing and try_catch boundaries can handle it. Returning a dict
             # here would make the parent step look successful.
@@ -2648,10 +2650,15 @@ class SubWorkflowExecutor(BaseExecutor):
                 f"Sub-workflow run {sub_run.id} timed out after {timeout}s"
             ) from None
         
-        # Fetch final run state
+        # Fetch final run state. H8: refresh the identity-map copy, otherwise the
+        # object loaded when the child was triggered can be returned stale.
         from sqlalchemy import select as sa_select
         from app.models.schemas import WorkflowRun
-        run_stmt = sa_select(WorkflowRun).where(WorkflowRun.id == sub_run.id)
+        run_stmt = (
+            sa_select(WorkflowRun)
+            .where(WorkflowRun.id == sub_run.id)
+            .execution_options(populate_existing=True)
+        )
         run_result = await db.execute(run_stmt)
         final_run = run_result.scalar_one_or_none()
         
@@ -2705,7 +2712,15 @@ class SubWorkflowExecutor(BaseExecutor):
         while True:
             await asyncio.sleep(5)  # Poll every 5 seconds
             
-            stmt = sa_select(WorkflowRun).where(WorkflowRun.id == run_id)
+            # H8: populate_existing refreshes the identity-map copy. Without it,
+            # expire_on_commit=False meant this query kept returning the stale
+            # 'pending'/'running' object loaded when the child was triggered, so a
+            # real synchronous sub-workflow waited until timeout and failed.
+            stmt = (
+                sa_select(WorkflowRun)
+                .where(WorkflowRun.id == run_id)
+                .execution_options(populate_existing=True)
+            )
             result = await db.execute(stmt)
             run = result.scalar_one_or_none()
             
@@ -2718,3 +2733,32 @@ class SubWorkflowExecutor(BaseExecutor):
             elapsed = asyncio.get_event_loop().time() - start
             if elapsed > timeout:
                 raise asyncio.TimeoutError(f"Timed out after {timeout}s")
+
+    async def _cancel_run_if_active(self, db: AsyncSession, run_id: int) -> None:
+        """H8: mark an unfinished child run cancelled when the parent gives up.
+
+        Best effort: a failure here must not hide the parent's timeout error.
+        """
+        from app.models.schemas import WorkflowRun
+        from sqlalchemy import select as sa_select
+
+        try:
+            stmt = (
+                sa_select(WorkflowRun)
+                .where(WorkflowRun.id == run_id)
+                .execution_options(populate_existing=True)
+            )
+            run = (await db.execute(stmt)).scalar_one_or_none()
+            if run is None or run.status not in ("pending", "running", "waiting", "paused"):
+                return
+            run.status = "cancelled"
+            run.completed_at = datetime.now(timezone.utc)
+            if not run.error_message:
+                run.error_message = (
+                    f"Cancelled: parent sub-workflow step timed out (run {run_id})"
+                )
+            await db.commit()
+        except Exception:
+            logger.warning(
+                "Could not cancel timed-out sub-workflow run %s", run_id, exc_info=True
+            )

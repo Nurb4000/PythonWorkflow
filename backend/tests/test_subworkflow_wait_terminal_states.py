@@ -10,8 +10,10 @@ a human step. The parent wait loop must recognize those states instead of
 spinning until a spurious parent-side timeout.
 """
 import asyncio
+import types
 
 import pytest
+from sqlalchemy import select, update
 
 from app.models.auth import User
 from app.models.schemas import Workflow, WorkflowRun
@@ -70,3 +72,73 @@ async def test_wait_loop_still_waits_for_incomplete_run(db_session):
         await SubWorkflowExecutor()._wait_for_run_completion(
             db_session, run.id, timeout=1
         )
+
+
+@pytest.mark.asyncio
+async def test_wait_loop_sees_status_written_by_another_session(db_session, db_engine, monkeypatch):
+    """H8: polling must refresh the identity-map copy of the run.
+
+    With expire_on_commit=False the plain SELECT kept returning the object cached
+    when the child was triggered (status 'running'), so the parent wait never saw
+    the child finish and ran into its timeout. Now the poll uses
+    populate_existing and sees the 'completed' row written on another connection.
+    """
+    run = await _seed_run(db_session, "running")
+    run_id = run.id
+    await db_session.commit()
+
+    # Put the row in the session identity map as 'running'.
+    cached = (
+        await db_session.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+    ).scalar_one()
+    assert cached.status == "running"
+
+    # Another connection finishes the child run.
+    async with db_engine.begin() as conn:
+        await conn.execute(
+            update(WorkflowRun).where(WorkflowRun.id == run_id).values(status="completed")
+        )
+
+    real_sleep = asyncio.sleep
+
+    async def quick_sleep(_seconds):
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", quick_sleep)
+
+    await SubWorkflowExecutor()._wait_for_run_completion(db_session, run_id, timeout=3)
+
+
+@pytest.mark.asyncio
+async def test_execute_timeout_cancels_child_run(db_session, monkeypatch):
+    """H8: when the parent wait times out, the child run is marked cancelled."""
+    from app.services import workflow_engine as engine_module
+
+    run = await _seed_run(db_session, "running")
+    run_id = run.id
+    await db_session.commit()
+
+    async def fake_trigger(db, workflow_id, run_data):
+        return types.SimpleNamespace(id=run_id, status="running", custom_data={})
+
+    async def fake_wait(db, rid, timeout):
+        raise asyncio.TimeoutError()
+
+    monkeypatch.setattr(engine_module.workflow_engine, "trigger_workflow", fake_trigger)
+    executor = SubWorkflowExecutor()
+    monkeypatch.setattr(executor, "_wait_for_run_completion", fake_wait)
+
+    with pytest.raises(TimeoutError):
+        await executor.execute(
+            {}, {"workflow_id": 1, "timeout_seconds": 1}, db_session
+        )
+
+    row = (
+        await db_session.execute(
+            select(WorkflowRun)
+            .where(WorkflowRun.id == run_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    assert row.status == "cancelled"
+    assert row.completed_at is not None
