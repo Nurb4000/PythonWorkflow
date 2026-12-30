@@ -82,6 +82,11 @@ def _eval_node(node: ast.AST, data: Dict[str, Any]) -> Any:
         raise SafeEvalError(f"Subscript slice type {type(node.slice).__name__}")
 
     if isinstance(node, ast.Attribute):
+        # Reject dunder attributes explicitly: _RestrictedProxy returns a
+        # synthetic __class__ for isinstance compatibility, so relying on the
+        # proxy alone would let ``data['x'].__class__`` through.
+        if node.attr.startswith("__"):
+            raise SafeEvalError(f"Attribute {node.attr!r} is not allowed in conditions")
         obj = _eval_node(node.value, data)
         # Gate attribute access through the proxy
         _wrap, _unwrap, _RestrictedProxy = _get_proxy_module()
@@ -93,18 +98,32 @@ def _eval_node(node: ast.AST, data: Dict[str, Any]) -> Any:
 
     if isinstance(node, ast.Compare):
         left = _eval_node(node.left, data)
-        results = []
         for op, comparator in zip(node.ops, node.comparators):
             right = _eval_node(comparator, data)
-            results.append(_compare(left, op, right))
+            # Short-circuit chained comparisons like Python does: stop on the
+            # first false link instead of evaluating later comparators.
+            if not _compare(left, op, right):
+                return False
             left = right
-        return all(results)
+        return True
 
     if isinstance(node, ast.BoolOp):
-        values = [_eval_node(v, data) for v in node.values]
+        # Low finding: evaluate and/or left to right and stop at the first
+        # deciding value. Before, all operands were evaluated eagerly, so
+        # ``data['x'] is not None and data['x']['k'] == 1`` raised KeyError.
         if isinstance(node.op, ast.And):
-            return all(values)
-        return any(values)
+            result = True
+            for v in node.values:
+                result = _eval_node(v, data)
+                if not result:
+                    return result
+            return result
+        result = False
+        for v in node.values:
+            result = _eval_node(v, data)
+            if result:
+                return result
+        return result
 
     if isinstance(node, ast.UnaryOp):
         operand = _eval_node(node.operand, data)
@@ -153,18 +172,9 @@ def _eval_node(node: ast.AST, data: Dict[str, Any]) -> Any:
         except TypeError as e:
             raise SafeEvalError(f"Call failed on {func}: {e}") from e
 
-    # I10 fix: support walrus operator (:=) by assigning to data dict
-    if isinstance(node, ast.NamedExpr):
-        target = _eval_node(node.target, data)
-        value = _eval_node(node.value, data)
-        # Only allow assignment to 'data' dict keys
-        if isinstance(target, ast.Name) and target.id == "data":
-            data[value] = _unwrap(value) if isinstance(value, _RestrictedProxy) else value
-            return value
-        raise SafeEvalError(
-            f"Walrus operator target must be a data key, got {type(target).__name__}"
-        )
-
+    # Low finding: the old walrus branch was dead/broken (it tried to evaluate
+    # the assignment target as a value and used the value as a dict key).
+    # Unsupported nodes (including NamedExpr) fail with a clear error instead.
     raise SafeEvalError(f"AST node type {type(node).__name__} not supported")
 
 
