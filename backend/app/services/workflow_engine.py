@@ -1109,6 +1109,113 @@ class WorkflowEngine:
             return True
         return False
     
+    # Engine item 4: while a step or retry backoff is in flight, poll the run
+    # row for pause_requested / cancelled / timeout and cancel the step task.
+    _INTERRUPT_POLL_SECONDS = 0.2
+
+    async def _interrupt_state(self, run_id: int) -> Optional[str]:
+        """Return pause/cancel/timeout state for an in-flight step, or None.
+
+        Uses its own short-lived session so the step's session is never used
+        concurrently. Marks the run ``timeout`` in the database when its
+        deadline has passed.
+        """
+        async with async_session_factory() as cdb:
+            row = (
+                await cdb.execute(
+                    select(
+                        WorkflowRun.status,
+                        WorkflowRun.custom_data,
+                        WorkflowRun.timeout_seconds,
+                        WorkflowRun.started_at,
+                    ).where(WorkflowRun.id == run_id)
+                )
+            ).first()
+            if row is None:
+                return None
+            status, custom, timeout_seconds, started_at = row
+            if status in ("cancelled", "timeout"):
+                return status
+            if status == "paused":
+                return "paused"
+            if (custom or {}).get("pause_requested"):
+                return "paused"
+            if timeout_seconds and timeout_seconds > 0 and started_at is not None:
+                started = started_at
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+                if elapsed > timeout_seconds:
+                    msg = (
+                        f"Run timed out after {timeout_seconds} seconds "
+                        f"(elapsed: {elapsed:.1f}s)"
+                    )
+                    result = await cdb.execute(
+                        update(WorkflowRun)
+                        .where(
+                            WorkflowRun.id == run_id,
+                            WorkflowRun.status == "running",
+                        )
+                        .values(
+                            status="timeout",
+                            error_message=msg,
+                            completed_at=datetime.now(timezone.utc),
+                        )
+                    )
+                    await cdb.commit()
+                    if result.rowcount == 1:
+                        logger.warning(
+                            "Workflow run %s timed out while a step was running", run_id
+                        )
+                        return "timeout"
+                    return None
+        return None
+
+    async def _await_with_interrupt(self, run_id: int, awaitable):
+        """Await a step/backoff while watching for pause, cancel or timeout.
+
+        Returns ``(None, result)`` when it finishes normally, or
+        ``(state, None)`` when interrupted; the inner task is cancelled then.
+        """
+        task = asyncio.ensure_future(awaitable)
+        while True:
+            done, _ = await asyncio.wait(
+                {task}, timeout=self._INTERRUPT_POLL_SECONDS
+            )
+            if done:
+                return None, task.result()
+            state = await self._interrupt_state(run_id)
+            if state:
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+                logger.info("Workflow run %s step interrupted by %s", run_id, state)
+                return state, None
+
+    async def _stop_for_interrupt(self, db, run, instance, state: str) -> StepOutcome:
+        """Put an interrupted step back to pending and stop the run in ``state``."""
+        instance.status = "pending"
+        instance.completed_at = None
+        instance.error_message = f"Interrupted by run {state}"
+        instance.retry_count = 0
+        if state == "paused":
+            run.status = "paused"
+            # ``run`` is the ORM WorkflowRun in linear mode and the in-memory
+            # _RunCtx in graph mode (no custom_data there; graph finalize
+            # cleans pause_requested/paused_at on the row itself).
+            custom = getattr(run, "custom_data", None)
+            if isinstance(custom, dict):
+                custom = dict(custom)
+                custom.pop("pause_requested", None)
+                custom["paused_at"] = datetime.now(timezone.utc).isoformat()
+                run.custom_data = custom
+        else:
+            run.status = state
+        await db.commit()
+        return StepOutcome(state)
+
     async def _execute_workflow(self, run_id: int):
         """Execute a workflow run using its own database session.
 
@@ -1289,6 +1396,11 @@ class WorkflowEngine:
                             self._record_route(instance, [outcome.failure_target])
                             skip_until = outcome.failure_target
                             # N12: committed at the next step boundary / finalize.
+                        elif outcome.status in ("paused", "cancelled", "timeout"):
+                            # Human task, pause request, cancellation or timeout:
+                            # stop here and do not compensate (a paused run resumes
+                            # from the interrupted step).
+                            break
                         else:
                             run_failed = True
                             break
@@ -1402,7 +1514,13 @@ class WorkflowEngine:
                     ref_ctx = await self._reference_context(db, run, instance.id)
                     step_definition = interpolate(step.definition, ref_ctx)
 
-                output_data = await executor.execute(step_input, step_definition, db=db)
+                # Engine item 4: a pause request, cancellation or run timeout
+                # cancels the in-flight step instead of waiting for it to finish.
+                state, output_data = await self._await_with_interrupt(
+                    run.id, executor.execute(step_input, step_definition, db=db)
+                )
+                if state:
+                    return await self._stop_for_interrupt(db, run, instance, state)
 
                 # T4.3: cap per-step output and the accumulated run context so a
                 # runaway step cannot bloat the database or downstream inputs.
@@ -1456,7 +1574,10 @@ class WorkflowEngine:
                         f"Retrying step {instance.id} in {delay:.2f}s "
                         f"(attempt {attempt + 1} of {max_retries})..."
                     )
-                    await asyncio.sleep(delay)
+                    # Engine item 4: stop the backoff early on pause/cancel/timeout.
+                    state, _ = await self._await_with_interrupt(run.id, asyncio.sleep(delay))
+                    if state:
+                        return await self._stop_for_interrupt(db, run, instance, state)
                     continue
 
                 # All retries exhausted, mark the step as failed. Whether the run
@@ -1960,7 +2081,9 @@ class WorkflowEngine:
 
         async def handle_ready(succ):
             """Called when ``succ``'s predecessor counter has just hit zero."""
-            if ctx.status in ("paused", "cancelled", "timeout"):
+            # Engine item 3: "waiting" (open human step) must also stop the
+            # scheduler; before, sibling branches kept starting after a pause.
+            if ctx.status in ("waiting", "paused", "cancelled", "timeout"):
                 return
             if succ in resolved or executed[succ] or counter[succ] != 0:
                 return
@@ -2017,6 +2140,10 @@ class WorkflowEngine:
                 if ctrl in ("paused", "cancelled", "timeout"):
                     ctx.status = ctrl
                     return
+                # Engine item 3: once any node paused on an open human task,
+                # do not start further nodes of this run.
+                if ctx.status in ("waiting", "paused", "cancelled", "timeout"):
+                    return
 
                 # Resume-aware: a step already in a terminal state is resolved without
                 # re-running; replay its routes so successors can be released.
@@ -2052,9 +2179,9 @@ class WorkflowEngine:
                     tdb, ctx, instance, step,
                     allowed_failure_targets=set(instance_lookup) - {step_id},
                 )
-                if outcome.status == "paused":
-                    # A human task pauses the run; no compensation (the step itself
-                    # completed by creating the task).
+                if outcome.status in ("paused", "cancelled", "timeout"):
+                    # Human task / pause request / cancellation / timeout: stop.
+                    # No compensation (the step itself did not complete).
                     return
                 if outcome.status == "failed":
                     # G6: a step failed — compensate every step that completed before it
@@ -2097,8 +2224,29 @@ class WorkflowEngine:
         #     scheduler only has to drive the not-yet-run portion of the graph. Replay a
         #     completed instance's output back into ctx.input_data so a converging step
         #     still sees every predecessor's outputs after a resume (fan-in). ---
+        # Engine item 3: a completed human_task/approval instance whose task is
+        # still open is NOT resolved. Before, pre-resolution released its
+        # successors and started the downstream steps before the human acted.
+        # Scan first so no sibling branch starts while the run is waiting.
+        unresolved_human: Set[int] = set()
         for inst in step_instances:
             if inst.status not in ("completed", "skipped"):
+                continue
+            step = step_lookup.get(inst.step_id)
+            if step is None:
+                continue
+            if step.step_type in ("human_task", "approval") and not await self._human_task_resolved(
+                db, run_id, inst.step_id
+            ):
+                unresolved_human.add(inst.step_id)
+                resolved.add(inst.step_id)
+        if unresolved_human:
+            ctx.status = "waiting"
+
+        for inst in step_instances:
+            if inst.status not in ("completed", "skipped"):
+                continue
+            if inst.step_id in unresolved_human:
                 continue
             resolved.add(inst.step_id)
             step = step_lookup.get(inst.step_id)
@@ -2155,7 +2303,7 @@ class WorkflowEngine:
         # ran, so the check must read the *value* (``not executed[...]``), not test key
         # presence (every id is always a key).
         finalized = False
-        if run.status not in ("paused", "cancelled"):
+        if run.status not in ("paused", "cancelled", "waiting"):
             for inst in step_instances:
                 if inst.status == "pending" and not executed.get(inst.step_id, False) and inst.step_id not in resolved:
                     inst.status = "skipped"
