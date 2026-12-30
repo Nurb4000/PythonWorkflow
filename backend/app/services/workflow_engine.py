@@ -673,7 +673,9 @@ class WorkflowEngine:
             .options(selectinload(Workflow.steps), selectinload(Workflow.service))
         )
         result = await db.execute(stmt)
-        workflow = result.scalar_one()
+        # Low finding: scalar_one() raised NoResultFound (500) before the
+        # not-found check could return a ValueError (404).
+        workflow = result.scalar_one_or_none()
 
         if not workflow:
             raise ValueError(f"Workflow {workflow_id} not found")
