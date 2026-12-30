@@ -108,43 +108,53 @@ def test_normal_custom_code_still_works():
     }
 
 
-def test_child_process_clears_env_and_blocks_dangerous_operations(monkeypatch):
-    """Probe the forked worker: env is empty, file/socket/process blocked."""
-    monkeypatch.setenv("SECRET_KEY", "should-not-leak")
-    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pw@db/x")
-    observed = {}
+def test_child_worker_clears_env_and_blocks_dangerous_operations(tmp_path):
+    """Run _custom_code_worker in a fresh interpreter. The worker clears the
+    inherited environment, disables core dumps and installs the audit hook
+    before it calls ``_run_code``; a fake ``_run_code`` probes the result."""
+    import pickle
+    import subprocess
+    import sys
 
-    def fake_run_code(self, code, input_data, timeout):
-        obs = {"env_keys": sorted(os.environ.keys())}
-        try:
-            with open("/etc/hostname") as f:
-                f.read()
-            obs["open"] = "allowed"
-        except Exception as exc:
-            obs["open"] = type(exc).__name__
-        try:
-            os.system("true")
-            obs["system"] = "allowed"
-        except Exception as exc:
-            obs["system"] = type(exc).__name__
-        try:
-            import socket
-            socket.socket().connect(("192.0.2.1", 80))
-            obs["socket"] = "allowed"
-        except Exception as exc:
-            obs["socket"] = type(exc).__name__
-        try:
-            import ctypes  # noqa: F401
-            obs["ctypes"] = "allowed"
-        except Exception as exc:
-            obs["ctypes"] = type(exc).__name__
-        return obs
-
-    with patch.object(CustomCodeExecutor, "_run_code", fake_run_code):
-        result = _run(CustomCodeExecutor().execute({}, {"code": "x = 1", "timeout": 10}))
-
-    assert result["env_keys"] == []
-    assert result["open"] == "PermissionError"
-    assert result["system"] == "PermissionError"
-    assert result["socket"] == "PermissionError"
-    assert result["ctypes"] in ("PermissionError", "ImportError")
+    result_path = tmp_path / "worker_result"
+    script = (
+        "import sys, os\n"
+        "from app.services.step_executors import _custom_code_worker, CustomCodeExecutor\n"
+        "def fake(self, code, input_data, timeout):\n"
+        "    obs = {'env_keys': sorted(os.environ.keys())}\n"
+        "    try:\n"
+        "        open('/etc/hostname').read(); obs['open'] = 'allowed'\n"
+        "    except Exception as exc:\n"
+        "        obs['open'] = type(exc).__name__\n"
+        "    try:\n"
+        "        os.system('true'); obs['system'] = 'allowed'\n"
+        "    except Exception as exc:\n"
+        "        obs['system'] = type(exc).__name__\n"
+        "    try:\n"
+        "        import socket; socket.socket().connect(('192.0.2.1', 80)); obs['socket'] = 'allowed'\n"
+        "    except Exception as exc:\n"
+        "        obs['socket'] = type(exc).__name__\n"
+        "    try:\n"
+        "        import ctypes; obs['ctypes'] = 'allowed'\n"
+        "    except Exception as exc:\n"
+        "        obs['ctypes'] = type(exc).__name__\n"
+        "    return obs\n"
+        "CustomCodeExecutor._run_code = fake\n"
+        "_custom_code_worker('x = 1', {}, sys.argv[1], 10)\n"
+    )
+    env = dict(os.environ)
+    env["SECRET_KEY"] = "should-not-leak"
+    env["DATABASE_URL"] = "postgresql://user:pw@db/x"
+    proc = subprocess.run(
+        [sys.executable, "-c", script, str(result_path)],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    with open(result_path, "rb") as fh:
+        status, obs = pickle.load(fh)
+    assert status == "ok"
+    assert obs["env_keys"] == []
+    assert obs["open"] == "PermissionError"
+    assert obs["system"] == "PermissionError"
+    assert obs["socket"] == "PermissionError"
+    assert obs["ctypes"] in ("PermissionError", "ImportError")

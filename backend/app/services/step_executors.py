@@ -1152,6 +1152,24 @@ def _install_custom_code_audit_hook(result_path: str) -> None:
     _s.addaudithook(_hook)
 
 
+def _custom_code_context():
+    """Return a multiprocessing context that never forks the backend process.
+
+    Engine item 10: the old code used ``mp.get_context("fork")`` from a
+    thread-pool worker while uvicorn/asyncio/SQLAlchemy threads were running.
+    Forking a multi-threaded process can deadlock the child (inherited locks,
+    Queue/pipe state) and only exists on POSIX. Prefer ``forkserver`` (a clean
+    single-threaded server process forks each worker) and fall back to
+    ``spawn`` where forkserver is unavailable.
+    """
+    methods = mp.get_all_start_methods()
+    if "forkserver" in methods:
+        return mp.get_context("forkserver")
+    if "spawn" in methods:
+        return mp.get_context("spawn")
+    return mp.get_context()
+
+
 def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str, timeout: int) -> None:
     """Run custom code inside a child process and report the result by writing it
     to ``result_path`` (a temp file).
@@ -1171,11 +1189,10 @@ def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str,
     import pickle as _pickle
 
     def _d(msg):
+        # Engine item 10: no raw stderr diagnostics to the server log; keep
+        # child lifecycle details at debug level only.
         try:
-            _s.stderr.write(
-                f"[CC_CHILD] pid={_os.getpid()} t={_t.monotonic():.2f} {msg}\n"
-            )
-            _s.stderr.flush()
+            logger.debug("custom code child pid=%s: %s", _os.getpid(), msg)
         except Exception:
             pass
 
@@ -1374,7 +1391,8 @@ class CustomCodeExecutor(BaseExecutor):
             import uuid as _uuid
             import pickle as _pickle
             import tempfile as _tempfile
-            ctx = mp.get_context("fork")
+            # Engine item 10: never fork the multi-threaded parent process.
+            ctx = _custom_code_context()
             # Unique temp file for this step's result. The child writes it as soon
             # as its code finishes; the parent polls for it. This avoids the
             # multiprocessing Queue put()/feeder-thread deadlock seen under heavy
@@ -1409,15 +1427,14 @@ class CustomCodeExecutor(BaseExecutor):
                         break
                     except Exception:
                         pass
-                    _diag = f"code={code!r} child_exited_no_result"
-                    print(f"[CC_DEBUG] {_diag}", file=_sys.stderr, flush=True)
+                    logger.debug("Custom code step child exited without a result")
                     proc.terminate()
                     try:
                         proc.join(5)
                     except Exception:
                         pass
                     raise TimeoutError(
-                        f"Custom code step exited without delivering a result [{_diag}]"
+                        "Custom code step exited without delivering a result"
                     )
                 if _t.monotonic() >= _deadline:
                     _cstate = "?"
@@ -1430,15 +1447,16 @@ class CustomCodeExecutor(BaseExecutor):
                             )
                     except Exception:
                         pass
-                    _diag = f"code={code!r} timeout={timeout}s child_state={_cstate}"
-                    print(f"[CC_DEBUG] {_diag}", file=_sys.stderr, flush=True)
+                    logger.debug(
+                        "Custom code step timeout=%ss child_state=%s", timeout, _cstate
+                    )
                     proc.terminate()
                     try:
                         proc.join(5)
                     except Exception:
                         pass
                     raise TimeoutError(
-                        f"Custom code step exceeded timeout of {timeout}s and was terminated [{_diag}]"
+                        f"Custom code step exceeded timeout of {timeout}s and was terminated"
                     )
                 # Yield CPU between polls: a tight busy-wait in many concurrent
                 # thread-pool threads starves the main event loop under full-suite
