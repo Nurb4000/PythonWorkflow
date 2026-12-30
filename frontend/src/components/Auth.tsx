@@ -330,8 +330,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const register = async (username: string, email: string, password: string, full_name?: string) => {
     try {
-      const response = await axios.post(`${API_URL}/auth/register`, null, {
-        params: { username, email, password, full_name }
+      // Send credentials in the JSON body, never in URL query params (they end
+      // up in access logs and browser history).
+      const response = await axios.post(`${API_URL}/auth/register`, {
+        username, email, password, full_name
       })
       return { success: true, user: response.data.user }
     } catch (error: any) {

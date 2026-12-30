@@ -114,8 +114,9 @@ export const authApi = {
   createUser: (data: any) => {
     const { custom_data, ...params } = data
     // Admin-only endpoint: honors the requested role (register downgrades it to
-    // "user") and stores custom_data from the JSON body.
-    return api.post('/auth/users', custom_data || {}, { params })
+    // "user") and stores custom_data from the JSON body. Credentials go in the
+    // body, not the URL, so passwords never reach access logs (H11).
+    return api.post('/auth/users', { ...(custom_data || {}), ...params })
   },
   importUsers: (rows: Array<Record<string, string>>) => api.post('/auth/users/import', { rows }),
   sendInvite: (userId: number) => api.post(`/auth/users/${userId}/invite`),

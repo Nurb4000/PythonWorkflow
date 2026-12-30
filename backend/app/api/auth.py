@@ -910,9 +910,9 @@ _RESERVED_REGISTRATION_FIELDS = frozenset({
 @router.post("/auth/register")
 async def register(
     request: Request,
-    username: str,
-    email: str,
-    password: str,
+    username: Optional[str] = None,
+    email: Optional[str] = None,
+    password: Optional[str] = None,
     full_name: Optional[str] = None,
     role: str = "user",
     db: AsyncSession = Depends(get_db)
@@ -921,16 +921,30 @@ async def register(
 
     H1 fix: role is validated against an allowlist; unknown roles default to 'user'.
     H8 fix: custom_data excludes reserved fields (password, role, email, username).
+
+    Second review H11: credentials are accepted from the JSON body (preferred).
+    Query parameters still work for older clients, but the frontend no longer
+    sends passwords in the URL.
     """
-    # Self-registration sends its data as query params; the JSON body is optional
-    # and only used to collect extra custom_data fields. An absent/empty body (the
-    # normal case) must not fail registration -- treat it as no extras.
     try:
         body = await request.json()
     except (json.JSONDecodeError, RuntimeError):
         body = {}
     if not isinstance(body, dict):
         body = {}
+
+    # Credentials: JSON body fields win over missing query params; all are required.
+    username = username or (body.get("username") if isinstance(body.get("username"), str) else None)
+    email = email or (body.get("email") if isinstance(body.get("email"), str) else None)
+    password = password or (body.get("password") if isinstance(body.get("password"), str) else None)
+    if not full_name and isinstance(body.get("full_name"), str):
+        full_name = body["full_name"]
+    if role in ("", None) and isinstance(body.get("role"), str):
+        role = body["role"]
+    if not username or not email or not password:
+        raise HTTPException(
+            status_code=422, detail="username, email and password are required"
+        )
 
     # H1: validate role against allowlist -- unknown roles become "user"
     if role not in _ALLOWED_SELF_REGISTER_ROLES:
@@ -996,9 +1010,9 @@ async def register(
 @router.post("/auth/users")
 async def create_user_account(
     request: Request,
-    username: str,
-    email: str,
-    password: str,
+    username: Optional[str] = None,
+    email: Optional[str] = None,
+    password: Optional[str] = None,
     full_name: Optional[str] = None,
     role: str = "user",
     admin_user: User = Depends(get_current_admin),
@@ -1013,19 +1027,32 @@ async def create_user_account(
     the requested role directly. Admin-created accounts are trusted, so they start
     verified (is_verified=True) and can authenticate immediately.
     """
-    if role not in _VALID_ADMIN_CREATED_ROLES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid role {role!r}; allowed roles: {sorted(_VALID_ADMIN_CREATED_ROLES)}",
-        )
-
-    # Optional JSON body carries custom fields (same convention as PUT /auth/users/{id}).
+    # Optional JSON body carries the credentials (preferred, H11) and custom
+    # fields (same convention as PUT /auth/users/{id}). Query params still work.
     try:
         body = await request.json()
     except (json.JSONDecodeError, RuntimeError):
         body = {}
     if not isinstance(body, dict):
         body = {}
+    username = username or (body.get("username") if isinstance(body.get("username"), str) else None)
+    email = email or (body.get("email") if isinstance(body.get("email"), str) else None)
+    password = password or (body.get("password") if isinstance(body.get("password"), str) else None)
+    if not full_name and isinstance(body.get("full_name"), str):
+        full_name = body["full_name"]
+    if role == "user" and isinstance(body.get("role"), str) and body.get("role"):
+        role = body["role"]
+    if not username or not email or not password:
+        raise HTTPException(
+            status_code=422, detail="username, email and password are required"
+        )
+
+    if role not in _VALID_ADMIN_CREATED_ROLES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid role {role!r}; allowed roles: {sorted(_VALID_ADMIN_CREATED_ROLES)}",
+        )
+
     filtered = {k: v for k, v in body.items() if k not in _RESERVED_REGISTRATION_FIELDS}
     custom_data = filtered or None
 
