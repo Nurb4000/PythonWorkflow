@@ -290,6 +290,12 @@ async def add_request_id(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
+    # Basic browser security headers for every response (second review security
+    # item). nginx sets the same headers for the SPA; this also covers direct
+    # API access and the dev server.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
 
 # E5: GZip compression for API responses

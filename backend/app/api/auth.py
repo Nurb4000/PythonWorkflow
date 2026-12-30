@@ -95,6 +95,26 @@ PASSWORD_RESET_IP_MAX = 5
 PASSWORD_RESET_IP_WINDOW_SECONDS = 900
 _password_reset_ip_times: dict[str, list[float]] = defaultdict(list)
 
+# Per-IP rate limit for self-registration (second review security item). Open
+# registration could be used to create unlimited accounts and send verification
+# emails. Development, test and start-up flows stay below this cap.
+REGISTER_IP_MAX = 10
+REGISTER_IP_WINDOW_SECONDS = 900
+_register_ip_times: dict[str, list[float]] = defaultdict(list)
+
+
+def check_register_rate_limit(client_ip: str) -> bool:
+    now = time.monotonic()
+    bucket = _register_ip_times[client_ip]
+    cutoff = now - REGISTER_IP_WINDOW_SECONDS
+    while bucket and bucket[0] < cutoff:
+        bucket.pop(0)
+    return len(bucket) >= REGISTER_IP_MAX
+
+
+def record_register_request(client_ip: str) -> None:
+    _register_ip_times[client_ip].append(time.monotonic())
+
 
 def check_password_reset_rate_limit(client_ip: str) -> bool:
     """Return True if ``client_ip`` exceeded the password reset request limit."""
@@ -111,8 +131,9 @@ def record_password_reset_request(client_ip: str) -> None:
 
 
 def reset_password_reset_rate_limit_state() -> None:
-    """Clear the password reset limiter state (tests call this between cases)."""
+    """Clear the password reset and registration limiter state (tests call this)."""
     _password_reset_ip_times.clear()
+    _register_ip_times.clear()
 
 
 def _prune_failures(bucket: list[float], now: float, window: int) -> None:
@@ -945,6 +966,16 @@ async def register(
         raise HTTPException(
             status_code=422, detail="username, email and password are required"
         )
+
+    # Second review security item: bound open self-registration per client IP.
+    client = getattr(request, "client", None)
+    reg_ip = getattr(client, "host", None) or "unknown"
+    if check_register_rate_limit(reg_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many registration requests. Please try again later.",
+        )
+    record_register_request(reg_ip)
 
     # H1: validate role against allowlist -- unknown roles become "user"
     if role not in _ALLOWED_SELF_REGISTER_ROLES:

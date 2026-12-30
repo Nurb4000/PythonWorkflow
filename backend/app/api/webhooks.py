@@ -15,8 +15,19 @@ from app.services.auth_service import auth_service, api_token_has_permission
 from app.services import webhook_log_service as webhook_logs
 from app.services.tenant_scoping import member_tenant_ids
 from app.models.schemas import Workflow
+from app.models.auth import User
+from app.api.auth import get_current_developer
 
 router = APIRouter()
+
+
+def _idempotency_cache_key(workflow_id: int, key: str) -> str:
+    """Scope an idempotency key to its workflow (second review security item).
+
+    The cache was keyed on the client-supplied header alone, so reusing a key on
+    workflow B replayed workflow A's run_id without executing B.
+    """
+    return f"{workflow_id}:{key}"
 
 # Simple in-memory rate limiter: max requests per source IP per window
 _RATE_LIMIT_WINDOW = 60  # seconds
@@ -181,7 +192,7 @@ async def webhook_trigger(
     # replay a previously seen key.
     if x_idempotency_key:
         _prune_idempotency_entries(time.monotonic())
-        cached = _idempotency_cache.get(x_idempotency_key)
+        cached = _idempotency_cache.get(_idempotency_cache_key(workflow_id, x_idempotency_key))
         if cached is not None:
             await _log_incoming(
                 webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
@@ -210,9 +221,10 @@ async def webhook_trigger(
         # Trigger the workflow via scheduler (which uses engine.trigger_workflow)
         run = await scheduler_service.trigger_webhook(workflow_id, payload)
 
-        # Store idempotency key (bounded, oldest-first eviction — findings #37)
+        # Store idempotency key (bounded, oldest-first eviction — findings #37),
+        # scoped to this workflow so the same key on another workflow still runs.
         if x_idempotency_key:
-            _record_idempotency(x_idempotency_key, run.id)
+            _record_idempotency(_idempotency_cache_key(workflow_id, x_idempotency_key), run.id)
 
         await _log_incoming(
             webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
@@ -374,8 +386,14 @@ async def external_trigger(
 
 
 @router.get("/schedules/status")
-async def get_schedule_status():
-    """Get status of all active schedules"""
+async def get_schedule_status(
+    current_user: User = Depends(get_current_developer),
+):
+    """Get status of all active schedules (developer/admin only).
+
+    Second review security item: this endpoint had no auth dependency and exposed
+    active schedule IDs and next-run times to anonymous callers.
+    """
     schedules = scheduler_service.get_active_schedules()
     return {
         "active_schedules": len(schedules),

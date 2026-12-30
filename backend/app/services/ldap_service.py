@@ -11,8 +11,13 @@ from app.utils.secret_encryption import decrypt_secret, get_external_secret, res
 logger = logging.getLogger(__name__)
 
 try:
-    from ldap3 import Server, Connection, ALL, SUBTREE, SIMPLE, BIND_SASL
+    # NOTE: BIND_SASL is not exported from the ldap3 package (it lives in
+    # ldap3.core.connection) and is unused here. Importing it disabled every LDAP
+    # feature by sending the whole block to the except branch.
+    from ldap3 import Server, Connection, ALL, SUBTREE, SIMPLE
     from ldap3.core.exceptions import LDAPException, LDAPBindError
+    from ldap3.utils.conv import escape_filter_chars
+    from ldap3.utils.dn import escape_rdn
     HAS_LDAP3 = True
 except ImportError:
     HAS_LDAP3 = False
@@ -20,6 +25,12 @@ except ImportError:
     # Define stubs so type annotations work even when ldap3 is missing
     Server = None  # type: ignore
     Connection = None  # type: ignore
+
+    def escape_filter_chars(value: str) -> str:  # type: ignore
+        return value
+
+    def escape_rdn(value: str) -> str:  # type: ignore
+        return value
 
 
 class LDAPService:
@@ -201,8 +212,12 @@ class LDAPService:
         if not server:
             return None
         
-        # Try to bind with user credentials
-        user_dn = f"{username_attr}={username},{base_dn}"
+        # Try to bind with user credentials. Escape the username for both the DN
+        # (RDN value) and the search filter so LDAP filter/DN injection is not
+        # possible (second review security item).
+        safe_rdn = escape_rdn(username)
+        safe_filter = escape_filter_chars(username)
+        user_dn = f"{username_attr}={safe_rdn},{base_dn}"
         
         try:
             conn = Connection(
@@ -216,7 +231,7 @@ class LDAPService:
             # Search for user details
             conn.search(
                 search_base=base_dn,
-                search_filter=f"({username_attr}={username})",
+                search_filter=f"({username_attr}={safe_filter})",
                 search_scope=SUBTREE,
                 attributes=['mail', 'cn', 'memberOf']
             )

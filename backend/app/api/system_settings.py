@@ -16,7 +16,13 @@ from typing import Optional
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.system_settings import SystemSetting
-from app.api.auth import get_current_user, get_current_admin
+from app.api.auth import get_current_user, get_current_admin, has_role
+from app.services.upload_validation import validate_upload, UploadValidationError
+
+# Maximum size of an uploaded branding logo (second review security item: the
+# upload had no size or content check and accepted SVG, which can carry script).
+MAX_BRANDING_LOGO_BYTES = 2 * 1024 * 1024
+_BRANDING_LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 from app.utils.secret_encryption import (
     EXTERNAL_SECRET_KEYS,
     SECRET_SETTING_KEYS,
@@ -211,7 +217,15 @@ async def get_branding_logo(
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Logo not found")
 
-    return FileResponse(path)
+    # Never let a stored file be sniffed or executed as active content.
+    return FileResponse(
+        path,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 @router.put("/settings/branding")
@@ -222,7 +236,7 @@ async def update_branding(
     db: AsyncSession = Depends(get_db)
 ):
     """Update branding settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     # Try to read JSON body if query params not provided
@@ -243,7 +257,7 @@ async def upload_branding_logo(
     db: AsyncSession = Depends(get_db)
 ):
     """Upload a branding logo (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     try:
@@ -251,11 +265,20 @@ async def upload_branding_logo(
 
         original = file.filename or "logo.png"
         ext = os.path.splitext(original)[1].lower() or ".png"
-        if ext not in [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico"]:
+        # SVG is rejected: it can embed script and is served from the API origin.
+        if ext not in _BRANDING_LOGO_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Unsupported image format")
 
-        filename = f"logo{ext}"
         content = await file.read()
+        if len(content) > MAX_BRANDING_LOGO_BYTES:
+            raise HTTPException(status_code=400, detail="Logo is too large (max 2 MB)")
+        try:
+            # Magic-byte validation: the file content must match its extension.
+            validate_upload(f"logo{ext}", content)
+        except UploadValidationError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        filename = f"logo{ext}"
         with open(os.path.join(BRANDING_DIR, filename), "wb") as f:
             f.write(content)
 
