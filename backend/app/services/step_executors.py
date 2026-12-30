@@ -585,17 +585,27 @@ class FormExecutor(BaseExecutor):
         from app.services.form_service import form_service
         from app.core.database import async_session_factory
         
+        # Engine item 7: only reuse a submission created by THIS workflow run.
+        # Before, get_submissions(limit=1) picked the newest submission of the
+        # form from any user/run/tenant, so a shared form leaked data across runs.
+        run_id = input_data.get("_workflow_run_id")
+
         async with async_session_factory() as db:
             # Get the form
             form = await form_service.get_form(db, form_id)
             if not form:
                 raise ValueError(f"Form {form_id} not found")
-            
-            # Get latest submission
-            submissions = await form_service.get_submissions(db, form_id, limit=1)
-            
+
+            # Get this run's latest submission (none when the run is unknown:
+            # fail closed rather than reuse someone else's submission).
+            submissions = []
+            if run_id is not None:
+                submissions = await form_service.get_submissions(
+                    db, form_id, limit=1, run_id=int(run_id)
+                )
+
             if submissions:
-                # Use existing submission data
+                # Use existing submission data from this run
                 submission = submissions[0]
                 submission_data = submission.data or {}
             else:
@@ -620,6 +630,9 @@ class FormExecutor(BaseExecutor):
                             filtered_data[field_name] = str(value) if value is not None else ""
                 
                 submission = await form_service.submit_form(db, form_id, filtered_data)
+                if run_id is not None:
+                    submission.workflow_run_id = int(run_id)
+                    await db.commit()
                 submission_data = submission.data
         
         return {

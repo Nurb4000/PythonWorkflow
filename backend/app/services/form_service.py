@@ -211,13 +211,18 @@ class FormService:
         return submission
     
     async def get_submissions(self, db: AsyncSession, form_id: int, 
-                            user_id: Optional[int] = None, limit: int = 100) -> List[FormSubmission]:
-        """Get form submissions"""
+                            user_id: Optional[int] = None, limit: int = 100,
+                            run_id: Optional[int] = None) -> List[FormSubmission]:
+        """Get form submissions. ``run_id`` keeps only submissions of one workflow run."""
         
         stmt = select(FormSubmission).where(FormSubmission.form_id == form_id)
         
         if user_id:
             stmt = stmt.where(FormSubmission.submitted_by == user_id)
+        if run_id is not None:
+            # Engine item 7: scope to the calling run so a shared form never
+            # returns another run's (or another tenant's) submission.
+            stmt = stmt.where(FormSubmission.workflow_run_id == run_id)
         
         stmt = stmt.order_by(FormSubmission.created_at.desc()).limit(limit)
         

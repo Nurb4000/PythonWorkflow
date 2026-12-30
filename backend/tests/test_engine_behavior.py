@@ -214,7 +214,7 @@ class TestExecutors:
             mock_fs.get_submissions = AsyncMock(return_value=[mock_submission])
             
             result = await FormExecutor().execute(
-                {"name": "John", "email": "john@example.com"},
+                {"name": "John", "email": "john@example.com", "_workflow_run_id": 55},
                 {"form_id": 7},
             )
         
