@@ -265,3 +265,49 @@ async def test_self_registration_is_rate_limited(monkeypatch):
             req, username="overflow", email="overflow@test.local", password="StrongPass123!"
         )
     assert exc.value.status_code == 429
+
+
+# --------------------------------------------------------------------------- #
+# Role checks, AI health auth, health error details
+# --------------------------------------------------------------------------- #
+def test_has_role_supports_secondary_admin_role():
+    from app.api.auth import has_role
+
+    secondary = types.SimpleNamespace(role="user", roles=["admin"])
+    primary = types.SimpleNamespace(role="admin", roles=[])
+    stub = types.SimpleNamespace(role="admin")  # no roles attribute
+    plain = types.SimpleNamespace(role="user", roles=[])
+    assert has_role(secondary, "admin") is True
+    assert has_role(primary, "admin") is True
+    assert has_role(stub, "admin") is True
+    assert has_role(plain, "admin") is False
+
+
+def test_ai_health_requires_auth():
+    from app.api import ai as ai_module
+
+    app = FastAPI()
+    app.include_router(ai_module.router)
+    client = TestClient(app)
+    r = client.get("/ai/health")
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_readiness_hides_raw_database_error(monkeypatch):
+    import json as _json
+    import app.main as main_module
+
+    class _BoomSession:
+        async def __aenter__(self):
+            raise RuntimeError("password authentication failed for user secret")
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr(main_module, "async_session_factory", lambda: _BoomSession())
+    resp = await main_module.readiness()
+    assert resp.status_code == 503
+    body = _json.loads(resp.body)
+    assert body["detail"] == "database unavailable"
+    assert "secret" not in _json.dumps(body)

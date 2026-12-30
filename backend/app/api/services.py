@@ -13,7 +13,7 @@ from app.models.auth import User, Group
 from app.models.schemas import Workflow, WorkflowStep, WorkflowRun
 from app.models.services import Service, Category, KnowledgeBaseArticle
 from app.models.schemas import Task
-from app.api.auth import get_current_user, get_current_admin
+from app.api.auth import get_current_user, get_current_admin, has_role
 from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 from app.schemas.services import (
     CategoryCreate,
@@ -203,7 +203,7 @@ async def list_services(
     """List services. Non-admins see active only unless they're admin."""
     stmt = select(Service)
     stmt = scope_current_tenant(db, stmt, current_user)
-    if not include_inactive and current_user.role != "admin":
+    if not include_inactive and not has_role(current_user, "admin"):
         stmt = stmt.where(Service.is_active == True)
     elif not include_inactive:
         stmt = stmt.where(Service.is_active == True)
@@ -269,7 +269,7 @@ async def get_service(
         raise HTTPException(status_code=404, detail="Service not found")
 
     # For non-admins, only show active services
-    if not svc.is_active and current_user.role != "admin":
+    if not svc.is_active and not has_role(current_user, "admin"):
         raise HTTPException(status_code=404, detail="Service not found")
 
     # Filter published workflows; apply group permissions for non-admin/dev users
@@ -496,7 +496,7 @@ async def get_sla_stats(
     db: AsyncSession = Depends(get_db)
 ):
     """Get SLA compliance statistics for admin dashboard (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from datetime import datetime, timedelta, timezone as tz
@@ -578,7 +578,7 @@ async def get_ola_stats(
     db: AsyncSession = Depends(get_db)
 ):
     """Get OLA compliance statistics for tasks (admin only)."""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from datetime import datetime, timedelta, timezone as tz

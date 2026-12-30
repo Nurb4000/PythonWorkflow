@@ -267,11 +267,13 @@ async def get_current_user(
 
 def has_role(user: User, required_role: str) -> bool:
     """Check if user has a specific role (supports multiple roles via roles JSON field)"""
-    # Check roles array first (new multi-role support)
-    if user.roles and required_role in user.roles:
+    # Check roles array first (new multi-role support). getattr tolerates partial
+    # user-like stubs used by tests and services.
+    roles = getattr(user, "roles", None) or []
+    if isinstance(roles, (list, tuple)) and required_role in roles:
         return True
     # Fall back to primary role for backward compatibility
-    if user.role == required_role:
+    if getattr(user, "role", None) == required_role:
         return True
     return False
 

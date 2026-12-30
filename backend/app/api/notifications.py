@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, has_role
 from app.core.database import get_db
 from app.services.tenant_scoping import scope_current_tenant
 from app.models.auth import User
@@ -203,7 +203,7 @@ async def update_channel_config(
     system_settings so overrides survive restarts (re-applied at startup by
     notification_service.load_channel_overrides / apply_routing).
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from app.core.config import settings
@@ -245,7 +245,7 @@ async def test_channel(
     Always responds 200 with the per-recipient results so the UI can show where
     delivery failed (mirrors POST /settings/test-email).
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     try:

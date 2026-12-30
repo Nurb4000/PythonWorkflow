@@ -231,8 +231,11 @@ async def get_knowledge_base(user: User = Depends(get_current_developer)):
 
 
 @router.get("/ai/health")
-async def ai_health():
+async def ai_health(user: User = Depends(get_current_developer)):
     """Check AI service health for the configured provider chain (M8).
+
+    Requires a developer/admin login, like the other /ai/* endpoints (second
+    review security item).
 
     The old endpoint always probed llama.cpp even when OpenAI was selected. It
     now reports each configured provider: llama.cpp is probed at /health, while

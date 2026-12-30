@@ -12,7 +12,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
-from app.api.auth import get_current_user, get_current_developer, get_current_admin
+from app.api.auth import get_current_user, get_current_developer, get_current_admin, has_role
 from app.services.marketplace_service import marketplace_service
 from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
@@ -404,7 +404,7 @@ async def update_categories(
     db: AsyncSession = Depends(get_db),
 ):
     """Update marketplace categories (admin only). Expects { categories: [...] }."""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     cats = body.get("categories", [])

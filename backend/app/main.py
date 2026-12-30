@@ -656,8 +656,9 @@ async def health_check():
             "status": "healthy",
             "pool": pool,
         }
-    except Exception as e:
-        components["database"] = {"status": "unhealthy", "detail": str(e)}
+    except Exception:
+        logger.exception("Health check: database probe failed")
+        components["database"] = {"status": "unhealthy", "detail": "database unavailable"}
 
     # Scheduler status
     try:
@@ -667,8 +668,9 @@ async def health_check():
             "status": "healthy" if scheduler_service._initialized else "degraded",
             "active_schedules": len(active),
         }
-    except Exception as e:
-        components["scheduler"] = {"status": "unhealthy", "detail": str(e)}
+    except Exception:
+        logger.exception("Health check: scheduler probe failed")
+        components["scheduler"] = {"status": "unhealthy", "detail": "scheduler unavailable"}
 
     overall = "healthy" if all(c.get("status") == "healthy" for c in components.values()) else "degraded"
 
@@ -701,9 +703,12 @@ async def readiness():
     try:
         async with async_session_factory() as db:
             await db.execute(text("SELECT 1"))
-    except Exception as e:
+    except Exception:
+        # Log the detail for operators; do not expose raw exception text to
+        # unauthenticated probes (second review security item).
+        logger.exception("Readiness probe: database unreachable")
         return JSONResponse(
-            status_code=503, content={"status": "not_ready", "detail": str(e)}
+            status_code=503, content={"status": "not_ready", "detail": "database unavailable"}
         )
     return {"status": "ready"}
 

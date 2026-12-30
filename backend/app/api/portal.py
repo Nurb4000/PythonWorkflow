@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.models.auth import User, Group, workflow_permissions
 from app.models.schemas import Workflow
 from app.services.auth_service import auth_service
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, has_role
 
 router = APIRouter()
 
@@ -241,7 +241,7 @@ async def search_workflows(
     )
     
     # Filter by permissions for non-admins
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         user_group_ids = [g.id for g in current_user.groups]
         if user_group_ids:
             stmt = stmt.where(

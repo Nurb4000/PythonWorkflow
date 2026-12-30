@@ -10,7 +10,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.services.template_service import template_service
 from app.models.auth import User, Group, kb_article_permissions
-from app.api.auth import get_current_user, get_current_admin
+from app.api.auth import get_current_user, get_current_admin, has_role
 from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
 
 router = APIRouter()
@@ -282,7 +282,7 @@ async def list_kb_articles(
         )
 
     # Non-admin users only see articles visible to their groups
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         user_group_ids = {g.id for g in current_user.groups}
         # Articles with no group restrictions are visible to all
         # Articles with group restrictions are only visible if user's group matches
@@ -326,7 +326,7 @@ async def list_featured_kb_articles(
     stmt = scope_current_tenant(db, stmt, current_user)
 
     # Non-admin users only see articles visible to their groups
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         user_group_ids = {g.id for g in current_user.groups}
         if user_group_ids:
             restricted_stmt = select(kb_article_permissions.c.article_id).where(
@@ -493,7 +493,7 @@ async def get_kb_article(
         raise HTTPException(status_code=404, detail="Article not found")
 
     # Non-admins only see published articles
-    if not article.is_published and current_user.role != "admin":
+    if not article.is_published and not has_role(current_user, "admin"):
         raise HTTPException(status_code=404, detail="Article not found")
 
     return _kb_article_to_dict(article)
@@ -515,7 +515,7 @@ async def get_kb_article_by_slug(
     if not article:
         raise HTTPException(status_code=404, detail="Article not found")
 
-    if not article.is_published and current_user.role != "admin":
+    if not article.is_published and not has_role(current_user, "admin"):
         raise HTTPException(status_code=404, detail="Article not found")
 
     return _kb_article_to_dict(article)
@@ -697,7 +697,7 @@ async def _ensure_visible_article(db: AsyncSession, article_id: int, current_use
     article = result.scalar_one_or_none()
     if not article:
         raise HTTPException(status_code=404, detail="Article not found")
-    if not article.is_published and current_user.role != "admin":
+    if not article.is_published and not has_role(current_user, "admin"):
         raise HTTPException(status_code=404, detail="Article not found")
     return article
 
@@ -737,7 +737,7 @@ async def get_kb_article_revision(
     # Non-admins may only read revisions of currently-published articles.
     article_stmt = scope_current_tenant(db, select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == rev.article_id), current_user)
     article = (await db.execute(article_stmt)).scalar_one_or_none()
-    if article and not article.is_published and current_user.role != "admin":
+    if article and not article.is_published and not has_role(current_user, "admin"):
         raise HTTPException(status_code=404, detail="Revision not found")
     return _revision_to_dict(rev)
 
@@ -800,7 +800,7 @@ async def list_kb_article_comments(
     stmt = scope_current_tenant(db, select(KnowledgeBaseArticleComment).where(
         KnowledgeBaseArticleComment.article_id == article_id
     ), current_user)
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         stmt = stmt.where(KnowledgeBaseArticleComment.is_approved == True)
     stmt = stmt.order_by(KnowledgeBaseArticleComment.created_at.asc())
     result = await db.execute(stmt)

@@ -299,7 +299,7 @@ async def open_task(
 ):
     """Open a closed task (admin only)"""
     
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
     
     stmt = select(Task).where(Task.id == task_id)

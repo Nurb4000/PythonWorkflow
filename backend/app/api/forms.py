@@ -15,7 +15,7 @@ from app.services.auth_service import auth_service
 from app.models.auth import User
 from app.models.forms import Form, FormUpload
 from app.models.schemas import Task, WorkflowRun
-from app.api.auth import get_current_user, get_current_developer
+from app.api.auth import get_current_user, get_current_developer, has_role
 from app.services.tenant_scoping import resolve_creation_tenant_id
 
 router = APIRouter()
@@ -586,7 +586,7 @@ async def get_form_submissions(
     """Get form submissions"""
     try:
         # Users can only see their own submissions unless admin
-        user_id = current_user.id if current_user.role != "admin" else None
+        user_id = current_user.id if not has_role(current_user, "admin") else None
         
         submissions = await form_service.get_submissions(db, form_id, user_id, limit)
         

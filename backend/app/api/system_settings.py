@@ -297,7 +297,7 @@ async def remove_branding_logo(
     db: AsyncSession = Depends(get_db)
 ):
     """Remove the branding logo (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     logo_filename = await get_setting(db, "branding_logo", "")
@@ -315,7 +315,7 @@ async def get_settings(
     current_user: User = Depends(get_current_user)
 ):
     """Get system settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     return {
@@ -344,7 +344,7 @@ async def update_llm_settings(
     current_user: User = Depends(get_current_user)
 ):
     """Update LLM settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     settings.llama_cpp_url = llama_cpp_url
@@ -372,7 +372,7 @@ async def update_ai_settings(
     db: AsyncSession = Depends(get_db)
 ):
     """Update AI provider settings (admin only), including the M8 fallback chain."""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     if ai_provider not in VALID_AI_PROVIDERS:
@@ -445,7 +445,7 @@ async def update_password_policy(
     values are sanitised via ``normalize_policy`` so a malformed payload can never
     break later validation.
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     try:
@@ -462,7 +462,7 @@ async def get_maintenance_mode(
     """Return the maintenance/read-only mode setting (findings T5.1)."""
     from app.services.maintenance_mode import is_maintenance_mode
 
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     return {"maintenance_mode": is_maintenance_mode()}
@@ -481,7 +481,7 @@ async def update_maintenance_mode(
     """
     from app.services.maintenance_mode import set_persisted_maintenance_mode
 
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     raw = body.get("maintenance_mode", False)
@@ -504,7 +504,7 @@ async def get_secrets_status_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """Show the secret backend and per-key encryption state (no secret values)."""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
     from app.services.secret_rotation_service import get_secrets_status
     return await get_secrets_status(db)
@@ -522,7 +522,7 @@ async def rotate_secret_encryption(
     the new one. Any row that no configured key can decrypt stays unchanged and
     is listed under ``failed``.
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
     from app.services.secret_rotation_service import reencrypt_stored_secrets
     result = await reencrypt_stored_secrets(db)
@@ -541,7 +541,7 @@ async def rotate_generated_secret(
     update inbound/outbound webhook clients. The value is stored encrypted at
     rest and applied to the running process immediately.
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
     key = (body or {}).get("key", "webhook_secret")
     if key != "webhook_secret":
@@ -585,7 +585,7 @@ async def update_email_settings(
     system_settings table so overrides survive restarts (re-applied at
     startup by email_service.load_smtp_overrides).
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     if not (1 <= int(smtp_port) <= 65535):
@@ -636,7 +636,7 @@ async def test_email(
     can show exactly where delivery failed. (Previously this endpoint was a
     stub that sent nothing.)
     """
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     to_email = (to_email or "").strip()
@@ -670,7 +670,7 @@ async def get_imap_settings(
     db: AsyncSession = Depends(get_db)
 ):
     """Get IMAP monitor settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     imap_enabled = await get_setting(db, "imap_monitor_enabled", "false")
@@ -701,7 +701,7 @@ async def update_imap_settings(
     db: AsyncSession = Depends(get_db)
 ):
     """Update IMAP monitor settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     await set_setting(db, "imap_monitor_enabled", "true" if imap_monitor_enabled else "false")
@@ -726,7 +726,7 @@ async def test_imap_connection(
     db: AsyncSession = Depends(get_db)
 ):
     """Test IMAP connection and show what emails would be processed (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from app.services.email_monitor import email_monitor
@@ -786,7 +786,7 @@ async def poll_imap_now(
     current_user: User = Depends(get_current_user)
 ):
     """Force an immediate IMAP poll (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from app.services.email_monitor import email_monitor
@@ -821,7 +821,7 @@ async def get_banner_settings(
     db: AsyncSession = Depends(get_db)
 ):
     """Get portal banner settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     enabled = await get_setting(db, "banner_enabled", "false")
@@ -843,7 +843,7 @@ async def update_banner_settings(
     db: AsyncSession = Depends(get_db)
 ):
     """Update portal banner settings (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     await set_setting(db, "banner_enabled", "true" if banner_enabled else "false")
@@ -896,7 +896,7 @@ async def get_priority_matrix(
     db: AsyncSession = Depends(get_db)
 ):
     """Get the priority matrix configuration (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     raw = await get_setting(db, "priority_matrix", _json.dumps(DEFAULT_PRIORITY_MATRIX))
@@ -913,7 +913,7 @@ async def update_priority_matrix(
     db: AsyncSession = Depends(get_db)
 ):
     """Update the priority matrix configuration (admin only)"""
-    if current_user.role != "admin":
+    if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     await set_setting(db, "priority_matrix", _json.dumps(body))
