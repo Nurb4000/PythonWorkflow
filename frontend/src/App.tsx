@@ -290,6 +290,9 @@ const Navbar: React.FC = () => {
   const userMenuRef = useRef<HTMLDivElement>(null)
   const [pwdForm, setPwdForm] = useState({ old_password: '', new_password: '', confirm_password: '' })
   const [pwdMsg, setPwdMsg] = useState('')
+  // UX finding: styling was chosen with pwdMsg.includes('successfully'), which
+  // treats the German success text as an error. Track the outcome explicitly.
+  const [pwdSuccess, setPwdSuccess] = useState(false)
   const [pwdLoading, setPwdLoading] = useState(false)
 
   // Close the user menu on outside click, touch, or Escape.
@@ -316,6 +319,7 @@ const Navbar: React.FC = () => {
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault()
     setPwdMsg('')
+    setPwdSuccess(false)
     if (pwdForm.new_password !== pwdForm.confirm_password) {
       setPwdMsg(t('password.mismatch'))
       return
@@ -328,6 +332,7 @@ const Navbar: React.FC = () => {
         new_password: pwdForm.new_password,
       })
       if (!res.data) throw new Error('Failed to change password')
+      setPwdSuccess(true)
       setPwdMsg(t('password.success'))
       setPwdForm({ old_password: '', new_password: '', confirm_password: '' })
       setTimeout(() => setShowPwdModal(false), 1500)
@@ -461,7 +466,7 @@ const Navbar: React.FC = () => {
           <div className="card modal-card" onClick={e => e.stopPropagation()}>
             <h3 className="card-title">{t('password.title')}</h3>
             {pwdMsg && (
-              <div style={{ marginBottom: '1rem', padding: '0.5rem', borderRadius: '4px', backgroundColor: pwdMsg.includes('successfully') ? '#d4edda' : '#f8d7da', color: pwdMsg.includes('successfully') ? '#155724' : '#721c24' }}>
+              <div style={{ marginBottom: '1rem', padding: '0.5rem', borderRadius: '4px', backgroundColor: pwdSuccess ? '#d4edda' : '#f8d7da', color: pwdSuccess ? '#155724' : '#721c24' }}>
                 {pwdMsg}
               </div>
             )}

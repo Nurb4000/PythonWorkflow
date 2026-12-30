@@ -604,6 +604,20 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const [configDraft, setConfigDraft] = useState<any>({})
   const [deletedStepIds, setDeletedStepIds] = useState<number[]>([])
   const [isDirty, setIsDirty] = useState(false)
+
+  // UX finding: closing or reloading the tab lost unsaved designer work; only
+  // the in-app Cancel button asked for confirmation. Browsers show their own
+  // generic prompt for beforeunload when preventDefault is called.
+  useEffect(() => {
+    if (!isDirty) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+      return ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isDirty])
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
 import { ErrorBoundary } from './components/ErrorBoundary'
 
@@ -45,13 +45,23 @@ describe('ErrorBoundary', () => {
     expect(screen.getByTestId('custom')).toBeTruthy()
   })
 
-  it('recovers after "Try again" is clicked', async () => {
-    const { rerender } = render(
-      <ErrorBoundary>
-        <div data-testid="child">Hello</div>
+  it('calls onReset (or reloads) when "Try Again" is clicked', async () => {
+    // UX finding: the button used to clear state without changing the failing
+    // subtree, so it re-crashed immediately. It now reloads the page by default
+    // or calls an onReset hook.
+    const ThrowingComponent = () => {
+      throw new Error('Try again error')
+    }
+    const onReset = vi.fn()
+    vi.spyOn(console, 'error').mockReturnValue(undefined)
+
+    render(
+      <ErrorBoundary onReset={onReset}>
+        <ThrowingComponent />
       </ErrorBoundary>
     )
 
-    expect(screen.getByTestId('child')).toBeTruthy()
+    fireEvent.click(screen.getByText('Try again'))
+    expect(onReset).toHaveBeenCalledTimes(1)
   })
 })

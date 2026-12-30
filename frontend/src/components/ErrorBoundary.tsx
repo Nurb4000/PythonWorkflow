@@ -4,6 +4,8 @@ import { translate, detectLocale } from '../i18n'
 interface Props {
   children: React.ReactNode
   fallback?: React.ReactNode
+  /** Optional reset hook (for example a route reset); default reloads the page. */
+  onReset?: () => void
 }
 
 interface State {
@@ -41,7 +43,16 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <h2>{tr('error.title')}</h2>
             <p style={{ color: '#666' }}>{this.state.error?.message}</p>
             <button
-              onClick={() => this.setState({ hasError: false, error: null })}
+              onClick={() => {
+                // UX finding: clearing state alone re-renders the same failing
+                // subtree and crashes again. Reload the page, or use onReset.
+                if (this.props.onReset) {
+                  this.props.onReset()
+                  this.setState({ hasError: false, error: null })
+                } else {
+                  window.location.reload()
+                }
+              }}
               style={{
                 padding: '0.5rem 1rem',
                 marginTop: '1rem',

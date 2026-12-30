@@ -1,6 +1,7 @@
 // German UI translations (N16). Keys missing here fall back to English.
 const de: Record<string, string> = {
   // Common
+  'common.appName': 'Instant Workflow',
   'common.language': 'Sprache',
   'common.languageName': 'Deutsch',
   'common.save': 'Speichern',

@@ -38,6 +38,12 @@ describe('i18n dictionary', () => {
     }
   })
 
+  it('English and German dictionaries have the same keys', () => {
+    // UX finding: en.ts had one more key than de.ts. Keep them in parity so a
+    // missing translation is caught in tests, not in the UI.
+    expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort())
+  })
+
   it('German translates the core strings and every German key exists in English', () => {
     for (const key of Object.keys(de)) {
       expect(en, `en missing key ${key}`).toHaveProperty(key)
