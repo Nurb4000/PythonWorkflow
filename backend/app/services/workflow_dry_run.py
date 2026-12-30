@@ -59,6 +59,39 @@ def _simulated_output(step: WorkflowStep, input_data: Dict[str, Any]) -> Dict[st
     return {"simulated": True}
 
 
+def _all_step_targets(step: WorkflowStep) -> List[int]:
+    """Return every static successor id a step declares.
+
+    Low finding: dry-run validation/walking only looked at next_step_id(s) and
+    condition routes, so dangling or cyclic on_true/on_false/default and
+    on_failure_target_step_id edges were ignored.
+    """
+    d = step.definition or {}
+    ids: List[int] = []
+    for t in d.get("next_step_ids") or []:
+        if t is not None:
+            ids.append(t)
+    if d.get("next_step_id") is not None:
+        ids.append(d["next_step_id"])
+    if step.step_type in ("condition", "ai_condition"):
+        for r in d.get("routes") or []:
+            if isinstance(r, dict) and r.get("target_step_id") is not None:
+                ids.append(r["target_step_id"])
+        for key in ("on_true", "on_false", "default_target_step_id"):
+            if d.get(key) is not None:
+                ids.append(d[key])
+    if d.get("on_failure_target_step_id") is not None:
+        ids.append(d["on_failure_target_step_id"])
+    # Preserve order, drop duplicates.
+    seen = set()
+    out = []
+    for t in ids:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
 async def dry_run_workflow(
     db: AsyncSession,
     workflow_id: int,
@@ -90,42 +123,107 @@ async def dry_run_workflow(
     step_by_id = {s.id: s for s in steps}
 
     # --- Static validation -------------------------------------------------
-    for s in steps:
-        d = s.definition or {}
-        if s.step_type not in known_types:
-            errors.append(f"Step {s.id} ({s.title or s.step_type}): unknown step type '{s.step_type}'")
-        if s.step_type == "custom_code":
-            code = d.get("code")
+    def _check_nested_step(step_type, definition, label: str, depth: int = 0) -> None:
+        """Validate one (possibly nested) step definition recursively."""
+        if depth > 10:
+            errors.append(f"{label}: nested steps are nested too deeply")
+            return
+        if step_type not in known_types:
+            errors.append(f"{label}: unknown step type '{step_type}'")
+            return
+        defined = definition if isinstance(definition, dict) else {}
+        if step_type == "custom_code":
+            code = defined.get("code")
             if not isinstance(code, str) or not code.strip():
-                errors.append(f"Step {s.id} ({s.title or s.step_type}): custom_code has no code")
+                errors.append(f"{label}: custom_code has no code")
             else:
                 try:
                     ast.parse(code)
                 except SyntaxError as e:
-                    errors.append(f"Step {s.id} ({s.title or s.step_type}): Python syntax error: {e.msg} (line {e.lineno})")
-        # Validate explicit next targets exist.
-        targets = list(d.get("next_step_ids") or [])
-        if d.get("next_step_id") is not None:
-            targets.append(d["next_step_id"])
-        if s.step_type == "condition":
-            for r in d.get("routes") or []:
-                if r.get("target_step_id") is not None:
-                    targets.append(r["target_step_id"])
-            if d.get("default_target_step_id") is not None:
-                targets.append(d["default_target_step_id"])
-        for tid in targets:
+                    errors.append(
+                        f"{label}: Python syntax error: {e.msg} (line {e.lineno})"
+                    )
+        elif step_type == "loop":
+            inner = defined.get("inner_step")
+            if not isinstance(inner, dict) or not inner.get("step_type"):
+                errors.append(f"{label}: loop has no inner_step with a step_type")
+            else:
+                _check_nested_step(
+                    inner.get("step_type"),
+                    inner.get("definition") or {},
+                    f"{label} inner_step",
+                    depth + 1,
+                )
+        elif step_type == "try_catch":
+            try_steps = defined.get("try_steps")
+            catch_steps = defined.get("catch_steps")
+            if not isinstance(try_steps, list) or not try_steps:
+                errors.append(f"{label}: try_catch requires a non-empty 'try_steps' list")
+            if catch_steps is not None and not isinstance(catch_steps, list):
+                errors.append(f"{label}: try_catch 'catch_steps' must be a list")
+            for key, subs in (("try_steps", try_steps), ("catch_steps", catch_steps)):
+                if not isinstance(subs, list):
+                    continue
+                for i, item in enumerate(subs):
+                    if not isinstance(item, dict) or not item.get("step_type"):
+                        errors.append(f"{label} {key}[{i}]: nested step has no step_type")
+                    else:
+                        _check_nested_step(
+                            item.get("step_type"),
+                            item.get("definition") or {},
+                            f"{label} {key}[{i}]",
+                            depth + 1,
+                        )
+        elif step_type == "sub_workflow":
+            wid = defined.get("workflow_id", defined.get("sub_workflow_id"))
+            try:
+                int(wid)
+            except (TypeError, ValueError):
+                errors.append(f"{label}: sub_workflow requires a numeric workflow_id")
+
+    for s in steps:
+        label = f"Step {s.id} ({s.title or s.step_type})"
+        _check_nested_step(s.step_type, s.definition or {}, label)
+        # Validate explicit next/route/failure targets exist.
+        for tid in _all_step_targets(s):
             if tid not in step_by_id:
-                errors.append(f"Step {s.id} ({s.title or s.step_type}): target step {tid} does not exist")
+                errors.append(f"{label}: target step {tid} does not exist")
+
+    # --- Cycle detection ---------------------------------------------------
+    static_adj = {
+        sid: [t for t in _all_step_targets(step_by_id[sid]) if t in step_by_id]
+        for sid in step_by_id
+    }
+    color: Dict[int, int] = {}
+    reported_cycles = set()
+
+    def _dfs_cycles(node: int, path: List[int]) -> None:
+        color[node] = 1  # visiting
+        path.append(node)
+        for nxt in static_adj.get(node, []):
+            state = color.get(nxt, 0)
+            if state == 1:
+                cyc = path[path.index(nxt):] + [nxt]
+                canon = tuple(sorted(set(cyc)))
+                if canon not in reported_cycles:
+                    reported_cycles.add(canon)
+                    errors.append(
+                        "Workflow graph contains a cycle: "
+                        + " -> ".join(str(x) for x in cyc)
+                    )
+            elif state == 0:
+                _dfs_cycles(nxt, path)
+        path.pop()
+        color[node] = 2
+
+    for sid in step_by_id:
+        if color.get(sid, 0) == 0:
+            _dfs_cycles(sid, [])
 
     # --- Walk the graph ----------------------------------------------------
     config = wf.config or {}
     has_explicit_start = bool(config.get("start_step_ids"))
-    has_connections = any(
-        (s.definition or {}).get("next_step_id")
-        or (s.definition or {}).get("next_step_ids")
-        or any(r.get("target_step_id") for r in ((s.definition or {}).get("routes") or []))
-        for s in steps
-    )
+    has_connections = any(_all_step_targets(s) for s in steps)
     visited: set = set()
     order: List[int] = []
 
@@ -135,17 +233,7 @@ async def dry_run_workflow(
     else:
         incoming = set()
         for s in steps:
-            d = s.definition or {}
-            for tid in list(d.get("next_step_ids") or []) + (
-                [d["next_step_id"]] if d.get("next_step_id") is not None else []
-            ):
-                incoming.add(tid)
-            if s.step_type == "condition":
-                for r in d.get("routes") or []:
-                    if r.get("target_step_id") is not None:
-                        incoming.add(r["target_step_id"])
-                if d.get("default_target_step_id") is not None:
-                    incoming.add(d["default_target_step_id"])
+            incoming.update(_all_step_targets(s))
         start_ids = [i for i in (config.get("start_step_ids") or []) if i in step_by_id]
         if not start_ids:
             start_ids = [s.id for s in steps if s.id not in incoming]
@@ -157,6 +245,9 @@ async def dry_run_workflow(
             sid = queue.pop(0)
             if sid in visited or sid not in step_by_id:
                 continue
+            # Mark visited while walking: the queue used to loop forever on a
+            # cycle (A -> B -> A kept re-enqueueing A).
+            visited.add(sid)
             order.append(sid)
             step = step_by_id[sid]
             if step.step_type == "condition":
@@ -170,11 +261,9 @@ async def dry_run_workflow(
                     if t not in visited and t not in queue:
                         queue.append(t)
             else:
-                d = step.definition or {}
-                nxt = list(d.get("next_step_ids") or [])
-                if not nxt and d.get("next_step_id") is not None:
-                    nxt = [d["next_step_id"]]
-                for t in nxt:
+                # Follow all declared successors, including the on-failure
+                # handler branch, so it is validated/simulated too.
+                for t in _all_step_targets(step):
                     if t not in visited and t not in queue:
                         queue.append(t)
 
