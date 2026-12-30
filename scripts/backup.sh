@@ -146,8 +146,9 @@ case "$DUMP_HEADER" in
 esac
 
 echo "Archiving uploads and backend_data..."
-compose run --rm --no-deps -T --user 0:0 --entrypoint sh "$BACKEND_SERVICE" \
-  -c 'mkdir -p /app/uploads /app/backend_data' >/dev/null
+# H7: the backend image creates /app/uploads and /app/backend_data as the
+# workflow user, so the volumes inherit that owner. Do not run mkdir as root
+# here: it would recreate missing directories owned by root.
 compose run --rm --no-deps -T --user 0:0 -v "$DEST:/backup" --entrypoint tar "$BACKEND_SERVICE" \
   -czf /backup/uploads.tar.gz -C /app uploads
 compose run --rm --no-deps -T --user 0:0 -v "$DEST:/backup" --entrypoint tar "$BACKEND_SERVICE" \

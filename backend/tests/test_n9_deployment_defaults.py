@@ -74,3 +74,32 @@ def test_config_allows_placeholder_secret_in_debug():
 
     settings = Settings(secret_key="change-me-in-production", debug=True)
     assert settings.debug is True
+
+
+def test_prod_compose_uses_single_worker_and_passes_env_file():
+    """H5: one worker by default (no duplicate scheduler/IMAP/rate limits).
+    H6: repo-root .env reaches the backend container."""
+    compose = _find_repo_file("docker-compose.prod.yml").read_text()
+    assert "--workers 4" not in compose
+    assert "--workers ${BACKEND_WORKERS:-1}" in compose
+    assert "env_file:" in compose
+    assert "path: .env" in compose
+    assert "required: false" in compose
+
+
+def test_backend_image_creates_runtime_dirs_as_workflow():
+    """H7: uploaded/backend data volumes must not start root-owned."""
+    dockerfile = _find_repo_file("Dockerfile.backend").read_text()
+    mkdir_at = dockerfile.index("mkdir -p /app/uploads /app/backend_data")
+    chown_at = dockerfile.index("chown -R workflow:workflow /app")
+    user_at = dockerfile.index("USER workflow")
+    assert mkdir_at < chown_at < user_at
+    backup = _find_repo_file("scripts/backup.sh").read_text()
+    assert "mkdir -p /app/uploads" not in backup
+
+
+def test_frontend_healthcheck_does_not_use_curl():
+    """nginx:alpine has no curl; the healthcheck must use busybox wget."""
+    dockerfile = _find_repo_file("Dockerfile.frontend").read_text()
+    assert "curl -f" not in dockerfile
+    assert "wget -q -O /dev/null http://localhost/" in dockerfile

@@ -82,8 +82,17 @@ The production compose override (`docker-compose.prod.yml`):
 - requires `SECRET_KEY` and `POSTGRES_PASSWORD` (`${VAR:?message}` fails fast when unset)
 - removes the host port mappings for Postgres and the backend (`ports: !reset []`)
 - runs the backend from the built image (drops the dev source bind mounts) with
-  `alembic upgrade head` and `uvicorn --workers 4` (no `--reload`)
-- keeps persistent named volumes for `uploads/` and `backend_data/`
+  `alembic upgrade head` and `uvicorn --workers ${BACKEND_WORKERS:-1}` (no `--reload`).
+  The default is one worker because each worker starts its own scheduler, IMAP
+  monitor, demo seeder and in-memory rate limiter (H5). Raise `BACKEND_WORKERS`
+  only after moving those jobs to a single owner and setting `RATE_LIMITER_BACKEND=redis`.
+- passes the repo-root `.env` into the backend (`env_file`, optional). The image
+  has no `.env` file, so settings such as `LOG_FORMAT`, `CORS_ORIGINS`,
+  `RATE_LIMITER_BACKEND`, `SMTP_*`, `METRICS_TOKEN` and AI keys come from there.
+  Values exported in the shell still work when no `.env` file exists.
+- keeps persistent named volumes for `uploads/` and `backend_data/`. The image
+  creates both directories owned by the `workflow` user, so the volumes inherit
+  that owner on first start.
 
 ---
 
@@ -265,9 +274,13 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
 
 ### Backend
 
-- Run multiple workers: `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4`
-  (this is the production compose command; `uvicorn[standard]` is already in
-  `backend/requirements.txt`, so no extra package is needed)
+- Workers: the production compose command runs
+  `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BACKEND_WORKERS:-1}`
+  (`uvicorn[standard]` is already in `backend/requirements.txt`). Keep it at 1
+  unless background jobs have a single owner: each worker runs the scheduler,
+  IMAP monitor, demo seeder and the default in-memory rate limiter (H5). For more
+  workers, set `RATE_LIMITER_BACKEND=redis` and `REDIS_URL`, and run the
+  scheduler/IMAP monitor in only one process or host.
 - Connection pooling is configured in `backend/app/core/database.py` (`pool_size=20`,
   `max_overflow=10`)
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared

@@ -1,7 +1,8 @@
 # Configuration
 
 Instant Workflow is configured with environment variables. Copy `.env.example`
-to `.env` for local runs, or set the variables in your container or deployment
+to `.env` at the repository root (Docker Compose reads it and passes it to the
+backend through `env_file`), or set the variables in your container or deployment
 secrets. The [Production Guide](./production.md) describes the required
 production values.
 

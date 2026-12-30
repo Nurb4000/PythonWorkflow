@@ -25,6 +25,15 @@ services:
 
   # Backend with PostgreSQL
   backend:
+    # H6: pass the repo-root .env into the container. The production image does
+    # not include a .env file (and the dev bind mount is dropped below), so
+    # settings such as LOG_FORMAT, CORS_ORIGINS, RATE_LIMITER_BACKEND, SMTP_* and
+    # AI keys never reached the app. "required: false" keeps shell-exported
+    # values working when no .env file exists. The explicit environment entries
+    # below win over values from the file.
+    env_file:
+      - path: .env
+        required: false
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
@@ -37,8 +46,12 @@ services:
     volumes: !override
       - uploads_data:/app/uploads
       - backend_data:/app/backend_data
-    # Apply migrations, then serve with multiple workers (no auto-reload in production).
-    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4"
+    # Apply migrations, then serve (no auto-reload in production).
+    # H5: default to ONE worker. Each worker starts its own scheduler, IMAP
+    # monitor, demo seeder and in-memory rate limiter, so 4 workers ran scheduled
+    # runs, email triggers and demo seeds up to 4 times. Set BACKEND_WORKERS only
+    # after moving scheduler/email/rate limiting to a single owner or shared store.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BACKEND_WORKERS:-1}"
     restart: unless-stopped
 
   frontend:
