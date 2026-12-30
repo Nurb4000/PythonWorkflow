@@ -14,6 +14,7 @@ from app.services.data_query_service import (
     QUERYABLE_TABLES,
 )
 from app.services.export_alert_service import EXPORT_ROW_CAP, alert_export_cap
+from app.services.tenant_scoping import current_tenant_id
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -54,7 +55,8 @@ async def export_table(
     stats: dict = {}
     try:
         csv_content = await export_table_to_csv(
-            db, table_name, col_list, limit, current_user=current_user, stats=stats
+            db, table_name, col_list, limit, current_user=current_user, stats=stats,
+            tenant_id=current_tenant_id(current_user),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -118,6 +120,7 @@ async def export_query(
             limit=applied_limit,
             current_user=current_user,
             stats=stats,
+            tenant_id=current_tenant_id(current_user),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

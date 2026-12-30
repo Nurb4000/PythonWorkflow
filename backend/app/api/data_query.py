@@ -11,11 +11,14 @@ from app.services.data_query_service import (
     list_tables_with_fields,
     execute_visual_query,
     execute_sql_query,
+    extract_raw_sql_tables,
     QueryTimeoutError,
     update_custom_data,
     bulk_update_custom_data,
     QUERYABLE_TABLES,
 )
+from app.services.tenant_scoping import current_tenant_id
+from app.services.query_security_service import is_builtin_privileged
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -81,6 +84,8 @@ async def run_visual_query(
             limit=min(query_body.get("limit", 100), 10000),
             offset=query_body.get("offset", 0),
             custom_field_scope_id=query_body.get("custom_field_scope_id"),
+            # Second review H3: scope visual query rows to the caller's tenant.
+            tenant_id=current_tenant_id(current_user),
         )
         
         # Filter results based on visible fields. execute_visual_query returns
@@ -107,10 +112,29 @@ async def run_sql_query(
     if not sql:
         raise HTTPException(status_code=400, detail="SQL query is required")
 
+    # Second review H3: raw SQL must only reference queryable tables the caller
+    # may view, and must use unqualified names so the tenant-scoped temp views
+    # installed by execute_sql_query shadow every tenant table.
+    from app.services.query_security_service import query_security_service
+    for table in extract_raw_sql_tables(sql):
+        if "." in table:
+            raise HTTPException(
+                status_code=400,
+                detail="Schema-qualified table names are not allowed; use the bare table name",
+            )
+        if table not in QUERYABLE_TABLES:
+            raise HTTPException(status_code=400, detail=f"Unknown table: {table}")
+        has_access = await query_security_service.validate_query_access(
+            db, current_user, table, "view"
+        )
+        if not has_access:
+            raise HTTPException(status_code=403, detail=f"Access denied to table: {table}")
+
     try:
         async def _run():
             return await execute_sql_query(
-                db, sql, max_rows=10000, user=current_user
+                db, sql, max_rows=10000, user=current_user,
+                tenant_id=current_tenant_id(current_user),
             )
 
         result = await asyncio.wait_for(_run(), timeout=30.0)
@@ -146,7 +170,24 @@ async def update_record_custom_data(
     if not field_key:
         raise HTTPException(status_code=400, detail="field_key is required")
 
-    success = await update_custom_data(db, table_name, record_id, field_key, value)
+    # Second review H3: require table edit access and the custom_data field, and
+    # scope the lookup to the caller's tenant.
+    from app.services.query_security_service import query_security_service
+    from app.models.role_permissions import role_permission_service
+    has_edit = await query_security_service.validate_query_access(
+        db, current_user, table_name, "edit"
+    )
+    if not has_edit:
+        raise HTTPException(status_code=403, detail=f"Edit access denied to table: {table_name}")
+    if not is_builtin_privileged(current_user):
+        editable = await role_permission_service.get_editable_fields(db, current_user, table_name)
+        if editable != ["*"] and "custom_data" not in editable:
+            raise HTTPException(status_code=403, detail="Field 'custom_data' is not editable")
+
+    success = await update_custom_data(
+        db, table_name, record_id, field_key, value,
+        tenant_id=current_tenant_id(current_user),
+    )
     if not success:
         raise HTTPException(status_code=404, detail=f"Record {record_id} not found in {table_name}")
 
@@ -188,7 +229,23 @@ async def bulk_update_custom_data_endpoint(
     if not field_key:
         raise HTTPException(status_code=400, detail="field_key is required")
 
-    count = await bulk_update_custom_data(db, table_name, record_ids, field_key, value)
+    # Second review H3: same edit/field/tenant guards as the single-record route.
+    from app.services.query_security_service import query_security_service
+    from app.models.role_permissions import role_permission_service
+    has_edit = await query_security_service.validate_query_access(
+        db, current_user, table_name, "edit"
+    )
+    if not has_edit:
+        raise HTTPException(status_code=403, detail=f"Edit access denied to table: {table_name}")
+    if not is_builtin_privileged(current_user):
+        editable = await role_permission_service.get_editable_fields(db, current_user, table_name)
+        if editable != ["*"] and "custom_data" not in editable:
+            raise HTTPException(status_code=403, detail="Field 'custom_data' is not editable")
+
+    count = await bulk_update_custom_data(
+        db, table_name, record_ids, field_key, value,
+        tenant_id=current_tenant_id(current_user),
+    )
 
     from app.services.data_query_service import log_custom_field_audit
     await log_custom_field_audit(

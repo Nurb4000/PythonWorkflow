@@ -172,7 +172,7 @@ async def test_export_table_to_csv_no_rbac_when_user_none(monkeypatch):
 # --------------------------------------------------------------------------- #
 @pytest.mark.asyncio
 async def test_export_query_to_csv_strips_secrets(monkeypatch):
-    async def fake_execute(db, table_name, filters=None, logic="AND", sort_by=None, sort_order="asc", limit=10000, offset=0):
+    async def fake_execute(db, table_name, filters=None, logic="AND", sort_by=None, sort_order="asc", limit=10000, offset=0, tenant_id=None):
         return {
             "items": [
                 {"id": 1, "username": "ada", "password_hash": "s3cret", "ldap_dn": "cn=ada"},
@@ -196,7 +196,7 @@ async def test_export_query_to_csv_strips_secrets(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_export_query_to_csv_applies_field_rbac_when_user_given(monkeypatch):
-    async def fake_execute(db, table_name, filters=None, logic="AND", sort_by=None, sort_order="asc", limit=10000, offset=0):
+    async def fake_execute(db, table_name, filters=None, logic="AND", sort_by=None, sort_order="asc", limit=10000, offset=0, tenant_id=None):
         return {"items": [{"id": 1, "username": "ada", "password_hash": "h"}], "total": 1, "limit": 1, "offset": 0}
 
     monkeypatch.setattr(data_query_service, "execute_visual_query", fake_execute)
@@ -254,7 +254,7 @@ async def test_export_table_endpoint_forwards_current_user(monkeypatch):
 
     captured = {}
 
-    async def fake_export(db, table_name, columns=None, limit=10000, current_user=None, stats=None):
+    async def fake_export(db, table_name, columns=None, limit=10000, current_user=None, stats=None, tenant_id=None):
         captured["current_user"] = current_user
         return "csv"
 

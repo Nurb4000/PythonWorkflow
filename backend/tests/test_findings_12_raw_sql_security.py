@@ -131,12 +131,13 @@ async def test_statement_timeout_ms_is_configurable():
     class RecordingDB:
         async def execute(self, stmt, params=None):
             if str(stmt).startswith("SET LOCAL statement_timeout"):
-                captured["params"] = params
+                captured["stmt"] = str(stmt)
             return FakeResult(["id"], [(1,)])
 
     await execute_sql_query(RecordingDB(), "SELECT 1", user=None, statement_timeout_ms=1234)
-    # The timeout is passed as a bound parameter (driver renders :ms -> value).
-    assert captured.get("params") == {"ms": 1234}
+    # SET LOCAL does not accept a bound parameter on PostgreSQL, so the validated
+    # integer is inlined into the statement.
+    assert "1234" in captured.get("stmt", "")
 
 
 async def test_non_postgres_backend_continues_without_guard():

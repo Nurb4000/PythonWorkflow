@@ -4,7 +4,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import Column, Table, text as sa_text
+from sqlalchemy import Column, Table, and_, text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import select, func
 
@@ -35,6 +35,22 @@ _SECRET_EXPORT_COLUMNS: frozenset = frozenset(
         "auth_token",
     }
 )
+
+
+def tenant_condition(model: Any, tenant_id: Optional[int]):
+    """Return a SQLAlchemy tenant-scope condition for ``model``, or ``None``.
+
+    Second review H3: Data Explorer queries had no tenant filter. Most queryable
+    models carry ``tenant_id`` directly. ``audit_logs`` has no tenant column, so
+    it is scoped through the owning user's tenant.
+    """
+    if tenant_id is None:
+        return None
+    if hasattr(model, "tenant_id"):
+        return model.tenant_id == tenant_id
+    if hasattr(model, "user_id"):
+        return model.user_id.in_(select(User.id).where(User.tenant_id == tenant_id))
+    return None
 
 
 def strip_secret_export_columns(columns: List[str]) -> List[str]:
@@ -214,6 +230,7 @@ async def execute_visual_query(
     limit: int = 100,
     offset: int = 0,
     custom_field_scope_id: Optional[int] = None,
+    tenant_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Execute a visual filter query against a table.
 
@@ -223,6 +240,10 @@ async def execute_visual_query(
       - value: the filter value
       - is_custom: bool, True if filtering on a custom_data field
       - relationship_chain: list of {target_table, column} for chained lookups
+
+    When ``tenant_id`` is given, rows are limited to that tenant (second review
+    H3). The tenant filter is ANDed with the caller's filters and is never part
+    of the user-supplied OR block.
     """
     if table_name not in QUERYABLE_TABLES:
         raise ValueError(f"Unknown table: {table_name}")
@@ -262,7 +283,9 @@ async def execute_visual_query(
             # Relationship chain filter. ``_build_relationship_filter`` returns
             # None when the chain can't be resolved (unknown table/FK), so guard
             # with ``is not None`` — a SQLAlchemy clause can't be coerced to bool.
-            cond = _build_relationship_filter(model, table_name, rel_chain, field, operator, value)
+            cond = _build_relationship_filter(
+                model, table_name, rel_chain, field, operator, value, tenant_id=tenant_id
+            )
             if cond is not None:
                 conditions.append(cond)
         else:
@@ -277,6 +300,11 @@ async def execute_visual_query(
             stmt = stmt.where(sa_text(" OR ".join([str(c) for c in conditions])))
         else:
             stmt = stmt.where(*conditions)
+
+    # Tenant isolation (second review H3), always ANDed, never part of the OR block.
+    t_cond = tenant_condition(model, tenant_id)
+    if t_cond is not None:
+        stmt = stmt.where(t_cond)
 
     # Scope filter: if custom_field_scope_id is set, only include records where
     # the workflow-scoped custom fields match. This is handled at the field definition level.
@@ -350,7 +378,8 @@ def _jsonb_in(model: Any, key: str, values: list):
 
 
 def _build_relationship_filter(
-    base_model: Any, base_table: str, rel_chain: List[Dict[str, str]], field: str, operator: str, value: Any
+    base_model: Any, base_table: str, rel_chain: List[Dict[str, str]], field: str, operator: str, value: Any,
+    tenant_id: Optional[int] = None,
 ):
     """Build a subquery filter for relationship chain lookups."""
     if not rel_chain:
@@ -406,7 +435,11 @@ def _build_relationship_filter(
         tgt_m = QUERYABLE_TABLES.get(tgt_t, (None, None))[0]
         if not tgt_m:
             return None
-        sub_stmt = sub_stmt.join(tgt_m, getattr(walk_model, rel["fk_column"]) == tgt_m.id)
+        join_cond = getattr(walk_model, rel["fk_column"]) == tgt_m.id
+        tc = tenant_condition(tgt_m, tenant_id)
+        if tc is not None:
+            join_cond = and_(join_cond, tc)
+        sub_stmt = sub_stmt.join(tgt_m, join_cond)
         walk_table = tgt_t
         walk_model = tgt_m
 
@@ -416,7 +449,11 @@ def _build_relationship_filter(
         final_tgt_t, _ = FK_LOOKUP[final_fk_key]
         final_tgt_m = QUERYABLE_TABLES.get(final_tgt_t, (None, None))[0]
         if final_tgt_m:
-            sub_stmt = sub_stmt.join(final_tgt_m, getattr(walk_model, last_rel["fk_column"]) == final_tgt_m.id)
+            final_join = getattr(walk_model, last_rel["fk_column"]) == final_tgt_m.id
+            tc = tenant_condition(final_tgt_m, tenant_id)
+            if tc is not None:
+                final_join = and_(final_join, tc)
+            sub_stmt = sub_stmt.join(final_tgt_m, final_join)
             filter_col = getattr(final_tgt_m, field, target_col)
         else:
             filter_col = target_col
@@ -506,12 +543,58 @@ def _extract_primary_table(sql: str) -> Optional[str]:
     return table
 
 
+def extract_raw_sql_tables(sql: str) -> List[str]:
+    """Return table names referenced after FROM/JOIN in a raw SQL string.
+
+    Second review H3: the raw SQL path only blocked keywords and had no table
+    permission check. Names are returned de-quoted; schema-qualified names keep
+    their dot (``public.users``) so callers can reject them.
+    """
+    ident = r'(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)'
+    pattern = re.compile(rf'\b(?:FROM|JOIN)\s+({ident}(?:\s*\.\s*{ident})?)', re.IGNORECASE)
+    tables: List[str] = []
+    for match in pattern.finditer(sql):
+        name = re.sub(r"\s+", "", match.group(1)).replace('"', "")
+        if name and name not in tables:
+            tables.append(name)
+    return tables
+
+
+async def _install_tenant_views(db: AsyncSession, tenant_id: int) -> None:
+    """Create session temp views that hide other tenants' rows for raw SQL.
+
+    Second review H3: arbitrary SELECT text cannot be rewritten safely, so each
+    tenant-scoped queryable table is shadowed by a temp view of the same name in
+    ``pg_temp`` and ``search_path`` is set to ``pg_temp, public``. Unqualified
+    references in the caller's SQL then read only the active tenant's rows.
+    Schema-qualified names are rejected by the endpoint before this runs.
+    """
+    tid = int(tenant_id)
+    for table_name, (model, _display) in QUERYABLE_TABLES.items():
+        if hasattr(model, "tenant_id"):
+            body = f'SELECT * FROM public."{table_name}" WHERE tenant_id = {tid}'
+        elif hasattr(model, "user_id"):
+            # audit_logs: scope through the owning user's tenant.
+            body = (
+                f'SELECT a.* FROM public."{table_name}" a WHERE a.user_id IN '
+                f'(SELECT id FROM public."users" WHERE tenant_id = {tid})'
+            )
+        else:
+            continue
+        await db.execute(sa_text(f'DROP VIEW IF EXISTS pg_temp."{table_name}"'))
+        await db.execute(sa_text(
+            f'CREATE TEMP VIEW "{table_name}" AS {body}'
+        ))
+    await db.execute(sa_text("SET LOCAL search_path = pg_temp, public"))
+
+
 async def execute_sql_query(
     db: AsyncSession,
     sql: str,
     max_rows: int = 10000,
     user: Any = None,
     statement_timeout_ms: Optional[int] = None,
+    tenant_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Execute a read-only SQL query with safety checks.
 
@@ -558,12 +641,23 @@ async def execute_sql_query(
         elif marker in sql_stripped:
             raise ValueError(f"Comment marker '{marker}' is not allowed")
 
+    # Second review H3: when a tenant is given, shadow every tenant-scoped table
+    # with a filtered temp view before running the caller's SQL.
+    if tenant_id is not None:
+        await _install_tenant_views(db, tenant_id)
+
     # Server-side statement timeout: bound DB CPU work regardless of client wait.
     # SET LOCAL scopes it to this transaction/connection so Postgres cancels a
     # heavy query (pg_sleep, unbounded join) itself. Non-Postgres backends that
     # don't support it simply continue without the guard.
+    # SET LOCAL is a utility statement and does not accept a bound parameter:
+    # ``SET LOCAL statement_timeout = $1`` fails with a syntax error and leaves
+    # the transaction aborted. Inline the validated integer instead. The old
+    # parameterised form was swallowed by the except below, which made every
+    # raw SQL query fail on PostgreSQL with "current transaction is aborted".
     try:
-        await db.execute(sa_text("SET LOCAL statement_timeout = :ms"), {"ms": timeout_ms})
+        timeout_literal = int(timeout_ms)
+        await db.execute(sa_text(f"SET LOCAL statement_timeout = {timeout_literal}"))
     except Exception:  # pragma: no cover - backend-dependent
         logger.debug(
             "SET LOCAL statement_timeout not supported; continuing without server-side timeout"
@@ -571,29 +665,23 @@ async def execute_sql_query(
 
     async def _run_limited() -> Any:
         try:
-            return await db.execute(sa_text(sql).limit(max_rows))
+            # TextClause has no .limit(); fetch at most max_rows client-side.
+            return await db.execute(sa_text(sql_stripped))
         except Exception as e:
             if _is_statement_timeout(e):
                 raise QueryTimeoutError(
                     f"Query exceeded {timeout_ms}ms server-side statement timeout"
                 ) from e
-            # If LIMIT isn't supported on the raw text, wrap in a subquery.
-            wrapped = f"SELECT * FROM ({sql_stripped}) AS limited_subq LIMIT {max_rows}"
-            try:
-                return await db.execute(sa_text(wrapped))
-            except Exception as e2:
-                if _is_statement_timeout(e2):
-                    raise QueryTimeoutError(
-                        f"Query exceeded {timeout_ms}ms server-side statement timeout"
-                    ) from e2
-                raise
+            raise
 
     result = await _run_limited()
 
     rows = []
     if result.returns_rows:
         columns = list(result.keys())
-        for row in result.fetchall():
+        fetchmany = getattr(result, "fetchmany", None)
+        raw_rows = fetchmany(max_rows) if fetchmany is not None else result.fetchall()[:max_rows]
+        for row in raw_rows:
             rows.append(dict(zip(columns, row)))
 
     # Field-level RBAC for simple single-table raw queries (findings #12).
@@ -621,6 +709,7 @@ async def export_table_to_csv(
     limit: int = 10000,
     current_user: Any = None,
     stats: Optional[Dict[str, Any]] = None,
+    tenant_id: Optional[int] = None,
 ) -> str:
     """Export a table to CSV string.
 
@@ -643,7 +732,11 @@ async def export_table_to_csv(
     # Hard denylist: never export sensitive columns, even if explicitly requested.
     export_cols = strip_secret_export_columns(export_cols)
 
-    stmt = select(model).limit(limit)
+    stmt = select(model)
+    t_cond = tenant_condition(model, tenant_id)
+    if t_cond is not None:
+        stmt = stmt.where(t_cond)
+    stmt = stmt.limit(limit)
     result = await db.execute(stmt)
     rows = result.scalars().all()
     if stats is not None:
@@ -684,6 +777,7 @@ async def export_query_to_csv(
     limit: int = 10000,
     current_user: Any = None,
     stats: Optional[Dict[str, Any]] = None,
+    tenant_id: Optional[int] = None,
 ) -> str:
     """Execute a visual query and export results to CSV.
 
@@ -693,7 +787,7 @@ async def export_query_to_csv(
     (findings #26).
     """
     result = await execute_visual_query(
-        db, table_name, filters, logic, sort_by, sort_order, limit, 0
+        db, table_name, filters, logic, sort_by, sort_order, limit, 0, tenant_id=tenant_id
     )
 
     if stats is not None:
@@ -734,13 +828,17 @@ async def update_custom_data(
     record_id: int,
     field_key: str,
     value: Any,
+    tenant_id: Optional[int] = None,
 ) -> bool:
-    """Update a custom_data field on a specific record."""
+    """Update a custom_data field on a specific record (tenant scoped when given)."""
     if table_name not in QUERYABLE_TABLES:
         raise ValueError(f"Unknown table: {table_name}")
 
     model = QUERYABLE_TABLES[table_name][0]
     stmt = select(model).where(model.id == record_id)
+    t_cond = tenant_condition(model, tenant_id)
+    if t_cond is not None:
+        stmt = stmt.where(t_cond)
     result = await db.execute(stmt)
     record = result.scalar_one_or_none()
 
@@ -762,13 +860,17 @@ async def bulk_update_custom_data(
     record_ids: List[int],
     field_key: str,
     value: Any,
+    tenant_id: Optional[int] = None,
 ) -> int:
-    """Bulk update a custom_data field on multiple records. Returns count updated."""
+    """Bulk update a custom_data field on multiple records (tenant scoped when given)."""
     if table_name not in QUERYABLE_TABLES:
         raise ValueError(f"Unknown table: {table_name}")
 
     model = QUERYABLE_TABLES[table_name][0]
     stmt = select(model).where(model.id.in_(record_ids))
+    t_cond = tenant_condition(model, tenant_id)
+    if t_cond is not None:
+        stmt = stmt.where(t_cond)
     result = await db.execute(stmt)
     records = result.scalars().all()
 

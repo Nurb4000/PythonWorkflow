@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 _PRIVILEGED_ROLE_NAMES = ("admin", "developer")
 
 
-def _is_builtin_privileged(user) -> bool:
+def is_builtin_privileged(user) -> bool:
     """True when ``user`` holds a built-in admin or developer role.
 
     Checks both the primary ``role`` string and the multi-role ``roles`` list so
@@ -23,6 +23,10 @@ def _is_builtin_privileged(user) -> bool:
         return True
     roles = getattr(user, "roles", None) or []
     return any(isinstance(r, str) and r in _PRIVILEGED_ROLE_NAMES for r in roles)
+
+
+# Backwards-compatible private alias.
+_is_builtin_privileged = is_builtin_privileged
 
 
 class QuerySecurityService:
