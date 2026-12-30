@@ -193,7 +193,9 @@ async def test_deprecate_field_succeeds_and_sets_deprecated_at(sqlite_fields):
     real datetime and returns 200.
     """
     async with sqlite_fields() as db:
-        db.add(FieldDefinition(key="cost_center", label="Cost Center"))
+        # deprecate_field_definition scopes the lookup with scope_current_tenant,
+        # and _FakeUser has tenant_id=1, so the row must belong to tenant 1.
+        db.add(FieldDefinition(key="cost_center", label="Cost Center", tenant_id=1))
         await db.commit()
 
     async with sqlite_fields() as db:

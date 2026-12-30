@@ -102,6 +102,8 @@ async def test_credential_keys_are_exactly_the_secrets():
         # other credentials so they never sit in cleartext in the database.
         "openai_api_key",
         "anthropic_api_key",
+        # OIDC SSO client secret is also a credential and is encrypted at rest.
+        "oidc_client_secret",
     }
 
 

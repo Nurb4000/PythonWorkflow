@@ -43,13 +43,21 @@ def _patch_stubs(monkeypatch, fail_on: str | None = None):
             return await ok(db, extra={"name": name})
         return stub
 
+    async def no_form(db, *args, **kwargs):
+        # The real seed_demo_portal_workflow writes this return value into
+        # workflows.entry_form_id (an INTEGER FK), so a canned dict breaks the
+        # INSERT. Flush the marker, then return None (no entry form -> no portal
+        # workflow); this test only checks the commit/rollback contract.
+        await _flush_marker(db)
+        return None
+
     specs = {
         "_seed_categories": make("_seed_categories"),
         "_seed_services": make("_seed_services"),
         "_seed_groups": make("_seed_groups"),
         "seed_cmdb_demo_data": make("seed_cmdb_demo_data"),
         "seed_kb_demo_data": make("seed_kb_demo_data"),
-        "seed_demo_form": make("seed_demo_form"),
+        "seed_demo_form": no_form,
     }
     for attr, fn in specs.items():
         if fail_on == attr:

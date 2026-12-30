@@ -64,6 +64,14 @@ services:
       - ./docker-compose.prod.yml:/docker-compose.prod.yml:ro
       - ./Dockerfile.frontend:/Dockerfile.frontend:ro
       - ./Dockerfile.backend:/Dockerfile.backend:ro
+      # N8/T45: CI-gate and docs-consistency tests read the repo's frontend
+      # package files, Makefile, TESTING_GUIDE.md and CHANGELOG.md at the repo
+      # root ("/" in the flat container layout). Without these mounts the
+      # backend test step in scripts/ci.sh fails on those tests.
+      - ./frontend:/frontend:ro
+      - ./Makefile:/Makefile:ro
+      - ./TESTING_GUIDE.md:/TESTING_GUIDE.md:ro
+      - ./CHANGELOG.md:/CHANGELOG.md:ro
     depends_on:
       postgres:
         condition: service_healthy

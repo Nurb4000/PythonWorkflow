@@ -32,12 +32,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-import app.models.cmdb  # noqa: F401 -- register ConfigurationItem on Base.metadata
+import app.models.roles  # noqa: F401 -- register CustomRole on Base.metadata
 from app.core.database import Base, get_db
 from app.api.auth import get_current_user, user_can_access_workflow
 from app.api.notifications import router as notifications_router
 from app.models.auth import User
-from app.models.cmdb import ConfigurationItem
+from app.models.roles import CustomRole
 from app.models.tenancy import Tenant
 from app.models.schemas import Notification, Workflow
 from app.services.notification_service import create_notification
@@ -130,9 +130,10 @@ def _reset_active_tenant():
 # 1. Fail-closed guard (no DB required).
 # --------------------------------------------------------------------------- #
 def test_apply_tenant_scope_fails_closed_without_tenant_column():
-    # ConfigurationItem (CMDB) has NO tenant_id column -> must raise, not leak.
+    # CustomRole is a global table and has NO tenant_id column -> must raise, not
+    # leak. (ConfigurationItem gained tenant_id, so it is no longer an example.)
     with pytest.raises(ValueError, match="has no 'tenant_id' column"):
-        apply_tenant_scope(select(ConfigurationItem), 7)
+        apply_tenant_scope(select(CustomRole), 7)
 
 
 def test_apply_tenant_scope_ok_on_model_with_tenant_column():

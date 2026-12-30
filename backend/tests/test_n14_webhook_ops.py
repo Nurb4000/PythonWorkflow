@@ -413,7 +413,12 @@ def test_discard_migration_is_single_head():
             for parent in re.findall(r"['\"]([^'\"]+)['\"]", down):
                 children.add(parent)
     heads = [r for r in revisions if r not in children]
-    assert heads == ["y5z6a7b8c9d0"]
+    # Later migrations extend the chain past the webhook discard migration, so
+    # do not pin the newest revision here. Check this migration is still in the
+    # chain with its parent link, and the chain has exactly one head (linear).
+    assert "y5z6a7b8c9d0" in revisions
+    assert "x4y5z6a7b8c9" in (revisions["y5z6a7b8c9d0"] or "")
+    assert len(heads) == 1, f"expected a single migration head, got {heads}"
 
 
 def test_webhook_operations_doc_exists_and_covers_controls():
