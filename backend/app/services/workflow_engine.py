@@ -1857,10 +1857,11 @@ class WorkflowEngine:
             
             logger.info(f"Resuming workflow run {run_id} with {len(step_instances)} step instances")
             
-            # Re-execute the workflow (this will pick up where it left off).
-            # The run stays "waiting" until _execute_workflow claims it
-            # atomically, so two concurrent resumes cannot both run the steps.
-            await self._execute_workflow(run_id)
+            # Re-execute the workflow in the background (engine finding 5:
+            # the remaining steps must not run inline in the caller's HTTP
+            # request). The run stays "waiting" until _execute_workflow claims
+            # it atomically, so two concurrent resumes cannot both run steps.
+            self._spawn_run(run_id)
     
     async def _execute_branching(self, db, run, run_id: int, workflow: Workflow, step_instances):
         """Execute a workflow following explicit connections.

@@ -468,11 +468,13 @@ async def complete_task(
 
     await db.commit()
     
-    # Resume workflow if this task is associated with a workflow run
+    # Resume workflow if this task is associated with a workflow run.
+    # Engine finding 5: resume_workflow now schedules the remaining steps in
+    # the background and returns, so the HTTP response does not wait for them.
+    # Use the shared engine singleton so its task reference set owns the task.
     if task.workflow_run_id:
-        from app.services.workflow_engine import WorkflowEngine
-        engine = WorkflowEngine()
-        await engine.resume_workflow(task.workflow_run_id)
+        from app.services.workflow_engine import workflow_engine
+        await workflow_engine.resume_workflow(task.workflow_run_id)
     
     return {"message": "Task completed", "task_id": task.id}
 
