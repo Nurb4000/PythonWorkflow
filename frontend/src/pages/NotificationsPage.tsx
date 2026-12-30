@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { notificationApi } from '../services/api'
 import { useTranslation } from '../i18n'
 
@@ -48,7 +49,7 @@ export const NotificationsPage: React.FC = () => {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const isAdminOrDev = user?.role === 'admin' || user?.role === 'developer'
+  const isAdminOrDev = hasRole(user, 'admin', 'developer')
   const [page, setPage] = useState(1)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [typeFilter, setTypeFilter] = useState('')

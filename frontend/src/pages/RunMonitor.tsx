@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { runApi, aiApi, dateTargetsApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { WorkflowDesigner } from './WorkflowDesigner'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
 import { useTranslation } from '../i18n'
@@ -14,7 +15,7 @@ export const RunMonitor: React.FC = () => {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const canManage = user?.role === 'admin' || user?.role === 'developer'
+  const canManage = hasRole(user, 'admin', 'developer')
   const [searchParams] = useSearchParams()
   const focusStepId = searchParams.get('focus') ? parseInt(searchParams.get('focus')!) : undefined
 

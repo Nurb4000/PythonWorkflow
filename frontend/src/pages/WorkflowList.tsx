@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { workflowApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { PortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
 
@@ -35,7 +36,7 @@ interface AssociatedForm {
 export const WorkflowList: React.FC = () => {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const canDevelop = user?.role === 'admin' || user?.role === 'developer'
+  const canDevelop = hasRole(user, 'admin', 'developer')
   const [showCreate, setShowCreate] = useState(false)
   const [newWorkflow, setNewWorkflow] = useState({ name: '', description: '' })
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([])

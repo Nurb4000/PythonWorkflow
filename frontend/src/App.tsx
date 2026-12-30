@@ -4,6 +4,7 @@ import axios from 'axios'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { notificationApi } from './services/api'
 import { AuthProvider, useAuth, LoginForm, RegisterForm, ForgotPasswordForm, ResetPasswordForm, roleDefaultPath } from './components/Auth'
+import { hasRole, userRoles } from './utils/roles'
 import { BrandingProvider, useBranding } from './components/Branding'
 import { TenantSwitcher } from './components/TenantSwitcher'
 import { SessionsPanel } from './components/SessionsPanel'
@@ -68,8 +69,8 @@ const ProtectedRoute: React.FC<{children: React.ReactNode}> = ({ children }) => 
 
 const RoleRoute: React.FC<{roles: string[]; children: React.ReactNode}> = ({ roles, children }) => {
   const { user } = useAuth()
-  if (!user || !roles.includes(user.role)) {
-    return <Navigate to={user ? roleDefaultPath(user.role) : '/login'} replace />
+  if (!user || !hasRole(user, ...roles)) {
+    return <Navigate to={user ? roleDefaultPath(user) : '/login'} replace />
   }
   return <>{children}</>
 }
@@ -77,7 +78,7 @@ const RoleRoute: React.FC<{roles: string[]; children: React.ReactNode}> = ({ rol
 const PublicRoute: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const { isAuthenticated, user } = useAuth()
   if (isAuthenticated) {
-    return <Navigate to={user ? roleDefaultPath(user.role) : '/workflows'} replace />
+    return <Navigate to={user ? roleDefaultPath(user) : '/workflows'} replace />
   }
   return <>{children}</>
 }
@@ -134,14 +135,14 @@ const RoleAwareNav: React.FC = () => {
     }
   }
 
-  const isPowerUser = user.role === 'admin' || user.role === 'developer'
-  const canSeeTasks = user.role === 'admin' || user.role === 'developer' || user.role === 'staff'
-  const canAccessCmdb = user.role === 'admin' || user.role === 'developer' || user.role === 'cmdb_manager'
+  const isPowerUser = hasRole(user, 'admin', 'developer')
+  const canSeeTasks = hasRole(user, 'admin', 'developer', 'staff')
+  const canAccessCmdb = hasRole(user, 'admin', 'developer', 'cmdb_manager')
 
   return (
     <>
       {/* ── Core links (always visible) ── */}
-      {user.role === 'admin' && <Link to="/admin">{t('nav.dashboard')}</Link>}
+      {hasRole(user, 'admin') && <Link to="/admin">{t('nav.dashboard')}</Link>}
       {canSeeTasks && <Link to="/tasks">{t('nav.tasks')}</Link>}
       <Link to="/catalog">{t('nav.catalog')}</Link>
       <Link to="/offerings">{t('nav.offerings')}</Link>
@@ -149,7 +150,7 @@ const RoleAwareNav: React.FC = () => {
       <Link to="/kb-browse">{t('nav.knowledgeBase')}</Link>
 
       {/* ── Admin dropdown ── */}
-      {user.role === 'admin' && (
+      {hasRole(user, 'admin') && (
         <Dropdown label={t('nav.admin')}>
           <Link to="/admin/runs" onClick={() => navigate('/admin/runs')}>{t('nav.runs')}</Link>
           <Link to="/admin/uploads" onClick={() => navigate('/admin/uploads')}>{t('nav.uploads')}</Link>
@@ -192,7 +193,7 @@ const RoleAwareNav: React.FC = () => {
       )}
 
       {/* ── My Tasks (user role only) ── */}
-      {user.role === 'user' && <Link to="/my-tasks">{t('nav.myTasks')}</Link>}
+      {hasRole(user, 'user') && <Link to="/my-tasks">{t('nav.myTasks')}</Link>}
     </>
   )
 }
@@ -265,7 +266,7 @@ const RoleDefault: React.FC = () => {
   useEffect(() => {
     if (!user) return
     
-    const target = roleDefaultPath(user.role)
+    const target = roleDefaultPath(user)
     
     if (window.location.pathname === '/') {
       navigate(target, { replace: true })
@@ -400,7 +401,7 @@ const Navbar: React.FC = () => {
               aria-controls="user-menu"
               onClick={() => setUserMenuOpen((open) => !open)}
             >
-              {user.full_name || user.username} ({user.role})
+              {user.full_name || user.username} ({userRoles(user).join(', ')})
               <span style={{ fontSize: '0.6rem' }}>{userMenuOpen ? '\u25b2' : '\u25bc'}</span>
             </button>
             {userMenuOpen && (
@@ -658,8 +659,8 @@ const AppContent: React.FC = () => {
           <Route path="/cmdb/items/:id/relationships" element={<RoleRoute roles={['admin', 'developer', 'cmdb_manager']}><CIRelationships /></RoleRoute>} />
           <Route path="/cmdb/items/:id/graph" element={<RoleRoute roles={['admin', 'developer', 'cmdb_manager']}><CIDependencyGraphPage /></RoleRoute>} />
           <Route path="/cmdb/items/bulk-import/:typeKey" element={<RoleRoute roles={['admin', 'developer', 'cmdb_manager']}><CIBulkImport /></RoleRoute>} />
-          <Route path="/login" element={<Navigate to={roleDefaultPath(user.role)} replace />} />
-          <Route path="*" element={<Navigate to={roleDefaultPath(user.role)} replace />} />
+          <Route path="/login" element={<Navigate to={roleDefaultPath(user)} replace />} />
+          <Route path="*" element={<Navigate to={roleDefaultPath(user)} replace />} />
         </Routes>
       </main>
     </div>

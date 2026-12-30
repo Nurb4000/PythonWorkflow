@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { marketplaceApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { MarketplaceFlowPreview } from '../components/MarketplaceFlowPreview'
 import { useTranslation } from '../i18n'
 
@@ -64,8 +65,8 @@ type ActiveTab = 'workflows' | 'nodes' | 'my-nodes'
 export const Marketplace: React.FC = () => {
   const { user } = useAuth()
   const { t } = useTranslation()
-  const canDevelop = user?.role === 'admin' || user?.role === 'developer'
-  const isAdmin = user?.role === 'admin'
+  const canDevelop = hasRole(user, 'admin', 'developer')
+  const isAdmin = hasRole(user, 'admin')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<ActiveTab>('workflows')

@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { PortalIcon, PORTAL_ICON_NAMES, resolvePortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
 
@@ -45,7 +46,7 @@ export const WorkflowDetail: React.FC = () => {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { t } = useTranslation()
-  const canDevelop = user?.role === 'admin' || user?.role === 'developer'
+  const canDevelop = hasRole(user, 'admin', 'developer')
   const queryClient = useQueryClient()
   const workflowId = parseInt(id!)
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([])
@@ -465,7 +466,7 @@ export const WorkflowDetail: React.FC = () => {
                 >
                   {t('workflowDetail.publishMarketplaceButton')}
                 </button>
-                {user?.role === 'admin' && (
+                {hasRole(user, 'admin') && (
                   <>
                     <select
                       className="form-input"

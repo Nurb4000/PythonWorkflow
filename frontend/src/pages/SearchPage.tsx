@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { searchApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { useTranslation } from '../i18n'
 
 interface SearchResults {
@@ -27,7 +28,7 @@ export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const appliedQuery = searchParams.get('q') || ''
   const [term, setTerm] = useState(appliedQuery)
-  const isPowerUser = user?.role === 'admin' || user?.role === 'developer'
+  const isPowerUser = hasRole(user, 'admin', 'developer')
 
   useEffect(() => {
     setTerm(appliedQuery)

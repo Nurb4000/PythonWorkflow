@@ -40,7 +40,7 @@ export const SsoCallback: React.FC = () => {
         const { access_token, refresh_token, user } = res.data
         const result = await loginWithTokens(access_token, refresh_token)
         const signedIn = result.user || user
-        navigate(signedIn ? roleDefaultPath(signedIn.role) : '/workflows', { replace: true })
+        navigate(signedIn ? roleDefaultPath(signedIn) : '/workflows', { replace: true })
       } catch (e: any) {
         setError(e.response?.data?.detail || t('sso.failed'))
       }

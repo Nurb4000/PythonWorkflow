@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { dataQueryApi, formsApi, promotionApi } from '../services/api'
 import { useTranslation } from '../i18n'
 
@@ -108,7 +109,7 @@ const FIELD_TYPES = [
 export const FormDesigner: React.FC = () => {
   const { user } = useAuth()
   const { t } = useTranslation()
-  const canDevelop = user?.role === 'admin' || user?.role === 'developer'
+  const canDevelop = hasRole(user, 'admin', 'developer')
   const [searchParams, setSearchParams] = useSearchParams()
   const [forms, setForms] = useState<Form[]>([])
   const [selectedForm, setSelectedForm] = useState<Form | null>(null)
@@ -1260,7 +1261,7 @@ export const FormDesigner: React.FC = () => {
                 {t('formDesigner.saveAsTemplate')}
               </button>
             )}
-            {selectedForm && user?.role === 'admin' && (
+            {selectedForm && hasRole(user, 'admin') && (
               <>
                 <select
                   className="form-input"

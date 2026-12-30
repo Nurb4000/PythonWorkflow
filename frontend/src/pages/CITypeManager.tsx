@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { cmdbApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { useTranslation } from '../i18n'
 
 interface FieldSchemaEntry {
@@ -51,7 +52,7 @@ export const CITypeManager: React.FC = () => {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const { user } = useAuth()
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = hasRole(user, 'admin')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [viewingId, setViewingId] = useState<number | null>(null)

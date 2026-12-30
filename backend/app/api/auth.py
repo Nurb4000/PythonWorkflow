@@ -445,6 +445,8 @@ async def _issue_login_tokens(db: AsyncSession, user: User) -> dict:
             "username": user.username,
             "email": user.email,
             "role": user.role,
+            # H10: secondary/custom roles so the UI can allow multi-role users.
+            "roles": user.roles or [],
             "full_name": user.full_name,
         },
     }
@@ -1409,6 +1411,8 @@ async def get_current_user_info(
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
+        # H10: secondary/custom roles so the UI can allow multi-role users.
+        "roles": user.roles or [],
         "is_active": user.is_active,
         "mfa_enabled": user.mfa_enabled,
         "groups": [{"id": g.id, "name": g.name} for g in user.groups],

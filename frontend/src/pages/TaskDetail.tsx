@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link } from 'react-router-dom'
 import { taskApi, dateTargetsApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { FormRenderer } from '../components/FormRenderer'
 import { DateTargetBadge, DateTargetInfo, pickRunTarget } from '../components/DateTargetBadge'
 import { useTranslation } from '../i18n'
@@ -166,20 +167,20 @@ export const TaskDetail: React.FC = () => {
   const canTake = task.status === 'open' && 
     (task.assigned_to_user_id === user?.id || 
      (task.assigned_group_id != null && userGroupIds.includes(task.assigned_group_id)) ||
-     user?.role === 'admin')
+     hasRole(user, 'admin'))
   
   const canComplete = task.status === 'owned' && 
-    (task.assigned_to_user_id === user?.id || user?.role === 'admin')
+    (task.assigned_to_user_id === user?.id || hasRole(user, 'admin'))
 
   const canEditForm = canComplete
   
   const canReject = (task.status === 'owned' || task.status === 'completed') && 
-    (task.assigned_to_user_id === user?.id || user?.role === 'admin')
+    (task.assigned_to_user_id === user?.id || hasRole(user, 'admin'))
   
   const canClose = task.status === 'completed' && 
-    ['admin', 'developer', 'staff'].includes(user?.role || '')
+    hasRole(user, 'admin', 'developer', 'staff')
 
-  const canDelegate = (task.assigned_to_user_id === user?.id || user?.role === 'admin') &&
+  const canDelegate = (task.assigned_to_user_id === user?.id || hasRole(user, 'admin')) &&
     !['completed', 'closed'].includes(task.status)
 
   const handleDownload = async (attId: number, filename: string) => {

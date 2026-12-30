@@ -348,3 +348,32 @@ def test_ssrf_blocks_multicast_and_unspecified():
         assert _is_private_ip(ipaddress.ip_address(addr)) is True, addr
     assert _is_safe_url("http://224.0.0.1/") is False
     assert _is_safe_url("http://[ff02::1]/") is False
+
+
+# --------------------------------------------------------------------------- #
+# H10: user payloads expose secondary roles; UI helper logic is tested in
+# frontend/src/utils/roles.test.ts.
+# --------------------------------------------------------------------------- #
+@pytest.mark.asyncio
+async def test_user_payloads_include_secondary_roles(monkeypatch):
+    user = types.SimpleNamespace(
+        id=5, username="multi", email="m@test.local", role="user",
+        roles=["developer"], full_name="Multi", is_active=True,
+        mfa_enabled=False, groups=[],
+    )
+
+    async def fake_issue_refresh(db, uid):
+        return "refresh-token"
+
+    monkeypatch.setattr(auth_service, "issue_refresh_token", fake_issue_refresh)
+    tokens = await auth_module._issue_login_tokens(None, user)
+    assert tokens["user"]["role"] == "user"
+    assert tokens["user"]["roles"] == ["developer"]
+
+    async def fake_tenants(db, u):
+        return []
+
+    monkeypatch.setattr(auth_module, "list_member_tenants", fake_tenants)
+    me = await auth_module.get_current_user_info(user=user, db=None)
+    assert me["role"] == "user"
+    assert me["roles"] == ["developer"]

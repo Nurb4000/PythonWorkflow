@@ -4,19 +4,10 @@ import axios from 'axios'
 import { BrandingHeader } from './Branding'
 import { useTranslation } from '../i18n'
 import { LanguageSelector } from './LanguageSelector'
+import { roleDefaultPath } from '../utils/roles'
+export { roleDefaultPath } from '../utils/roles'
 
 const API_URL = '/api'
-
-export const roleDefaultPath = (role: string): string => {
-  switch (role) {
-    case 'admin': return '/admin'
-    case 'developer': return '/workflows'
-    case 'cmdb_manager': return '/cmdb'
-    case 'staff': return '/tasks'
-    case 'user': return '/offerings'
-    default: return '/workflows'
-  }
-}
 
 interface Tenant {
   id: number
@@ -30,6 +21,8 @@ interface User {
   username: string
   email: string
   role: string
+  // H10: secondary/custom roles from the backend (hasRole() in utils/roles.ts).
+  roles?: string[]
   full_name: string
   groups: Array<{id: number, name: string}>
   // Multi-tenancy: the user's default/primary tenant, plus every tenant they belong to.
@@ -421,7 +414,7 @@ export const LoginForm: React.FC = () => {
       setMfaToken(result.mfaToken)
       setMfaCode('')
     } else if (result.success) {
-      navigate(result.user ? roleDefaultPath(result.user.role) : '/workflows')
+      navigate(result.user ? roleDefaultPath(result.user) : '/workflows')
     } else {
       setError(result.error || t('auth.loginFailed'))
     }
@@ -434,7 +427,7 @@ export const LoginForm: React.FC = () => {
     setLoading(true)
     const result = await verifyMfa(mfaToken, mfaCode)
     if (result.success) {
-      navigate(result.user ? roleDefaultPath(result.user.role) : '/workflows')
+      navigate(result.user ? roleDefaultPath(result.user) : '/workflows')
     } else {
       setError(result.error || t('mfa.invalidCode'))
     }

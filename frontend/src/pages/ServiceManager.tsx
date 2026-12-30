@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { servicesApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
+import { hasRole } from '../utils/roles'
 import { useTranslation } from '../i18n'
 
 interface ServiceItem {
@@ -39,7 +40,7 @@ export const ServiceManager: React.FC = () => {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const { t } = useTranslation()
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = hasRole(user, 'admin')
 
   // Tab state: services, categories, or kb-articles
   const [activeTab, setActiveTab] = useState<'services' | 'categories' | 'kb-articles'>('services')
