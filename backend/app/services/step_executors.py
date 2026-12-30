@@ -938,6 +938,114 @@ def _sandbox_isinstance(obj: Any, cls_tuple: Any) -> bool:
     return isinstance(real_obj, cls_tuple)
 
 
+# H9: static gate on custom code. The proxy/dunder gate only applied to values
+# read from input_data, so attribute access on literals such as
+# ``().__class__.__bases__[0].__subclasses__()`` bypassed it. The AST check
+# rejects every route to dunder/implementation attributes, imports and
+# str.format attribute traversal before the code runs.
+_BLOCKED_CODE_ATTRS = frozenset({
+    # frame / code / function internals that expose globals or builtins
+    "f_globals", "f_builtins", "f_locals", "f_back", "f_code",
+    "gi_frame", "gi_code", "cr_frame", "cr_code", "ag_frame", "ag_code",
+    "tb_frame", "tb_next", "func_globals", "func_code", "im_func", "im_self",
+    # sandbox internals
+    "_obj", "_getattr", "_hasattr", "_setattr", "_unwrap", "_wrap",
+    # str.format can read attributes (e.g. "{0.__class__}") from a string
+    # constant, which the AST attribute check cannot see.
+    "format", "format_map",
+})
+
+
+def _validate_custom_code(code: str) -> None:
+    """Reject custom code that tries to leave the sandbox (H9).
+
+    Raises ``ValueError`` for syntax errors, imports, names or attributes that
+    start with ``__``, and the blocked attribute list above.
+    """
+    import ast
+    try:
+        tree = ast.parse(code, "<custom_code>", "exec")
+    except SyntaxError as exc:
+        raise ValueError(f"Custom code has a syntax error: {exc}") from exc
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            raise ValueError("Custom code cannot use imports")
+        if isinstance(node, ast.Name) and node.id.startswith("__"):
+            raise ValueError(
+                f"Custom code cannot access the reserved name {node.id!r}"
+            )
+        if isinstance(node, ast.Attribute):
+            attr = node.attr
+            if attr.startswith("__") or attr in _BLOCKED_CODE_ATTRS:
+                raise ValueError(
+                    f"Custom code cannot access attribute {attr!r}"
+                )
+
+
+# Audit events denied inside the custom-code child process (H9). The child
+# inherits the backend process, so deny process creation, network access,
+# native code loading and file opens (except the result file) at the C level
+# as a second layer behind the restricted interpreter.
+_BLOCKED_AUDIT_EVENTS = frozenset({
+    "os.system", "os.exec", "os.fork", "os.forkpty", "os.posix_spawn",
+    "os.spawn", "os.kill", "os.killpg", "os.remove", "os.unlink", "os.rmdir",
+    "os.mkdir", "os.chmod", "os.chown", "os.truncate", "os.symlink",
+    "os.link", "os.putenv", "os.unsetenv", "os.chdir", "os.chroot",
+    "subprocess.Popen", "pty.spawn", "webbrowser.open",
+    "socket.connect", "socket.bind", "socket.getaddrinfo",
+    "socket.getnameinfo", "socket.sendto", "socket.sendmsg", "socket.gethostbyname",
+    "ctypes.dlopen", "ctypes.dlsym", "ctypes.call_function", "ctypes.cdata",
+    "shutil.rmtree", "shutil.move", "shutil.copyfile", "shutil.copytree",
+    "glob.glob", "tempfile.mkstemp",
+})
+_BLOCKED_AUDIT_IMPORTS = frozenset({
+    "os", "subprocess", "socket", "ctypes", "shutil", "sys", "importlib",
+    "builtins", "pty", "multiprocessing", "signal", "inspect", "gc",
+    "resource", "code", "marshal", "threading", "urllib", "http", "ftplib",
+    "smtplib", "telnetlib", "webbrowser", "pathlib", "tempfile",
+})
+
+
+def _install_custom_code_audit_hook(result_path: str) -> None:
+    """Install an irreversible audit hook in the custom-code child (H9)."""
+    import sys as _s
+
+    prefix = result_path
+
+    def _hook(event, args):
+        if event in _BLOCKED_AUDIT_EVENTS:
+            raise PermissionError(
+                f"custom code sandbox blocked operation: {event}"
+            )
+        if event == "import":
+            mod = args[0] if args else ""
+            root = str(mod).split(".")[0]
+            if root in _BLOCKED_AUDIT_IMPORTS:
+                raise PermissionError(
+                    f"custom code sandbox blocked import: {mod}"
+                )
+        elif event == "open":
+            path = args[0] if args else None
+            if isinstance(path, int):
+                raise PermissionError(
+                    "custom code sandbox blocked file descriptor access"
+                )
+            if not isinstance(path, str) or not path.startswith(prefix):
+                raise PermissionError(
+                    f"custom code sandbox blocked file access: {path}"
+                )
+        elif event == "os.rename":
+            src, dst = (args[0], args[1]) if len(args) >= 2 else (None, None)
+            if not (isinstance(src, str) and isinstance(dst, str)
+                    and src.startswith(prefix) and dst.startswith(prefix)):
+                raise PermissionError(
+                    "custom code sandbox blocked file rename"
+                )
+
+    _s.addaudithook(_hook)
+
+
 def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str, timeout: int) -> None:
     """Run custom code inside a child process and report the result by writing it
     to ``result_path`` (a temp file).
@@ -967,10 +1075,20 @@ def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str,
 
     try:
         # Hard CPU-time ceiling with a small grace margin above the configured
-        # timeout; an address-space cap bounds memory-based DoS.
+        # timeout; an address-space cap bounds memory-based DoS. No core dumps.
         resource.setrlimit(resource.RLIMIT_CPU, (timeout + 5, timeout + 5))
         resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-        _d("rlimits set")
+        try:
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        except Exception:
+            pass
+        # H9: the forked child inherits the backend environment (DB URL,
+        # SECRET_KEY, SMTP/AI keys, ...). Remove it and deny dangerous
+        # operations at the C level via an irreversible audit hook. Only the
+        # result temp file may be opened/renamed.
+        _os.environ.clear()
+        _install_custom_code_audit_hook(result_path)
+        _d("rlimits set, env cleared, audit hook installed")
         data = CustomCodeExecutor()._run_code(code, input_data, timeout)
         _d(f"code done result_bytes={len(_pickle.dumps(data))}")
         _write_result(result_path, ("ok", data))
@@ -1055,6 +1173,8 @@ class CustomCodeExecutor(BaseExecutor):
 
     def _run_code(self, code: str, input_data: Dict[str, Any], timeout: int) -> Dict[str, Any]:
         """Synchronous code execution in restricted namespace."""
+        # H9: reject code before running it (dunder/frame/format/import checks).
+        _validate_custom_code(code)
         # Wrap input_data so that every value accessed by the user code is
         # proxied through _RestrictedProxy.
         wrapped_input = {k: _wrap(v) for k, v in (input_data or {}).items()}

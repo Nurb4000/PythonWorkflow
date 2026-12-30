@@ -27,7 +27,7 @@ handling, and sub-workflows.
 | `delay` | Simple sleep-based delay |
 | `form` | Pulls latest form submission data |
 | `webhook` | HTTP POST/GET to external endpoints |
-| `custom_code` | Sandboxed Python execution in thread |
+| `custom_code` | Sandboxed Python execution in a forked child process (restricted AST, cleared environment, audit hook, CPU/memory limits, hard timeout) |
 | `calculation` | Safe expression evaluation (`data['field']`) |
 | `ai_condition` | AI-generated conditions with fallback |
 | `report` | Renders table/graph reports |

@@ -50,7 +50,7 @@ Instant Workflow is a FastAPI backend with a React frontend and a PostgreSQL dat
 - See [AI Configuration](docs/administration/ai-configuration.md).
 
 ### Security
-- SSRF protection, HMAC webhook secrets, role-based access, and sandboxed custom code.
+- SSRF protection, HMAC webhook secrets, role-based access, and sandboxed custom code (restricted interpreter in a forked child process with a cleared environment, an audit hook that blocks network/process/file access, and CPU/memory limits).
 - **Rate Limiting & Brute-Force Protection** (shipped): username lockout and per-IP limits on login, plus per-IP limits on `/ai/*`, `/data-query/*`, and `/data-export/*`.
 - CSV export strips secret columns and applies table-level and field-level access checks.
 - Details: [Security, Tenancy, and Permissions](docs/administration/security-and-tenancy.md).
