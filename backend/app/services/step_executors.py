@@ -256,7 +256,28 @@ class DatabaseQueryExecutor(BaseExecutor):
     """
     
     ALLOWED_QUERY_TYPES = {"select", "insert", "update", "delete", "upsert"}
-    
+    # Second review engine item 6: cap rows returned by a SELECT step.
+    MAX_SELECT_ROWS = 1000
+
+    @staticmethod
+    def _validate_identifier(name: Any, kind: str) -> str:
+        """Validate one SQL identifier (table, column, data key, condition key).
+
+        Engine item 6: only identifiers matching ^[A-Za-z_][A-Za-z0-9_]*$ reach
+        the SQL text. Before, SELECT/UPDATE/DELETE condition keys and UPDATE
+        data keys were interpolated with no check at all (SQL injection).
+        """
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ValueError(f"Invalid {kind}: {name}")
+        return name
+
+    def _validate_keys(self, mapping: Any, kind: str, required_label: str) -> dict:
+        if not isinstance(mapping, dict):
+            raise ValueError(f"{required_label} requires '{kind}' as a dict")
+        for key in mapping.keys():
+            self._validate_identifier(key, "column name")
+        return mapping
+
     def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
         """Recursively interpolate $input.* references in values."""
         if isinstance(value, str) and value.startswith("$input."):
@@ -282,10 +303,14 @@ class DatabaseQueryExecutor(BaseExecutor):
         table = step_definition.get("table")
         if not table:
             raise ValueError("Database query requires a 'table' name")
-        
-        # Validate table name (alphanumeric + underscore only)
-        if not all(c.isalnum() or c == '_' for c in table):
-            raise ValueError(f"Invalid table name: {table}")
+
+        # Engine item 6: strict identifier check, then restrict to the same
+        # application tables that /data-query allows (blocks api_tokens,
+        # system_settings, role tables, etc.).
+        self._validate_identifier(table, "table name")
+        from app.services.data_query_service import QUERYABLE_TABLES
+        if table not in QUERYABLE_TABLES:
+            raise ValueError(f"Table not allowed: {table}")
         
         # Interpolate values from input_data
         data = self._interpolate_value(step_definition.get("data"), input_data)
@@ -306,13 +331,13 @@ class DatabaseQueryExecutor(BaseExecutor):
                 sql = f"SELECT * FROM {table}"
             else:
                 # Validate column names
-                col_list = [c.strip() for c in columns.split(",")]
+                col_list = [c.strip() for c in str(columns).split(",")]
                 for col in col_list:
-                    if not all(c.isalnum() or c == '_' for c in col):
-                        raise ValueError(f"Invalid column name: {col}")
+                    self._validate_identifier(col, "column name")
                 sql = f"SELECT {', '.join(col_list)} FROM {table}"
-            
+
             if conditions:
+                self._validate_keys(conditions, "conditions", "SELECT")
                 where_parts = []
                 for k in conditions.keys():
                     where_parts.append(f"{k} = {next_param()}")
@@ -324,10 +349,8 @@ class DatabaseQueryExecutor(BaseExecutor):
         elif query_type == "insert":
             if not data or not isinstance(data, dict):
                 raise ValueError("INSERT requires 'data' as a dict")
+            self._validate_keys(data, "data", "INSERT")
             columns = list(data.keys())
-            for col in columns:
-                if not all(c.isalnum() or c == '_' for c in col):
-                    raise ValueError(f"Invalid column name: {col}")
             placeholders = ", ".join(next_param() for _ in columns)
             sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
             params = list(data.values())
@@ -337,7 +360,9 @@ class DatabaseQueryExecutor(BaseExecutor):
                 raise ValueError("UPDATE requires 'data' as a dict")
             if not conditions or not isinstance(conditions, dict):
                 raise ValueError("UPDATE requires 'conditions' as a dict")
-            
+            self._validate_keys(data, "data", "UPDATE")
+            self._validate_keys(conditions, "conditions", "UPDATE")
+
             set_parts = []
             for k in data.keys():
                 set_parts.append(f"{k} = {next_param()}")
@@ -350,6 +375,7 @@ class DatabaseQueryExecutor(BaseExecutor):
         elif query_type == "delete":
             if not conditions or not isinstance(conditions, dict):
                 raise ValueError("DELETE requires 'conditions' as a dict")
+            self._validate_keys(conditions, "conditions", "DELETE")
             where_parts = []
             for k in conditions.keys():
                 where_parts.append(f"{k} = {next_param()}")
@@ -360,10 +386,8 @@ class DatabaseQueryExecutor(BaseExecutor):
             # Simplified upsert: try insert, catch unique violation and update
             if not data or not isinstance(data, dict):
                 raise ValueError("UPSERT requires 'data' as a dict")
+            self._validate_keys(data, "data", "UPSERT")
             columns = list(data.keys())
-            for col in columns:
-                if not all(c.isalnum() or c == '_' for c in col):
-                    raise ValueError(f"Invalid column name: {col}")
             placeholders = ", ".join(next_param() for _ in columns)
             set_clauses = ", ".join(f"{col} = EXCLUDED.{col}" for col in columns)
             sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders}) ON CONFLICT DO UPDATE SET {set_clauses}"
@@ -385,10 +409,22 @@ class DatabaseQueryExecutor(BaseExecutor):
 
         logger.info(f"DatabaseQueryExecutor: {named_sql} with {len(named_params)} params")
 
+        rows: List[Dict[str, Any]] = []
+        row_count = 0
+        truncated = False
         if db is not None:
             bound = sa_text(named_sql).bindparams(**named_params)
             result = await db.execute(bound)
-            rows_affected = result.rowcount if result.rowcount is not None else 0
+            if query_type == "select":
+                # Engine item 6: SELECT now returns its rows (bounded) so the step
+                # can pass data downstream. Before, only rows_affected was returned.
+                fetched = result.mappings().fetchmany(self.MAX_SELECT_ROWS + 1)
+                truncated = len(fetched) > self.MAX_SELECT_ROWS
+                rows = [dict(r) for r in fetched[: self.MAX_SELECT_ROWS]]
+                row_count = len(rows)
+                rows_affected = row_count
+            else:
+                rows_affected = result.rowcount if result.rowcount is not None else 0
         else:
             rows_affected = -1  # no session available
 
@@ -396,6 +432,9 @@ class DatabaseQueryExecutor(BaseExecutor):
             "query_type": query_type,
             "table": table,
             "rows_affected": rows_affected,
+            "rows": rows,
+            "row_count": row_count,
+            "truncated": truncated,
             "executed_at": datetime.utcnow().isoformat(),
             "sql": named_sql,
             "params_count": len(named_params),
