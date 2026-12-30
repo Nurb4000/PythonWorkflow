@@ -204,6 +204,18 @@ async def lifespan(fastapi_app: FastAPI):
     await scheduler_service.start_email_monitor()
     # E3/I7: Check migration version at startup (actually runs now)
     await _check_migrations()
+    # Engine findings 1/2: runs left in running/pending by a crashed or
+    # restarted worker are marked failed so they can be replayed or re-run.
+    try:
+        from app.services.workflow_engine import workflow_engine
+        recovered = await workflow_engine.recover_orphaned_runs()
+        if recovered:
+            logger.warning(
+                "Marked %d interrupted workflow run(s) as failed after restart",
+                recovered,
+            )
+    except Exception:
+        logger.exception("Failed to recover orphaned workflow runs at startup")
     asyncio.create_task(seed_marketplace_demos())
     logger.info("Application started")
     yield

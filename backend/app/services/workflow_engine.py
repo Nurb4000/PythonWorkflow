@@ -10,9 +10,9 @@ from typing import Dict, Any, List, Optional, Set
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update, text
 
-from app.core.database import async_session_factory
+from app.core.database import async_session_factory, engine as db_engine
 from app.models.schemas import Workflow, WorkflowStep, WorkflowRun, StepInstance, Task
 from app.schemas.workflow import WorkflowCreate, WorkflowUpdate, WorkflowRunCreate
 from app.core.config import settings
@@ -120,9 +120,186 @@ class _RunCtx:
 class WorkflowEngine:
     """Main workflow execution engine"""
     
+    # =====================================================================
+    # Run ownership: background task references, per-run advisory lock and
+    # crash recovery (engine findings 1 + 2).
+    # =====================================================================
+    _RUN_LOCK_NAMESPACE = 0x5057  # "PW": keeps our advisory locks apart
+
     def __init__(self):
         self.step_executors = {}
+        # Strong references to in-flight run tasks so the event loop cannot
+        # garbage-collect them mid-run (findings 1/2: unretained create_task).
+        self._background_tasks: Set[asyncio.Task] = set()
         self._register_default_executors()
+
+    @classmethod
+    def _run_lock_key(cls, run_id: int) -> int:
+        """Postgres advisory lock key for one workflow run."""
+        return (cls._RUN_LOCK_NAMESPACE << 48) | int(run_id)
+
+    def _spawn_run(self, run_id: int) -> asyncio.Task:
+        """Start ``_execute_workflow`` in the background and retain the task."""
+        task = asyncio.create_task(self._execute_workflow(run_id))
+        self._background_tasks.add(task)
+        task.add_done_callback(self._on_run_task_done)
+        return task
+
+    def _on_run_task_done(self, task: asyncio.Task) -> None:
+        self._background_tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error("Background workflow run task failed: %s", exc)
+
+    async def _acquire_run_lock(self, run_id: int):
+        """Try to take this process's ownership lock for a run.
+
+        Returns the held connection on success, ``True`` when the database has
+        no advisory locks (non-Postgres, single process), or ``None`` when
+        another worker already owns the run.
+        """
+        dialect = db_engine.sync_engine.dialect.name
+        if dialect != "postgresql":
+            return True
+        conn = await db_engine.connect()
+        try:
+            # AUTOCOMMIT keeps the lock connection out of a long transaction
+            # for the whole run; session-level advisory locks survive commits.
+            await conn.execution_options(isolation_level="AUTOCOMMIT")
+            got = (
+                await conn.execute(
+                    text("SELECT pg_try_advisory_lock(:k)"),
+                    {"k": self._run_lock_key(run_id)},
+                )
+            ).scalar()
+            if got:
+                return conn
+        except Exception:
+            await conn.close()
+            raise
+        await conn.close()
+        return None
+
+    async def _release_run_lock(self, lock_conn, run_id: int) -> None:
+        if lock_conn is None or lock_conn is True:
+            return
+        try:
+            await lock_conn.execute(
+                text("SELECT pg_advisory_unlock(:k)"),
+                {"k": self._run_lock_key(run_id)},
+            )
+            await lock_conn.close()
+        except Exception:
+            # Closing is not enough if the pooled connection survives with the
+            # session lock still set; invalidate it to destroy the connection.
+            try:
+                await lock_conn.invalidate()
+            except Exception:
+                pass
+
+    async def recover_orphaned_runs(self, pending_grace_seconds: int = 60) -> int:
+        """Mark runs left behind by a crashed or restarted worker as failed.
+
+        A run row in ``running`` is orphaned when no live process holds its
+        advisory lock (the lock dies with the owning connection, so a restart
+        frees it). ``pending`` rows are only swept after a grace period so a run
+        that another worker just created is not touched. Each recovered run gets
+        a failure message and at least one failed step instance, so the normal
+        failure replay path works. Returns the number of runs recovered.
+        """
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(seconds=max(0, pending_grace_seconds))
+        msg = "Run was interrupted by a server restart or crash"
+        recovered = 0
+        async with async_session_factory() as db:
+            rows = (
+                await db.execute(
+                    select(WorkflowRun.id, WorkflowRun.status, WorkflowRun.created_at)
+                    .where(WorkflowRun.status.in_(("running", "pending")))
+                )
+            ).all()
+            candidates = []
+            for run_id, status, created_at in rows:
+                if status == "pending":
+                    if created_at is not None:
+                        created = created_at
+                        if created.tzinfo is None:
+                            created = created.replace(tzinfo=timezone.utc)
+                        if created > cutoff:
+                            continue
+                    else:
+                        continue
+                candidates.append(run_id)
+
+            for run_id in candidates:
+                lock_conn = await self._acquire_run_lock(run_id)
+                if lock_conn is None:
+                    # A live worker owns this run; leave it alone.
+                    continue
+                try:
+                    upd = await db.execute(
+                        update(WorkflowRun)
+                        .where(
+                            WorkflowRun.id == run_id,
+                            WorkflowRun.status.in_(("running", "pending")),
+                        )
+                        .values(
+                            status="failed",
+                            error_message=msg,
+                            completed_at=now,
+                        )
+                    )
+                    if upd.rowcount != 1:
+                        await db.rollback()
+                        continue
+                    step_upd = await db.execute(
+                        update(StepInstance)
+                        .where(
+                            StepInstance.workflow_run_id == run_id,
+                            StepInstance.status == "running",
+                        )
+                        .values(
+                            status="failed",
+                            error_message=msg,
+                            last_error=msg,
+                            completed_at=now,
+                        )
+                    )
+                    if step_upd.rowcount == 0:
+                        # Crashed between steps: mark the next pending step failed
+                        # so replay_failed_run has a failed step to start from.
+                        first_pending = (
+                            await db.execute(
+                                select(StepInstance.id)
+                                .where(
+                                    StepInstance.workflow_run_id == run_id,
+                                    StepInstance.status == "pending",
+                                )
+                                .order_by(StepInstance.position)
+                                .limit(1)
+                            )
+                        ).scalar_one_or_none()
+                        if first_pending is not None:
+                            await db.execute(
+                                update(StepInstance)
+                                .where(StepInstance.id == first_pending)
+                                .values(
+                                    status="failed",
+                                    error_message=msg,
+                                    last_error=msg,
+                                    completed_at=now,
+                                )
+                            )
+                    await db.commit()
+                    recovered += 1
+                except Exception:
+                    await db.rollback()
+                    raise
+                finally:
+                    await self._release_run_lock(lock_conn, run_id)
+        return recovered
     
     def _register_default_executors(self):
         """Register built-in step executors"""
@@ -566,8 +743,9 @@ class WorkflowEngine:
         await db.commit()
         await db.refresh(run)
         
-        # Execute workflow asynchronously with its own session
-        asyncio.create_task(self._execute_workflow(run.id))
+        # Execute workflow asynchronously with its own session (the task
+        # reference is retained; the worker claims the run atomically).
+        self._spawn_run(run.id)
         
         return run
     
@@ -651,7 +829,7 @@ class WorkflowEngine:
         await db.commit()
         await db.refresh(run)
 
-        asyncio.create_task(self._execute_workflow(run.id))
+        self._spawn_run(run.id)
         return run
 
     @staticmethod
@@ -775,7 +953,7 @@ class WorkflowEngine:
         })
         await db.commit()
         await db.refresh(run)
-        asyncio.create_task(self._execute_workflow(run.id))
+        self._spawn_run(run.id)
         return run
 
     async def skip_step(
@@ -899,7 +1077,7 @@ class WorkflowEngine:
         await db.commit()
         await db.refresh(run)
         if failed_run:
-            asyncio.create_task(self._execute_workflow(run.id))
+            self._spawn_run(run.id)
         return run
 
     async def _check_timeout(self, db, run):
@@ -932,22 +1110,59 @@ class WorkflowEngine:
         return False
     
     async def _execute_workflow(self, run_id: int):
-        """Execute a workflow run using its own database session"""
+        """Execute a workflow run using its own database session.
+
+        engine finding 2: only one executor may own a run. Ownership is taken
+        with a Postgres session-level advisory lock (released automatically if
+        the process dies) and an atomic status claim (pending/waiting ->
+        running), so near-simultaneous resume/replay/force-complete calls or
+        duplicate background tasks cannot execute the steps twice.
+        """
+        lock_conn = await self._acquire_run_lock(run_id)
+        if lock_conn is None:
+            logger.info(
+                "Workflow run %s is already owned by another worker; skipping", run_id
+            )
+            return
+        try:
+            await self._execute_workflow_locked(run_id)
+        finally:
+            await self._release_run_lock(lock_conn, run_id)
+
+    async def _execute_workflow_locked(self, run_id: int):
+        """Body of :meth:`_execute_workflow`; caller holds the run lock."""
         async with async_session_factory() as db:
             try:
+                # Atomic claim: exactly one caller moves the run to running.
+                # M3 fix: only set started_at on the initial trigger, not on resume.
+                # Previously every resume_workflow call overwrote started_at to now(),
+                # resetting the timeout clock and allowing infinite evasion.
+                claim = await db.execute(
+                    update(WorkflowRun)
+                    .where(
+                        WorkflowRun.id == run_id,
+                        WorkflowRun.status.in_(("pending", "waiting")),
+                    )
+                    .values(
+                        status="running",
+                        started_at=func.coalesce(
+                            WorkflowRun.started_at, datetime.utcnow()
+                        ),
+                    )
+                )
+                if claim.rowcount != 1:
+                    await db.rollback()
+                    logger.info(
+                        "Workflow run %s was already claimed (not pending/waiting); skipping",
+                        run_id,
+                    )
+                    return
+                await db.commit()
+
                 # Get run (don't load instances — they'll be loaded fresh in branch sessions)
                 stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
                 result = await db.execute(stmt)
                 run = result.scalar_one()
-
-                # Update status to running
-                run.status = "running"
-                # M3 fix: only set started_at on the initial trigger, not on resume.
-                # Previously every resume_workflow call overwrote started_at to now(),
-                # resetting the timeout clock and allowing infinite evasion.
-                if run.started_at is None:
-                    run.started_at = datetime.utcnow()
-                await db.commit()
                 
                 # Load all workflow steps
                 wf_stmt = select(Workflow).where(Workflow.id == run.workflow_id).options(selectinload(Workflow.steps))
@@ -1642,9 +1857,9 @@ class WorkflowEngine:
             
             logger.info(f"Resuming workflow run {run_id} with {len(step_instances)} step instances")
             
-            # Mark run as running and re-execute the workflow (this will pick up where it left off)
-            run.status = "running"
-            await db.commit()
+            # Re-execute the workflow (this will pick up where it left off).
+            # The run stays "waiting" until _execute_workflow claims it
+            # atomically, so two concurrent resumes cannot both run the steps.
             await self._execute_workflow(run_id)
     
     async def _execute_branching(self, db, run, run_id: int, workflow: Workflow, step_instances):
