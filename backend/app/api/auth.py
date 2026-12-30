@@ -89,6 +89,31 @@ _failed_login_attempts: dict[str, list[float]] = defaultdict(list)
 _login_lockuntil: dict[str, float] = {}
 _ip_login_times: dict[str, list[float]] = defaultdict(list)
 
+# Per-IP rate limit for /auth/forgot-password (second review H2). Each request can
+# generate a reset token and send an email, so it must be bounded like login.
+PASSWORD_RESET_IP_MAX = 5
+PASSWORD_RESET_IP_WINDOW_SECONDS = 900
+_password_reset_ip_times: dict[str, list[float]] = defaultdict(list)
+
+
+def check_password_reset_rate_limit(client_ip: str) -> bool:
+    """Return True if ``client_ip`` exceeded the password reset request limit."""
+    now = time.monotonic()
+    bucket = _password_reset_ip_times[client_ip]
+    cutoff = now - PASSWORD_RESET_IP_WINDOW_SECONDS
+    while bucket and bucket[0] < cutoff:
+        bucket.pop(0)
+    return len(bucket) >= PASSWORD_RESET_IP_MAX
+
+
+def record_password_reset_request(client_ip: str) -> None:
+    _password_reset_ip_times[client_ip].append(time.monotonic())
+
+
+def reset_password_reset_rate_limit_state() -> None:
+    """Clear the password reset limiter state (tests call this between cases)."""
+    _password_reset_ip_times.clear()
+
 
 def _prune_failures(bucket: list[float], now: float, window: int) -> None:
     cutoff = now - window
@@ -1162,7 +1187,19 @@ async def forgot_password(
 
     Always returns the same generic message, even for unknown or inactive
     accounts, so callers cannot enumerate users. Email delivery is best effort.
+    Requests are rate limited per client IP (second review H2).
     """
+    client_ip = request.client.host if request.client else (
+        (request.headers.get("X-Forwarded-For").split(",")[0].strip())
+        if request.headers.get("X-Forwarded-For") else "unknown"
+    )
+    if check_password_reset_rate_limit(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many password reset requests. Please try again later.",
+        )
+    record_password_reset_request(client_ip)
+
     identifier = (body.email or "").strip()
     if identifier:
         stmt = select(User).where(
@@ -1176,17 +1213,38 @@ async def forgot_password(
     return {"message": PASSWORD_RESET_REQUEST_MESSAGE}
 
 
+def _frontend_base_url(request: Request) -> str:
+    """Return the trusted frontend base URL for links in emails.
+
+    Second review H2: the reset link used the request ``Origin`` header with no
+    allowlist, so an attacker could make the victim's reset link point at the
+    attacker's domain. Now: FRONTEND_URL wins when set; otherwise an Origin is
+    accepted only when it matches an entry in ``cors_origins``; otherwise the
+    API host from the request is used.
+    """
+    configured = (settings.frontend_url or "").strip().rstrip("/")
+    if configured:
+        return configured
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    allowed = {
+        (o or "").strip().rstrip("/").lower()
+        for o in (settings.cors_origins or [])
+        if (o or "").strip()
+    }
+    if origin and origin.lower() in allowed:
+        return origin
+    parsed_url = urlparse(str(request.url))
+    return f"{parsed_url.scheme}://{parsed_url.netloc}"
+
+
 def _send_password_reset_email(request: Request, user: User) -> bool:
     """Email a password reset link to ``user``. Best effort; returns True when sent."""
     if not user.email:
         return False
     token = auth_service.create_password_reset_token(user.id)
-    parsed_url = urlparse(str(request.url))
-    base = f"{parsed_url.scheme}://{parsed_url.netloc}"
-    # The reset page lives in the frontend. Prefer the browser Origin header
-    # (set by the frontend API call); fall back to the API host.
-    origin = (request.headers.get("origin") or "").strip().rstrip("/")
-    frontend_base = origin or base
+    # The reset page lives in the frontend. Use only a trusted base URL (see
+    # _frontend_base_url); never trust an arbitrary Origin header.
+    frontend_base = _frontend_base_url(request)
     reset_link = f"{frontend_base}/reset-password?token={quote(token)}"
     try:
         from app.services.email_service import send_email

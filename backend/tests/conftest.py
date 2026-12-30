@@ -89,8 +89,12 @@ def _reset_rate_limiter_state():
     from app.services.rate_limiter import api_rate_limiter
 
     api_rate_limiter.reset_all()
+    from app.api.auth import reset_password_reset_rate_limit_state
+
+    reset_password_reset_rate_limit_state()
     yield
     api_rate_limiter.reset_all()
+    reset_password_reset_rate_limit_state()
 
 
 @pytest.fixture(autouse=True)

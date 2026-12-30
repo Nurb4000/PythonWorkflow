@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     # Docker origin was missing, so cross-origin tenant switching preflighted-failed
     # in the intended deployment. Overridable via CORS_ORIGINS (JSON array of URLs).
     cors_origins: List[str] = ["http://localhost:3000", "http://localhost:8000", "http://localhost:9000"]
+
+    # Public base URL of the frontend, used to build absolute links in emails
+    # (for example the password reset link). When empty, a request Origin header
+    # is used only if it is listed in cors_origins; otherwise the API host is
+    # used. Set this in production (e.g. https://workflow.example.com).
+    frontend_url: str = ""
     
     # AI / llama.cpp
     llama_cpp_url: str = "http://localhost:8081"

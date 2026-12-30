@@ -34,7 +34,8 @@ def _req(ip="9.9.9.9"):
 
 def _ok_user():
     return types.SimpleNamespace(id=7, role="user", username="carol",
-                                 email="c@x.test", full_name="Carol")
+                                 email="c@x.test", full_name="Carol",
+                                 mfa_enabled=False, mfa_secret=None)
 
 
 # --- helper-level behaviour -------------------------------------------------
