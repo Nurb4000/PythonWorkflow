@@ -9,7 +9,7 @@ import re
 import resource
 from typing import Dict, Any, Optional, List
 import httpx
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text as sa_text, select, func
 
@@ -101,38 +101,142 @@ def _is_json_response(response) -> bool:
     return ct.startswith("application/json")
 
 
-def _parse_cron_field(field: str, name: str, min_val: int, max_val: int) -> int:
-    """Parse a single cron field into an integer value (L7 fix).
+# Engine item 12: delay limits. A delay step cannot sleep forever, and cron
+# delays are bounded to the next occurrence within one year.
+MAX_DELAY_SECONDS = 3600
+MAX_CRON_DELAY_SECONDS = 366 * 24 * 3600
 
-    Supports:
-    - '*' → returns min_val (0)
-    - Exact number → returns the number
-    - '*/N' → returns 0 with a warning (step expressions not fully supported)
-    - 'N-M' → returns N with a warning (range expressions not fully supported)
 
-    Raises ValueError for invalid syntax.
+def _coerce_delay_seconds(value: Any, *, max_seconds: int = MAX_DELAY_SECONDS,
+                          label: str = "seconds") -> float:
+    """Convert a delay value (number or numeric string) to a bounded float.
+
+    Before, a templated/unresolved string caused ``TypeError: '>' not supported``.
+    Now non-numeric, negative, NaN/inf and over-limit values raise ValueError.
     """
-    if field == "*":
-        return min_val
-    try:
-        val = int(field)
-        if min_val <= val <= max_val:
-            return val
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f"Delay {label} must be a number, got {value!r}")
+    if isinstance(value, (int, float)):
+        seconds = float(value)
+    elif isinstance(value, str):
+        try:
+            seconds = float(value.strip())
+        except ValueError:
+            raise ValueError(
+                f"Delay {label} must be a number, got {value!r}"
+            ) from None
+    else:
+        raise ValueError(f"Delay {label} must be a number, got {value!r}")
+    if seconds != seconds or seconds in (float("inf"), float("-inf")):
+        raise ValueError(f"Delay {label} must be a finite number, got {value!r}")
+    if seconds < 0:
+        raise ValueError(f"Delay {label} cannot be negative: {seconds}")
+    if seconds > max_seconds:
         raise ValueError(
-            f"Cron {name} field {val} out of range [{min_val}-{max_val}]"
+            f"Delay of {seconds:g} {label} exceeds the maximum of {max_seconds} seconds"
         )
-    except ValueError as e:
-        if str(e).startswith("Cron"):
-            raise
-        # Handle step/range expressions with a warning
-        if "/" in field or "-" in field:
-            logger.warning(
-                f"Cron {name} field {field!r} uses step/range syntax "
-                f"(not fully supported); treating as 0. "
-                f"Use exact values for reliable behavior."
+    return seconds
+
+
+def _parse_cron_field_set(field: str, name: str, min_val: int, max_val: int) -> set:
+    """Parse one cron field into the set of matching values (engine item 12).
+
+    Supports ``*``, ``N``, ``N-M``, ``*/S``, ``N-M/S`` and comma lists.
+    Raises ValueError on invalid syntax or out-of-range values.
+    """
+    if not isinstance(field, str) or not field.strip():
+        raise ValueError(f"Invalid cron {name} field: {field!r}")
+    values = set()
+    for part in field.split(","):
+        part = part.strip()
+        if not part:
+            raise ValueError(f"Invalid cron {name} field: {field!r}")
+        step = 1
+        base = part
+        if "/" in part:
+            base, _, step_text = part.partition("/")
+            try:
+                step = int(step_text)
+            except ValueError:
+                raise ValueError(f"Invalid cron {name} field: {field!r}") from None
+            if step <= 0:
+                raise ValueError(f"Invalid cron {name} step: {field!r}")
+        if base == "*":
+            lo, hi = min_val, max_val
+        elif "-" in base:
+            a, _, b = base.partition("-")
+            try:
+                lo, hi = int(a), int(b)
+            except ValueError:
+                raise ValueError(f"Invalid cron {name} field: {field!r}") from None
+        else:
+            try:
+                lo = hi = int(base)
+            except ValueError:
+                raise ValueError(f"Invalid cron {name} field: {field!r}") from None
+        if lo < min_val or hi > max_val or lo > hi:
+            raise ValueError(
+                f"Cron {name} field {field!r} out of range [{min_val}-{max_val}]"
             )
-            return min_val
-        raise ValueError(f"Invalid cron {name} field: {field!r}") from e
+        values.update(range(lo, hi + 1, step))
+    return values
+
+
+def _parse_cron_field(field: str, name: str, min_val: int, max_val: int) -> int:
+    """Backward-compatible helper: lowest value matched by a cron field."""
+    return min(_parse_cron_field_set(field, name, min_val, max_val))
+
+
+def _next_cron_occurrence(expression: str, now: datetime) -> datetime:
+    """Return the first datetime after ``now`` that matches a 5-field cron.
+
+    Fields: minute hour day-of-month month day-of-week (0/7 = Sunday).
+    Day-of-month and day-of-week follow standard cron: when both are restricted
+    (not ``*``) either may match; otherwise each restricted field must match.
+    Raises ValueError for a bad expression or when no match exists within 8 years.
+    """
+    from datetime import date, time as dtime
+    parts = (expression or "").split()
+    if len(parts) != 5:
+        raise ValueError(
+            "Cron expression must have 5 fields "
+            f"(minute hour day month day_of_week), got {len(parts)}: {expression!r}"
+        )
+    minutes = _parse_cron_field_set(parts[0], "minute", 0, 59)
+    hours = _parse_cron_field_set(parts[1], "hour", 0, 23)
+    days = _parse_cron_field_set(parts[2], "day", 1, 31)
+    months = _parse_cron_field_set(parts[3], "month", 1, 12)
+    dows = {v % 7 for v in _parse_cron_field_set(parts[4], "day_of_week", 0, 7)}
+    dom_restricted = parts[2].strip() != "*"
+    dow_restricted = parts[4].strip() != "*"
+
+    tzinfo = now.tzinfo
+    start = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    day = start.date()
+    for _ in range(366 * 8 + 1):
+        if day.month in months:
+            dom_ok = day.day in days
+            dow_ok = ((day.weekday() + 1) % 7) in dows
+            if dom_restricted and dow_restricted:
+                day_ok = dom_ok or dow_ok
+            elif dom_restricted:
+                day_ok = dom_ok
+            elif dow_restricted:
+                day_ok = dow_ok
+            else:
+                day_ok = True
+            if day_ok:
+                for h in sorted(hours):
+                    for m in sorted(minutes):
+                        candidate = datetime.combine(day, dtime(h, m))
+                        if tzinfo is not None:
+                            candidate = candidate.replace(tzinfo=tzinfo)
+                        if candidate > now:
+                            return candidate
+        day = day + timedelta(days=1)
+    raise ValueError(
+        f"No matching time within 8 years for cron expression: {expression!r}"
+    )
 
 
 class BaseExecutor:
@@ -574,7 +678,9 @@ class DelayExecutor(BaseExecutor):
     """Add a delay/sleep"""
     
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
-        seconds = step_definition.get("seconds", 0)
+        # Engine item 12: numeric strings (templated input) now work, invalid
+        # or oversized delays raise ValueError instead of TypeError/sleeping forever.
+        seconds = _coerce_delay_seconds(step_definition.get("seconds", 0))
         
         if seconds > 0:
             await asyncio.sleep(seconds)
@@ -1998,7 +2104,8 @@ class ProgrammableDelayExecutor(BaseExecutor):
         delay_type = step_definition.get("delay_type", "seconds")
         
         if delay_type == "seconds":
-            seconds = step_definition.get("seconds", 0)
+            # Engine item 12: same validation/limit as DelayExecutor.
+            seconds = _coerce_delay_seconds(step_definition.get("seconds", 0))
             if seconds > 0:
                 await asyncio.sleep(seconds)
             return {
@@ -2019,29 +2126,26 @@ class ProgrammableDelayExecutor(BaseExecutor):
             }
         
         elif delay_type == "cron":
-            # Basic cron-like expression parsing
-            cron_expr = step_definition.get("cron_expression", "")
-            # Parse cron expression (simplified)
-            parts = cron_expr.split()
-            if len(parts) == 5:
-                # minute hour day month day_of_week
-                # L7 fix: validate cron fields and give clear error for unsupported syntax
-                minutes = _parse_cron_field(parts[0], "minute", 0, 59)
-                hours = _parse_cron_field(parts[1], "hour", 0, 23)
-                delay_seconds = minutes * 60 + hours * 3600
-                if delay_seconds > 0:
-                    await asyncio.sleep(delay_seconds)
-                return {
-                    "delayed_by": delay_seconds,
-                    "delay_type": "cron",
-                    "cron_expression": cron_expr,
-                    "executed_at": datetime.utcnow().isoformat(),
-                }
-            else:
+            # Engine item 12: wait until the next time the expression matches
+            # (day/month/day-of-week fields, steps and ranges are honoured).
+            cron_expr = str(step_definition.get("cron_expression", "") or "")
+            now = datetime.now(timezone.utc)
+            target = _next_cron_occurrence(cron_expr, now)
+            delay_seconds = (target - now).total_seconds()
+            if delay_seconds > MAX_CRON_DELAY_SECONDS:
                 raise ValueError(
-                    f"Cron expression must have 5 fields (minute hour day month day_of_week), "
-                    f"got {len(parts)}: {cron_expr!r}"
+                    f"Cron delay of {delay_seconds:g} seconds exceeds the maximum "
+                    f"of {MAX_CRON_DELAY_SECONDS} seconds"
                 )
+            if delay_seconds > 0:
+                await asyncio.sleep(delay_seconds)
+            return {
+                "delayed_by": round(delay_seconds, 3),
+                "delay_type": "cron",
+                "cron_expression": cron_expr,
+                "next_run_at": target.isoformat(),
+                "executed_at": datetime.utcnow().isoformat(),
+            }
         
         else:
             raise ValueError(f"Unknown delay type: {delay_type}")
