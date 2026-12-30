@@ -1,12 +1,14 @@
 """
 API endpoints for webhooks and external triggers (P2.5)
 """
+import hashlib
 import hmac
 import time
 from collections import OrderedDict, defaultdict
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Header, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, text
 from typing import Optional
 from app.core.database import get_db
 from app.core.config import settings
@@ -16,6 +18,7 @@ from app.services import webhook_log_service as webhook_logs
 from app.services.tenant_scoping import member_tenant_ids
 from app.models.schemas import Workflow
 from app.models.auth import User
+from app.models.webhook_log import WebhookLog
 from app.api.auth import get_current_developer
 
 router = APIRouter()
@@ -28,6 +31,82 @@ def _idempotency_cache_key(workflow_id: int, key: str) -> str:
     workflow B replayed workflow A's run_id without executing B.
     """
     return f"{workflow_id}:{key}"
+
+
+async def _acquire_idempotency_lock(db: AsyncSession, workflow_id: int, key: str) -> None:
+    """Serialize check-trigger-record for one (workflow, key) across workers.
+
+    Postgres transaction advisory lock held until the request's transaction ends.
+    Other dialects (SQLite in tests) skip the lock.
+    """
+    try:
+        bind = db.get_bind()
+        dialect = getattr(getattr(bind, "dialect", None), "name", "")
+    except Exception:
+        dialect = ""
+    if dialect != "postgresql":
+        return
+    lock_key = int.from_bytes(
+        hashlib.sha256(f"webhook-idem:{workflow_id}:{key}".encode("utf-8")).digest()[:8],
+        "big",
+        signed=True,
+    )
+    await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": lock_key})
+
+
+async def _find_shared_idempotency_run(
+    db: AsyncSession, workflow_id: int, key: str
+) -> Optional[int]:
+    """Look up a recent successful webhook run for (workflow, key) in the DB."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=_IDEMPOTENCY_WINDOW)
+    stmt = (
+        select(WebhookLog.run_id)
+        .where(
+            WebhookLog.direction == webhook_logs.DIRECTION_INCOMING,
+            WebhookLog.event_type == webhook_logs.EVENT_WEBHOOK,
+            WebhookLog.workflow_id == workflow_id,
+            WebhookLog.idempotency_key == key,
+            WebhookLog.status == webhook_logs.STATUS_SUCCESS,
+            WebhookLog.run_id.isnot(None),
+            WebhookLog.created_at >= cutoff,
+        )
+        .order_by(WebhookLog.created_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+def _add_shared_idempotency_record(
+    db: AsyncSession,
+    *,
+    workflow_id: int,
+    key: str,
+    run_id: int,
+    endpoint: str,
+    source_ip: str,
+    tenant_id: Optional[int] = None,
+) -> None:
+    """Add the durable idempotency row to the caller's session (caller commits)."""
+    db.add(
+        WebhookLog(
+            direction=webhook_logs.DIRECTION_INCOMING,
+            event_type=webhook_logs.EVENT_WEBHOOK,
+            status=webhook_logs.STATUS_SUCCESS,
+            success=True,
+            workflow_id=workflow_id,
+            run_id=run_id,
+            tenant_id=tenant_id,
+            endpoint=endpoint[:1000],
+            method="POST",
+            source_ip=(source_ip or "")[:64],
+            idempotency_key=key[:200],
+            attempt=1,
+            max_attempts=1,
+            detail="Workflow triggered successfully",
+        )
+    )
+
 
 # Simple in-memory rate limiter: max requests per source IP per window
 _RATE_LIMIT_WINDOW = 60  # seconds
@@ -190,9 +269,13 @@ async def webhook_trigger(
 
     # FG5: Idempotency check — after auth (#37): prune expired + evict-overflow, then
     # replay a previously seen key.
+    cache_key = (
+        _idempotency_cache_key(workflow_id, x_idempotency_key)
+        if x_idempotency_key else None
+    )
     if x_idempotency_key:
         _prune_idempotency_entries(time.monotonic())
-        cached = _idempotency_cache.get(_idempotency_cache_key(workflow_id, x_idempotency_key))
+        cached = _idempotency_cache.get(cache_key)
         if cached is not None:
             await _log_incoming(
                 webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
@@ -209,7 +292,38 @@ async def webhook_trigger(
                 "idempotent": True,
             }
 
+    lock_held = False
     try:
+        if x_idempotency_key:
+            # Shared-store check (security finding: the cache used to be
+            # process-local, so another worker or process triggered the
+            # workflow again). Serialize concurrent deliveries with an advisory
+            # lock, then reuse a recent committed run for this workflow + key.
+            await _acquire_idempotency_lock(db, workflow_id, x_idempotency_key)
+            lock_held = True
+            shared_run_id = await _find_shared_idempotency_run(
+                db, workflow_id, x_idempotency_key
+            )
+            if shared_run_id is not None:
+                _record_idempotency(cache_key, shared_run_id)
+                # Commit to release the transaction advisory lock before logging.
+                await db.commit()
+                lock_held = False
+                await _log_incoming(
+                    webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
+                    success=True, status=webhook_logs.STATUS_DUPLICATE,
+                    run_id=shared_run_id, workflow_id=workflow_id,
+                    idempotency_key=x_idempotency_key,
+                    detail="Duplicate request (idempotent replay)", payload=payload,
+                )
+                return {
+                    "success": True,
+                    "run_id": shared_run_id,
+                    "workflow_id": workflow_id,
+                    "message": "Duplicate request (idempotent replay)",
+                    "idempotent": True,
+                }
+
         # Verify workflow exists and is active
         stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active == True)
         result = await db.execute(stmt)
@@ -222,9 +336,21 @@ async def webhook_trigger(
         run = await scheduler_service.trigger_webhook(workflow_id, payload)
 
         # Store idempotency key (bounded, oldest-first eviction — findings #37),
-        # scoped to this workflow so the same key on another workflow still runs.
+        # scoped to this workflow, and persist a shared row so other workers
+        # replay the same run. Commit also releases the advisory lock.
         if x_idempotency_key:
-            _record_idempotency(_idempotency_cache_key(workflow_id, x_idempotency_key), run.id)
+            _record_idempotency(cache_key, run.id)
+            _add_shared_idempotency_record(
+                db,
+                workflow_id=workflow_id,
+                key=x_idempotency_key,
+                run_id=run.id,
+                endpoint=endpoint,
+                source_ip=client_ip,
+                tenant_id=getattr(workflow, "tenant_id", None),
+            )
+            await db.commit()
+            lock_held = False
 
         await _log_incoming(
             webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
@@ -265,6 +391,15 @@ async def webhook_trigger(
             idempotency_key=x_idempotency_key, detail=str(e), payload=payload,
         )
         raise HTTPException(status_code=500, detail=f"Webhook trigger failed: {str(e)}")
+    finally:
+        # Release an advisory lock / transaction opened for the idempotency check
+        # when the request failed before committing.
+        if lock_held:
+            try:
+                if db.in_transaction():
+                    await db.rollback()
+            except Exception:
+                pass
 
 
 @router.post("/api/trigger/{workflow_id}")
