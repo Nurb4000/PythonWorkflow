@@ -845,8 +845,10 @@ class AuthService:
         await db.refresh(api_token)
         return api_token
 
-    async def verify_api_token(self, db: AsyncSession, token: str) -> Optional[User]:
-        """Verify an API token and return the user.
+    async def verify_api_token_record(
+        self, db: AsyncSession, token: str
+    ) -> Optional[tuple[User, APIToken]]:
+        """Verify an API token and return ``(user, api_token)`` or ``None``.
 
         L2 fix originally iterated every active token and bcrypt-verified each
         (O(n) slow hashes per request — findings #4). Now it does a single indexed
@@ -854,6 +856,10 @@ class AuthService:
         candidate (defense in depth: the index is keyed but a single verify guards
         against any index collision/attack). This turns per-request verification
         from O(n) bcrypt into one indexed read + one cheap hash.
+
+        Second review H1: an inactive token owner must not authenticate, and
+        callers that need the token's own scope (for example the external trigger,
+        which must check ``workflow_trigger``) can read ``api_token.permissions``.
         """
         indexed = refresh_token_index(token)
         stmt = select(APIToken).where(
@@ -875,14 +881,37 @@ class AuthService:
         if api_token.expires_at and api_token.expires_at < _utcnow():
             return None
 
+        # Get user first: a disabled user must not keep working through a token.
+        stmt = select(User).where(User.id == api_token.user_id)
+        result = await db.execute(stmt)
+        user = result.scalar_one_or_none()
+        if user is None or not user.is_active:
+            return None
+
         # Update last used
         api_token.last_used_at = datetime.utcnow()
         await db.commit()
 
-        # Get user
-        stmt = select(User).where(User.id == api_token.user_id)
-        result = await db.execute(stmt)
-        return result.scalar_one_or_none()
+        return user, api_token
+
+    async def verify_api_token(self, db: AsyncSession, token: str) -> Optional[User]:
+        """Verify an API token and return the active user, or ``None``."""
+        record = await self.verify_api_token_record(db, token)
+        return record[0] if record else None
+
+
+def api_token_has_permission(api_token: APIToken, permission: str) -> bool:
+    """True when ``api_token.permissions`` contains ``permission``.
+
+    Tokens store permissions as a comma-separated string (see create_api_token).
+    ``cmdb_all`` is accepted as a wildcard for CMDB permissions only.
+    """
+    permissions = [p.strip() for p in (api_token.permissions or "").split(",") if p.strip()]
+    if permission in permissions:
+        return True
+    if permission.startswith("cmdb_") and "cmdb_all" in permissions:
+        return True
+    return False
 
 
 # Singleton instance

@@ -11,8 +11,9 @@ from typing import Optional
 from app.core.database import get_db
 from app.core.config import settings
 from app.services.scheduler import scheduler_service
-from app.services.auth_service import auth_service
+from app.services.auth_service import auth_service, api_token_has_permission
 from app.services import webhook_log_service as webhook_logs
+from app.services.tenant_scoping import member_tenant_ids
 from app.models.schemas import Workflow
 
 router = APIRouter()
@@ -284,16 +285,24 @@ async def external_trigger(
 
     # Validate API key against stored tokens if provided.
     # Findings #31 fix: verify with bcrypt via the shared indexed lookup
-    # (auth_service.verify_api_token) instead of comparing an unsalted SHA-256
+    # (auth_service.verify_api_token_record) instead of comparing an unsalted SHA-256
     # hash against the bcrypt-stored token_hash — the two can never match, which
-    # made this endpoint return 401 for every request (valid or not). verify_api_token
-    # also handles expiry (tz-aware) and returns None for unknown/inactive tokens.
+    # made this endpoint return 401 for every request (valid or not). The lookup
+    # also handles expiry (tz-aware) and rejects tokens of inactive users.
+    # Second review H1: the token must carry the 'workflow_trigger' permission.
+    # Previously any valid token could trigger any active workflow in any tenant.
     # Never log the key itself.
     try:
         if x_api_key:
-            user = await auth_service.verify_api_token(db, x_api_key)
-            if user is None:
+            record = await auth_service.verify_api_token_record(db, x_api_key)
+            if record is None:
                 raise HTTPException(status_code=401, detail="Invalid API key")
+            user, api_token = record
+            if not api_token_has_permission(api_token, "workflow_trigger"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="API token lacks 'workflow_trigger' permission",
+                )
         else:
             raise HTTPException(status_code=401, detail="Missing X-Api-Key header")
     except HTTPException as e:
@@ -312,6 +321,14 @@ async def external_trigger(
 
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow not found or inactive")
+
+        # Second review H1: tenant isolation. The workflow must belong to a tenant
+        # the token owner is a member of. Cross-tenant attempts return the same 404
+        # as an unknown workflow so workflow ids in other tenants are not revealed.
+        if workflow.tenant_id is not None:
+            allowed_tenants = await member_tenant_ids(db, user)
+            if workflow.tenant_id not in allowed_tenants:
+                raise HTTPException(status_code=404, detail="Workflow not found or inactive")
 
         # Trigger the workflow via scheduler
         run = await scheduler_service.trigger_external_api(workflow_id, input_data, x_api_key)
