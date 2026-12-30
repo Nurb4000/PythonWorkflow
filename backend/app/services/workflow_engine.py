@@ -1716,16 +1716,24 @@ class WorkflowEngine:
             if executor is None:
                 results.append({
                     "step_id": step.id, "step_type": step.step_type,
-                    "status": "skipped", "detail": "no executor registered",
+                    "status": "skipped", "compensated": False,
+                    "detail": "no executor registered",
                 })
                 continue
             try:
                 detail = await executor.compensate(
                     rec["input_data"], rec["step_definition"], rec["output_data"], db=db,
                 )
+                # Engine item 8: only report "compensated" when the executor
+                # really undid something. Executors without compensate() return
+                # {"compensated": False, "note": "no-op"}; the old code still
+                # logged those as "compensated", which hid that nothing was undone.
+                was_compensated = isinstance(detail, dict) and detail.get("compensated") is True
                 results.append({
                     "step_id": step.id, "step_type": step.step_type,
-                    "status": "compensated", "detail": detail,
+                    "status": "compensated" if was_compensated else "not_compensable",
+                    "compensated": was_compensated,
+                    "detail": detail,
                 })
             except Exception as e:  # pragma: no cover - defensive; never abort other comps
                 logger.error(
@@ -1734,7 +1742,8 @@ class WorkflowEngine:
                 )
                 results.append({
                     "step_id": step.id, "step_type": step.step_type,
-                    "status": "failed", "detail": f"{type(e).__name__}: {e}",
+                    "status": "failed", "compensated": False,
+                    "detail": f"{type(e).__name__}: {e}",
                 })
 
         await db.commit()
@@ -2083,9 +2092,9 @@ class WorkflowEngine:
 
         async def handle_ready(succ):
             """Called when ``succ``'s predecessor counter has just hit zero."""
-            # Engine item 3: "waiting" (open human step) must also stop the
-            # scheduler; before, sibling branches kept starting after a pause.
-            if ctx.status in ("waiting", "paused", "cancelled", "timeout"):
+            # Engine items 3/8: "waiting" (open human step) and "failed" (a
+            # sibling failed and compensation is running) stop the scheduler.
+            if ctx.status in ("waiting", "paused", "cancelled", "timeout", "failed"):
                 return
             if succ in resolved or executed[succ] or counter[succ] != 0:
                 return
@@ -2116,6 +2125,19 @@ class WorkflowEngine:
                 if counter[succ] == 0:
                     await handle_ready(succ)
 
+        async def cancel_siblings():
+            """Cancel every other running branch task (engine item 8).
+
+            Called before compensation runs so a sibling branch that is still in
+            flight cannot keep sending side effects or commit after compensation.
+            """
+            me = asyncio.current_task()
+            victims = [t for t in tasks.values() if t is not me and not t.done()]
+            for t in victims:
+                t.cancel()
+            if victims:
+                await asyncio.gather(*victims, return_exceptions=True)
+
         async def dag_step(step_id):
             """Execute a single node of the DAG (one asyncio task). Runs concurrently
             with sibling nodes on its OWN database session, so concurrent commits can't
@@ -2142,9 +2164,9 @@ class WorkflowEngine:
                 if ctrl in ("paused", "cancelled", "timeout"):
                     ctx.status = ctrl
                     return
-                # Engine item 3: once any node paused on an open human task,
-                # do not start further nodes of this run.
-                if ctx.status in ("waiting", "paused", "cancelled", "timeout"):
+                # Engine items 3/8: do not start further nodes once the run is
+                # waiting on a human task, failed or compensating.
+                if ctx.status in ("waiting", "paused", "cancelled", "timeout", "failed"):
                     return
 
                 # Resume-aware: a step already in a terminal state is resolved without
@@ -2177,20 +2199,37 @@ class WorkflowEngine:
                 # ctx.input_data before releasing it).
                 instance.input_data = {**(instance.input_data or {}), **ctx.input_data, "_workflow_run_id": ctx.id}
 
-                outcome = await self._execute_single_step(
-                    tdb, ctx, instance, step,
-                    allowed_failure_targets=set(instance_lookup) - {step_id},
-                )
+                try:
+                    outcome = await self._execute_single_step(
+                        tdb, ctx, instance, step,
+                        allowed_failure_targets=set(instance_lookup) - {step_id},
+                    )
+                except asyncio.CancelledError:
+                    # Engine item 8: a sibling branch failed and cancelled us. Put
+                    # this step back to pending so it is not left stuck as running.
+                    try:
+                        await tdb.rollback()
+                        fresh = await tdb.get(StepInstance, instance_id)
+                        if fresh is not None and fresh.status == "running":
+                            fresh.status = "pending"
+                            fresh.error_message = "Interrupted by sibling branch failure"
+                            fresh.retry_count = 0
+                            await tdb.commit()
+                    except Exception:
+                        pass
+                    raise
                 if outcome.status in ("paused", "cancelled", "timeout"):
                     # Human task / pause request / cancellation / timeout: stop.
                     # No compensation (the step itself did not complete).
                     return
                 if outcome.status == "failed":
-                    # G6: a step failed — compensate every step that completed before it
-                    # (reverse order). The failure already set ctx.status; guard with
-                    # ctx.compensating so compensation runs once even if siblings also fail.
+                    # G6: a step failed — stop sibling branches first, then compensate
+                    # every step that completed before it (reverse order). The failure
+                    # already set ctx.status; guard with ctx.compensating so
+                    # compensation runs once even if siblings also fail.
                     if not ctx.compensating:
                         ctx.compensating = True
+                        await cancel_siblings()
                         await self._run_compensations(tdb, ctx, ctx.comp_log)
                     return
                 if outcome.handled and outcome.failure_target is not None:
