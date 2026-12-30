@@ -4,10 +4,13 @@ Instant Workflow - Main Application
 import asyncio
 import json
 import logging
+import secrets
 import uuid
+from typing import Optional
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -15,7 +18,7 @@ from app.middleware.active_tenant import ActiveTenantMiddleware
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
-from app.core.database import init_db, close_db, async_session_factory, engine
+from app.core.database import init_db, close_db, async_session_factory, engine, get_db
 from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, report_dashboards, scheduled_reports, ldap, oidc, saml, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
 from app.api import privacy
 from app.services.scheduler import scheduler_service
@@ -713,13 +716,37 @@ async def readiness():
     return {"status": "ready"}
 
 
+_metrics_bearer = HTTPBearer(auto_error=False)
+
+
 @app.get("/metrics", tags=["observability"])
-async def metrics():
+async def metrics(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_metrics_bearer),
+    db: AsyncSession = Depends(get_db),
+):
     """Prometheus text-exposition endpoint (T3.1).
 
     Returns in-process request counters, latency histogram, active-request gauge, uptime
     and an app_info constant. See app/services/metrics.py for the registry.
+
+    Second review: not anonymous. Access is allowed when the request carries the
+    configured METRICS_TOKEN ("Authorization: Bearer <token>") or a logged-in
+    admin/developer access token. Otherwise 401 (no token) or 403 (not a developer).
     """
     from fastapi.responses import PlainTextResponse
+
+    supplied = credentials.credentials if credentials is not None else None
+    expected = (settings.metrics_token or "").strip()
+    authorized = bool(expected and supplied and secrets.compare_digest(supplied, expected))
+    if not authorized:
+        if not supplied:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        user = await auth.get_current_user(token=supplied, db=db)
+        if not (auth.has_role(user, "admin") or auth.has_role(user, "developer")):
+            raise HTTPException(status_code=403, detail="Developer access required")
 
     return PlainTextResponse(metrics_registry.render(), media_type="text/version=0.0.4")

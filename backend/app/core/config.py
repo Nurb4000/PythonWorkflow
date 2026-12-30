@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     # is used only if it is listed in cors_origins; otherwise the API host is
     # used. Set this in production (e.g. https://workflow.example.com).
     frontend_url: str = ""
+
+    # Second review security items:
+    #   * metrics_token: bearer token for Prometheus scraping of GET /metrics.
+    #     When set, a request with "Authorization: Bearer <token>" can read the
+    #     metrics without a user account. When empty, /metrics requires a logged-in
+    #     admin or developer (JWT). It is never anonymous.
+    #   * allow_self_registration: set to false to close POST /auth/register. Admin
+    #     user creation through /auth/users is not affected.
+    metrics_token: Optional[str] = None
+    allow_self_registration: bool = True
     
     # AI / llama.cpp
     llama_cpp_url: str = "http://localhost:8081"
@@ -96,7 +106,12 @@ class Settings(BaseSettings):
     #     the backend directly. 'testclient' is the Starlette TestClient peer host, used
     #     by the suite; a real TCP peer can never report it, so including it is safe.
     #     Tighten to nginx's address in public deployments.
-    trusted_proxies: str = "127.0.0.1,::1,testclient,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,10.0.0.0/8,192.168.0.0/16"
+    #     Second review: the default no longer trusts all RFC1918 LAN ranges
+    #     (10/8, 192.168/16); any LAN host could then spoof X-Forwarded-For and
+    #     bypass per-IP limits. It keeps loopback, the Docker bridge ranges that
+    #     the bundled compose nginx uses, and the TestClient peer name. Add your
+    #     reverse-proxy network through TRUSTED_PROXIES when it is not one of these.
+    trusted_proxies: str = "127.0.0.1,::1,testclient,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16"
     #   * redis_url: connection string for rate_limiter_backend="redis" (e.g.
     #     redis://localhost:6379/0). Optional dependency; unused unless backend="redis".
     redis_url: Optional[str] = None

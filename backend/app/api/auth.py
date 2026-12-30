@@ -969,6 +969,10 @@ async def register(
             status_code=422, detail="username, email and password are required"
         )
 
+    # Second review security item: operators can close open self-registration.
+    if not settings.allow_self_registration:
+        raise HTTPException(status_code=403, detail="Self-registration is disabled")
+
     # Second review security item: bound open self-registration per client IP.
     client = getattr(request, "client", None)
     reg_ip = getattr(client, "host", None) or "unknown"

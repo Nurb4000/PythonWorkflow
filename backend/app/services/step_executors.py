@@ -83,6 +83,12 @@ def _is_private_ip(ip) -> bool:
         return True
     if ip.is_link_local:
         return True
+    # Second review: multicast (224.0.0.0/4, ff00::/8) and unspecified addresses
+    # are not private by the flags above on all Python versions; block them too.
+    if ip.is_multicast:
+        return True
+    if ip.is_unspecified:
+        return True
     return False
 
 

@@ -135,8 +135,12 @@ def test_liveness_returns_200(client):
     assert resp.json() == {"status": "ok"}
 
 
-def test_metrics_returns_200_with_prometheus_body(client):
-    resp = client.get("/metrics")
+def test_metrics_returns_200_with_prometheus_body(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "metrics_token", "test-metrics-token")
+    headers = {"Authorization": "Bearer test-metrics-token"}
+    resp = client.get("/metrics", headers=headers)
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/")
     body = resp.text
@@ -145,15 +149,50 @@ def test_metrics_returns_200_with_prometheus_body(client):
     assert "app_uptime_seconds" in body
     client.get("/openapi.json")
     assert 'http_requests_total{method="GET",path="/openapi.json"' in client.get(
-        "/metrics"
+        "/metrics", headers=headers
     ).text
 
 
-def test_metrics_records_a_prior_request(client):
+def test_metrics_requires_auth(client, monkeypatch):
+    """Second review: /metrics is not anonymous (401 without a token, 401 on wrong)."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "metrics_token", "test-metrics-token")
+    assert client.get("/metrics").status_code == 401
+    wrong = client.get("/metrics", headers={"Authorization": "Bearer wrong-token"})
+    assert wrong.status_code == 401
+
+
+def test_metrics_allows_developer_token_but_not_plain_user(client, monkeypatch):
+    import types
+    import app.api.auth as auth_module
+    from app.core.config import settings
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(settings, "metrics_token", None)
+
+    async def fake_user(token, db):
+        if token == "dev-token":
+            return types.SimpleNamespace(role="user", roles=["developer"])
+        if token == "user-token":
+            return types.SimpleNamespace(role="user", roles=[])
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
+
+    monkeypatch.setattr(auth_module, "get_current_user", fake_user)
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers={"Authorization": "Bearer user-token"}).status_code == 403
+    assert client.get("/metrics", headers={"Authorization": "Bearer dev-token"}).status_code == 200
+
+
+def test_metrics_records_a_prior_request(client, monkeypatch):
     """A non-excluded request must show up in the counters on the next /metrics call."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "metrics_token", "test-metrics-token")
+    headers = {"Authorization": "Bearer test-metrics-token"}
     # Prime one tracked request (path is not in the excluded set).
     client.get("/openapi.json")
-    body = client.get("/metrics").text
+    body = client.get("/metrics", headers=headers).text
     assert 'http_requests_total{method="GET",path="/openapi.json"' in body
 
 

@@ -317,7 +317,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f backend
 
 ### Metrics
 
-Scrape `/metrics` with Prometheus. Useful dashboards:
+`GET /metrics` is not anonymous. Set `METRICS_TOKEN` and configure Prometheus with
+`authorization: { credentials: <token> }` (sent as `Authorization: Bearer <token>`),
+or scrape it with a logged-in admin/developer access token. Useful dashboards:
 - Request latency and error rates
 - Workflow run success/failure rates
 - Database query performance

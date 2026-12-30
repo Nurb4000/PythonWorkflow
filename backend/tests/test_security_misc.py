@@ -311,3 +311,40 @@ async def test_readiness_hides_raw_database_error(monkeypatch):
     body = _json.loads(resp.body)
     assert body["detail"] == "database unavailable"
     assert "secret" not in _json.dumps(body)
+
+
+# --------------------------------------------------------------------------- #
+# Self-registration switch, trusted proxies default, SSRF multicast
+# --------------------------------------------------------------------------- #
+@pytest.mark.asyncio
+async def test_self_registration_can_be_disabled(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "allow_self_registration", False)
+    req = _FakeRequest()
+    with pytest.raises(HTTPException) as exc:
+        await register_endpoint(
+            req, username="closed", email="closed@test.local", password="StrongPass123!"
+        )
+    assert exc.value.status_code == 403
+    assert "disabled" in exc.value.detail.lower()
+
+
+def test_trusted_proxies_default_excludes_generic_lan_ranges():
+    from app.core.config import Settings
+
+    default = Settings.model_fields["trusted_proxies"].default
+    parts = {p.strip() for p in default.split(",")}
+    assert "10.0.0.0/8" not in parts
+    assert "192.168.0.0/16" not in parts
+    assert {"127.0.0.1", "::1", "testclient"} <= parts
+
+
+def test_ssrf_blocks_multicast_and_unspecified():
+    import ipaddress
+    from app.services.step_executors import _is_private_ip, _is_safe_url
+
+    for addr in ("224.0.0.1", "239.255.255.250", "ff02::1", "0.0.0.0", "::"):
+        assert _is_private_ip(ipaddress.ip_address(addr)) is True, addr
+    assert _is_safe_url("http://224.0.0.1/") is False
+    assert _is_safe_url("http://[ff02::1]/") is False
