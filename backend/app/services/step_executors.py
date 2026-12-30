@@ -172,8 +172,15 @@ class APICallExecutor(BaseExecutor):
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         method = step_definition.get("method", "GET").upper()
         url = step_definition.get("url", "")
-        headers = step_definition.get("headers", {})
+        # Engine item 11: work on a copy. headers.update(input_data) used to
+        # mutate step_definition["headers"] in place (persisting input values
+        # such as tokens into the stored step definition).
+        headers = dict(step_definition.get("headers") or {})
         body = step_definition.get("body")
+        # Engine item 11: HTTP 4xx/5xx is a step failure by default so retries,
+        # on-failure routes and try_catch can handle it. Set fail_on_error=false
+        # in the step definition to keep the old "always success" behaviour.
+        fail_on_error = step_definition.get("fail_on_error", True)
         
         # P6.1: SSRF protection - block private/loopback URLs
         if not self._is_safe_url(url):
@@ -194,16 +201,25 @@ class APICallExecutor(BaseExecutor):
                     json=body,
                     timeout=30.0
                 )
-                
-                return {
-                    "status_code": response.status_code,
-                    "headers": dict(response.headers),
-                    "body": response.json() if _is_json_response(response) else response.text,
-                    "executed_at": datetime.utcnow().isoformat()
-                }
             except Exception as e:
                 logger.error(f"API call failed: {str(e)}")
                 raise ValueError(f"API call failed: {str(e)}")
+
+            if fail_on_error and response.status_code >= 400:
+                snippet = (response.text or "")[:300]
+                logger.error(
+                    "API call failed with HTTP %s: %s", response.status_code, snippet
+                )
+                raise ValueError(
+                    f"API call failed with HTTP {response.status_code}: {snippet}"
+                )
+
+            return {
+                "status_code": response.status_code,
+                "headers": dict(response.headers),
+                "body": response.json() if _is_json_response(response) else response.text,
+                "executed_at": datetime.utcnow().isoformat()
+            }
 
     async def compensate(
         self,
