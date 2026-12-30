@@ -131,6 +131,11 @@ async def test_invalid_execution_mode_fails_before_trigger(db_session, monkeypat
 async def test_async_launch_error_fails_parent_step(db_session, monkeypatch):
     from app.services import workflow_engine as we_module
 
+    # Engine item 9 validates the target workflow exists/active before calling
+    # trigger_workflow, so seed a real active workflow and let the mocked
+    # trigger fail at launch time.
+    wf, _ = await _seed_child(db_session, name="async-launch-error")
+
     async def failing_trigger(*args, **kwargs):
         raise ValueError("workflow is inactive")
 
@@ -140,7 +145,7 @@ async def test_async_launch_error_fails_parent_step(db_session, monkeypatch):
         await SubWorkflowExecutor().execute(
             input_data={},
             step_definition={
-                "workflow_id": 1,
+                "workflow_id": wf.id,
                 "execution_mode": "async",
                 "input_data": {},
             },

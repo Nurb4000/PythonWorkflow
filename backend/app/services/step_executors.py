@@ -2493,6 +2493,19 @@ class LoopExecutor(BaseExecutor):
 
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any],
                         db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+        # Engine item 9: a loop whose inner step is another loop recursed until
+        # RecursionError. Count nesting through input_data["_loop_depth"] and
+        # fail with a clear error at the limit.
+        try:
+            loop_depth = int((input_data or {}).get("_loop_depth", 0) or 0)
+        except (TypeError, ValueError):
+            loop_depth = 0
+        if loop_depth >= MAX_LOOP_DEPTH:
+            raise ValueError(
+                f"Loop nesting too deep: depth {loop_depth + 1} exceeds the "
+                f"maximum of {MAX_LOOP_DEPTH}"
+            )
+
         item_key = step_definition.get("item_key", "item")
         index_key = step_definition.get("index_key", "index")
         max_items = step_definition.get("max_items")
@@ -2528,7 +2541,10 @@ class LoopExecutor(BaseExecutor):
         # --- Run one item -----------------------------------------------------------
         async def run_one(i: int) -> Dict[str, Any]:
             item = collection[i]
-            item_input = {**(input_data or {}), item_key: item, index_key: i}
+            item_input = {
+                **(input_data or {}), item_key: item, index_key: i,
+                "_loop_depth": loop_depth + 1,
+            }
             if break_condition:
                 if workflow_engine._evaluate_condition(break_condition, item_input):
                     return {"index": i, "item": item, "output": None, "broken": True}
@@ -2826,6 +2842,12 @@ class TryCatchExecutor(BaseExecutor):
         return results
 
 
+# Engine item 9: nesting limits so A -> B -> A and self-referential loops fail
+# with a clear error instead of creating runs or recursing without bound.
+MAX_SUBWORKFLOW_DEPTH = 5
+MAX_LOOP_DEPTH = 5
+
+
 class SubWorkflowExecutor(BaseExecutor):
     """B3/G8: sub-workflow invocation (call/wait/merge, or fire-and-forget).
 
@@ -2873,6 +2895,69 @@ class SubWorkflowExecutor(BaseExecutor):
                 f"sub_workflow execution_mode must be 'sync' or 'async', got {execution_mode!r}"
             )
 
+        # Engine item 9: validate the target workflow before creating any run.
+        # Checked here (before trigger_workflow) so a cycle, too-deep nesting or
+        # cross-tenant target fails the parent step instead of spawning runs.
+        try:
+            target_workflow_id = int(workflow_id)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"sub_workflow 'workflow_id' must be an integer, got {workflow_id!r}"
+            ) from None
+
+        parent_run_id = input_data.get("_workflow_run_id")
+        child_depth: Optional[int] = None
+        if db is not None:
+            from app.models.schemas import Workflow as WorkflowModel
+            from app.models.schemas import WorkflowRun as WorkflowRunModel
+
+            target_wf = await db.get(WorkflowModel, target_workflow_id)
+            if target_wf is None:
+                raise ValueError(f"Sub-workflow {target_workflow_id} not found")
+            if not target_wf.is_active:
+                raise ValueError(f"Sub-workflow {target_workflow_id} is not active")
+
+            parent_run = None
+            if parent_run_id is not None:
+                try:
+                    parent_run = await db.get(WorkflowRunModel, int(parent_run_id))
+                except (TypeError, ValueError):
+                    parent_run = None
+            if parent_run is not None:
+                if target_wf.tenant_id != parent_run.tenant_id:
+                    raise ValueError(
+                        f"Sub-workflow {target_workflow_id} belongs to a different tenant"
+                    )
+                # Walk the parent chain: reject a cycle (A -> B -> A) and cap depth.
+                seen_runs: Set[int] = set()
+                cur = parent_run
+                chain_length = 0
+                while cur is not None and cur.id not in seen_runs:
+                    seen_runs.add(cur.id)
+                    if cur.workflow_id == target_workflow_id:
+                        raise ValueError(
+                            f"Sub-workflow cycle detected: workflow {target_workflow_id} "
+                            "is already an ancestor of this run"
+                        )
+                    chain_length += 1
+                    if chain_length > MAX_SUBWORKFLOW_DEPTH + 2:
+                        break
+                    parent_pid = (cur.custom_data or {}).get("parent_run_id")
+                    if parent_pid is None:
+                        cur = None
+                    else:
+                        try:
+                            cur = await db.get(WorkflowRunModel, int(parent_pid))
+                        except (TypeError, ValueError):
+                            cur = None
+                recorded_depth = int((parent_run.custom_data or {}).get("sub_workflow_depth", 0) or 0)
+                child_depth = max(chain_length, recorded_depth + 1)
+                if child_depth > MAX_SUBWORKFLOW_DEPTH:
+                    raise ValueError(
+                        f"Sub-workflow nesting too deep: depth {child_depth} exceeds "
+                        f"the maximum of {MAX_SUBWORKFLOW_DEPTH}"
+                    )
+
         # Interpolate input data
         raw_input = step_definition.get("input_data", {})
         resolved_input = self._interpolate_input(raw_input, input_data)
@@ -2903,6 +2988,8 @@ class SubWorkflowExecutor(BaseExecutor):
                 sub_run.custom_data["parent_run_id"] = int(parent_run_id)
                 sub_run.custom_data["parent_step_id"] = input_data.get("_workflow_step_id")
                 sub_run.custom_data["execution_mode"] = execution_mode
+                if child_depth is not None:
+                    sub_run.custom_data["sub_workflow_depth"] = child_depth
                 await db.commit()
             except Exception:
                 logger.warning(
