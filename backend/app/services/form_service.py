@@ -134,8 +134,14 @@ class FormService:
         }
     
     async def submit_form(self, db: AsyncSession, form_id: int, data: Dict[str, Any],
-                         user_id: Optional[int] = None) -> FormSubmission:
-        """Submit data to a form"""
+                         user_id: Optional[int] = None,
+                         commit: bool = True) -> FormSubmission:
+        """Submit data to a form.
+
+        ``commit=False`` leaves the transaction open so workflow steps can keep
+        the submission in the step's own session/transaction (low finding:
+        FormExecutor committed on its own session outside the step).
+        """
 
         # Get form and validate data against schema
         stmt = select(Form).where(Form.id == form_id, Form.is_active == True, Form.is_published == True)
@@ -204,8 +210,11 @@ class FormService:
         )
 
         db.add(submission)
-        await db.commit()
-        await db.refresh(submission)
+        if commit:
+            await db.commit()
+            await db.refresh(submission)
+        else:
+            await db.flush()
 
         logger.info(f"Form submission: {form.name} (ID: {submission.id})")
         return submission

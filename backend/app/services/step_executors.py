@@ -702,19 +702,33 @@ class FormExecutor(BaseExecutor):
         form_id = step_definition.get("form_id")
         if not form_id:
             raise ValueError("Form step requires a 'form_id'")
-        
+
         # Try to get existing submission for this form
         from app.services.form_service import form_service
         from app.core.database import async_session_factory
-        
+
         # Engine item 7: only reuse a submission created by THIS workflow run.
         # Before, get_submissions(limit=1) picked the newest submission of the
         # form from any user/run/tenant, so a shared form leaked data across runs.
         run_id = input_data.get("_workflow_run_id")
 
-        async with async_session_factory() as db:
+        # Low finding: use the step's session when the engine passes one. Before,
+        # this opened its own session (and form_service.submit_form committed it),
+        # so a submission survived even when the step transaction rolled back and
+        # a retried step could submit twice.
+        session = db
+        owned_cm = None
+        if session is None:
+            owned_cm = async_session_factory()
+            if hasattr(owned_cm, "__aenter__"):
+                session = await owned_cm.__aenter__()
+            else:
+                session = owned_cm
+        owns_session = owned_cm is not None and hasattr(owned_cm, "__aenter__")
+
+        try:
             # Get the form
-            form = await form_service.get_form(db, form_id)
+            form = await form_service.get_form(session, form_id)
             if not form:
                 raise ValueError(f"Form {form_id} not found")
 
@@ -723,7 +737,7 @@ class FormExecutor(BaseExecutor):
             submissions = []
             if run_id is not None:
                 submissions = await form_service.get_submissions(
-                    db, form_id, limit=1, run_id=int(run_id)
+                    session, form_id, limit=1, run_id=int(run_id)
                 )
 
             if submissions:
@@ -735,7 +749,7 @@ class FormExecutor(BaseExecutor):
                 # Filter input_data to only include form fields
                 schema = form.schema_json or {}
                 properties = schema.get("properties", {})
-                
+
                 filtered_data = {}
                 for field_name, field_def in properties.items():
                     if field_name in input_data:
@@ -750,13 +764,23 @@ class FormExecutor(BaseExecutor):
                             filtered_data[field_name] = value
                         else:
                             filtered_data[field_name] = str(value) if value is not None else ""
-                
-                submission = await form_service.submit_form(db, form_id, filtered_data)
+
+                # With the caller's session, leave the commit to the engine so
+                # the submission is part of the step's transaction.
+                submission = await form_service.submit_form(
+                    session, form_id, filtered_data, commit=(db is None)
+                )
                 if run_id is not None:
                     submission.workflow_run_id = int(run_id)
-                    await db.commit()
+                    if db is not None:
+                        await session.flush()
+                    else:
+                        await session.commit()
                 submission_data = submission.data
-        
+        finally:
+            if owns_session:
+                await owned_cm.__aexit__(None, None, None)
+
         return {
             "form_id": form_id,
             "submission_id": submission.id,
@@ -1641,7 +1665,15 @@ class TransformExecutor(BaseExecutor):
             raise ValueError("rename 'fields' must be an object of {old: new}")
         result = {}
         for key, value in data.items():
-            result[mapping.get(key, key)] = value
+            new_key = mapping.get(key, key)
+            if new_key in result:
+                # Low finding: silently overwrote the earlier value, dropping
+                # data when two keys mapped to the same target.
+                raise ValueError(
+                    f"rename would overwrite existing key {new_key!r}; "
+                    f"target keys must be unique"
+                )
+            result[new_key] = value
         return result
 
     def _op_remove(self, data, op):
@@ -1711,11 +1743,20 @@ class TransformExecutor(BaseExecutor):
         result = []
         for left_rec in left:
             merged = dict(left_rec) if isinstance(left_rec, dict) else {"value": left_rec}
-            for right_rec in right_list:
-                if isinstance(right_rec, dict) and right_rec.get(on) == merged.get(on):
-                    merged.update(right_rec)
-                    break
-            result.append(merged)
+            matches = [
+                right_rec for right_rec in right_list
+                if isinstance(right_rec, dict) and right_rec.get(on) == merged.get(on)
+            ]
+            if not matches:
+                result.append(merged)
+                continue
+            # Low finding: join stopped at the first matching right record, so
+            # duplicate keys on the right were silently dropped. Emit one row
+            # per match (many-to-many), like a SQL join.
+            for right_rec in matches:
+                row = dict(merged)
+                row.update(right_rec)
+                result.append(row)
         new_data = dict(data)
         new_data[left_field] = result
         return new_data
@@ -2574,12 +2615,55 @@ class LoopExecutor(BaseExecutor):
 
         results: List[Dict[str, Any]] = []
         if concurrent and len(collection) > 1:
-            from asyncio import gather
-            gathered = await gather(*(run_one(i) for i in range(len(collection))))
-            for entry in gathered:
-                results.append(entry)
-                if entry.get("broken"):
-                    break
+            # Low finding: concurrent mode used an unbounded bare gather()
+            # (max_workers ignored), so one failing item did not stop the
+            # others and a break_condition only took effect after every item
+            # had already run. Now: bounded pool, cancel pending work on the
+            # first failure, and stop items after a break index.
+            workers = max(1, min(int(max_workers or 5), len(collection)))
+            sem = asyncio.Semaphore(workers)
+
+            async def _guarded(i: int) -> Dict[str, Any]:
+                async with sem:
+                    return await run_one(i)
+
+            tasks = {asyncio.ensure_future(_guarded(i)): i for i in range(len(collection))}
+            pending = set(tasks)
+            by_index: Dict[int, Dict[str, Any]] = {}
+            broken_at: Optional[int] = None
+            cancelled_tasks = []
+            try:
+                while pending:
+                    done, pending = await asyncio.wait(
+                        pending, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    for t in done:
+                        exc = t.exception()
+                        if exc is not None:
+                            raise exc
+                        idx = tasks[t]
+                        entry = t.result()
+                        by_index[idx] = entry
+                        if entry.get("broken") and (broken_at is None or idx < broken_at):
+                            broken_at = idx
+                            # Drop work that would only run after the break point.
+                            for p in list(pending):
+                                if tasks[p] > broken_at:
+                                    p.cancel()
+                                    pending.discard(p)
+                                    cancelled_tasks.append(p)
+            except BaseException:
+                for p in pending:
+                    p.cancel()
+                    cancelled_tasks.append(p)
+                pending.clear()
+                if cancelled_tasks:
+                    await asyncio.gather(*cancelled_tasks, return_exceptions=True)
+                raise
+            if cancelled_tasks:
+                await asyncio.gather(*cancelled_tasks, return_exceptions=True)
+            limit = broken_at if broken_at is not None else len(collection) - 1
+            results = [by_index[i] for i in range(limit + 1) if i in by_index]
         else:
             for i in range(len(collection)):
                 entry = await run_one(i)
