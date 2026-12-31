@@ -6,14 +6,16 @@
  */
 import React, { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import ReactFlow, {
-  Node,
-  Edge,
-  Controls,
+import {
+  ReactFlow,
   Background,
+  Controls,
   MiniMap,
   MarkerType,
-} from 'reactflow'
+  type Node,
+  type Edge,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
 import { cmdbApi } from '../services/api'
 import { useTranslation } from '../i18n'
 

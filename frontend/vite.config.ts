@@ -40,7 +40,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           // Split React Flow into its own chunk (large dependency)
-          reactflow: ['@xyflow/react', 'reactflow'],
+          reactflow: ['@xyflow/react'],
           // Split React Router into its own chunk
           reactRouter: ['react-router-dom'],
           // Split TanStack Query into its own chunk
