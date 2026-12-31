@@ -38,6 +38,7 @@ def test_lint_tools_are_pinned_in_dev_requirements():
     pins = _pins(_backend_file("requirements-dev.txt").read_text())
     assert pins["ruff"] == "0.17.8"
     assert pins["bandit"] == "1.9.4"
+    assert pins["pip-audit"] == "2.10.1"
 
 
 def test_ci_script_does_not_install_unpinned_tools():
@@ -54,6 +55,26 @@ def test_ci_script_builds_dev_image_and_runs_pinned_checks():
     assert "ruff check app/ --select E,F,W,I --ignore E501" in script
     assert "bandit -r app/ -ll --skip B101,B104" in script
     assert "command -v ruff" in script and "command -v bandit" in script
+
+
+def test_ci_script_runs_dependency_audits():
+    script = _repo_file("scripts/ci.sh").read_text()
+    assert "pip-audit -r requirements.txt" in script
+    assert "command -v pip-audit" in script
+    assert "npm audit --omit=dev --audit-level=high" in script
+
+
+def test_frontend_lock_uses_audited_packages():
+    import json
+
+    pkg = json.loads(_repo_file("frontend/package.json").read_text())
+    lock = json.loads(_repo_file("frontend/package-lock.json").read_text())
+    assert pkg["dependencies"]["react-router-dom"].lstrip("^") >= "7.18.8"
+    packages = lock["packages"]
+    # react-router 6.x has several high advisories; 7.18.8+ is fixed.
+    assert packages["node_modules/react-router"]["version"].startswith("7.")
+    follow = packages["node_modules/follow-redirects"]["version"]
+    assert tuple(int(p) for p in follow.split(".")[:3]) >= (1, 16, 3)
 
 
 def test_ci_script_has_no_remaining_unpinned_tool_install():

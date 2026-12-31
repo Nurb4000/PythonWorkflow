@@ -34,15 +34,17 @@ if [ "$RUN_BACKEND" = 1 ]; then
   # compose sets INSTALL_DEV=true so the dev image includes them.
   docker compose up -d --build postgres backend
 
-  echo "==> Backend lint and security scan"
-  # Ops #7: ruff and bandit are pinned in backend/requirements-dev.txt and baked
-  # into the dev image. No unpinned pip install from the network on each run.
+  echo "==> Backend lint, security scan and dependency audit"
+  # Ops #7: ruff, bandit and pip-audit are pinned in backend/requirements-dev.txt
+  # and baked into the dev image. No unpinned pip install from the network.
   docker compose run --rm --no-deps backend sh -c '
 set -e
 command -v ruff >/dev/null 2>&1 || { echo "ruff missing from backend image; run: docker compose build backend" >&2; exit 1; }
 command -v bandit >/dev/null 2>&1 || { echo "bandit missing from backend image; run: docker compose build backend" >&2; exit 1; }
+command -v pip-audit >/dev/null 2>&1 || { echo "pip-audit missing from backend image; run: docker compose build backend" >&2; exit 1; }
 ruff check app/ --select E,F,W,I --ignore E501
 bandit -r app/ -ll --skip B101,B104
+pip-audit -r requirements.txt
 '
 
   echo "==> Migrations from an empty database"
@@ -71,6 +73,7 @@ if [ "$RUN_FRONTEND" = 1 ]; then
   (
     cd frontend
     npm ci
+    npm audit --omit=dev --audit-level=high
     npx tsc --noEmit
     npm test
     npm run build

@@ -14,3 +14,4 @@ aiosqlite==0.20.0
 # gate does not pip-install unpinned tools from the network on every run.
 ruff==0.17.8
 bandit==1.9.4
+pip-audit==2.10.1
