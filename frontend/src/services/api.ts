@@ -265,6 +265,15 @@ export const adminApi = {
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
+// Where-used scan APIs (field references, inline-field scans and migration plan)
+export const whereUsedApi = {
+  listFields: () => api.get('/field-library/', { params: { page_size: 200 } }),
+  fieldReferences: (fieldId: number) => api.get(`/admin/where-used/field/${fieldId}`),
+  scanForms: (minUses: number) => api.get('/field-library/scan/forms', { params: { min_uses: minUses } }),
+  scanCiTypes: (minUses: number) => api.get('/field-library/scan/ci-types', { params: { min_uses: minUses } }),
+  migrationPlan: () => api.get('/field-library/migration-plan'),
+}
+
 // Scheduled report APIs (admin schedule management, run-now and history)
 export const scheduledReportApi = {
   listReports: () => api.get('/reports'),

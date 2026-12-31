@@ -106,6 +106,7 @@ Create → Active → Deprecated → Archived
 
 - **Admin:** `/admin/fields` — Full field manager
 - **Data Dictionary:** `/admin/dictionary` — Browse all canonical fields
+- **Where-Used & Migration Scans:** `/admin/where-used` — Field references, inline-field scans and migration plan
 - **Form Designer:** When adding a field, click "📚 Add from Library" to pick existing definitions
 - **CI Type Editor:** Same library picker for CI type field schemas
 
