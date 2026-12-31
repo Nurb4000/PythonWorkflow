@@ -192,16 +192,39 @@ async def lifespan(fastapi_app: FastAPI):
     from app.services.maintenance_mode import load_maintenance_mode
     async with async_session_factory() as db:
         await load_maintenance_mode(db)
-    await scheduler_service.initialize(async_session_factory)
     from app.services.sql_view_service import sql_view_service
     async with async_session_factory() as db:
         await sql_view_service.sync_views(db)
-    # T2.1: register cron jobs for every enabled scheduled report now that the
-    # scheduler is up (mirrors how workflow schedules are loaded in initialize()).
-    from app.api.scheduled_reports import register_all_schedules
-    async with async_session_factory() as db:
-        await register_all_schedules(db)
-    await scheduler_service.start_email_monitor()
+    # H5: exactly one worker owns the scheduler, scheduled reports, IMAP email
+    # monitor and marketplace demo seed. A Postgres advisory lock elects the
+    # owner; standbys take over if the owner exits or loses its lock. Before,
+    # every uvicorn worker ran all of these and duplicated runs/emails/seeds.
+    from app.services.scheduler_leader import scheduler_leader
+
+    async def _start_background_owner() -> None:
+        await scheduler_service.initialize(async_session_factory)
+        # T2.1: register cron jobs for every enabled scheduled report now that the
+        # scheduler is up (mirrors workflow schedules loaded in initialize()).
+        from app.api.scheduled_reports import register_all_schedules
+        async with async_session_factory() as db:
+            await register_all_schedules(db)
+        await scheduler_service.start_email_monitor()
+        asyncio.create_task(seed_marketplace_demos())
+
+    def _stop_background_owner() -> None:
+        try:
+            scheduler_service.stop()
+        except Exception:
+            logger.exception("Failed to stop scheduler after losing ownership")
+
+    scheduler_leader.configure(
+        on_become_owner=_start_background_owner,
+        on_lose_owner=_stop_background_owner,
+    )
+    if await scheduler_leader.start():
+        logger.info("This worker owns the scheduler, email monitor and demo seed")
+    else:
+        logger.info("Another worker owns background jobs; this worker is standing by")
     # E3/I7: Check migration version at startup (actually runs now)
     await _check_migrations()
     # Engine findings 1/2: runs left in running/pending by a crashed or
@@ -216,9 +239,9 @@ async def lifespan(fastapi_app: FastAPI):
             )
     except Exception:
         logger.exception("Failed to recover orphaned workflow runs at startup")
-    asyncio.create_task(seed_marketplace_demos())
     logger.info("Application started")
     yield
+    await scheduler_leader.stop()
     scheduler_service.stop()
     await close_db()
     logger.info("Application stopped")

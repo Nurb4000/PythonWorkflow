@@ -23,6 +23,20 @@ services:
       timeout: 5s
       retries: 5
 
+  # H5: shared Redis for the API rate limiter so limits are not multiplied by
+  # the number of backend workers. Internal only (no host port). The backend
+  # scheduler/IMAP monitor/demo seed have a single Postgres advisory-lock owner.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Backend with PostgreSQL
   backend:
     # H6: pass the repo-root .env into the container. The production image does
@@ -39,6 +53,8 @@ services:
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
       - DEBUG=False
       - PYTHONPATH=/app
+      - RATE_LIMITER_BACKEND=redis
+      - REDIS_URL=redis://redis:6379/0
     # Only the frontend is published; reach the API through its /api proxy.
     ports: !reset []
     # Run from the built image only: drop the dev source bind mounts from the base
@@ -46,11 +62,14 @@ services:
     volumes: !override
       - uploads_data:/app/uploads
       - backend_data:/app/backend_data
+    depends_on:
+      redis:
+        condition: service_healthy
     # Apply migrations, then serve (no auto-reload in production).
-    # H5: default to ONE worker. Each worker starts its own scheduler, IMAP
-    # monitor, demo seeder and in-memory rate limiter, so 4 workers ran scheduled
-    # runs, email triggers and demo seeds up to 4 times. Set BACKEND_WORKERS only
-    # after moving scheduler/email/rate limiting to a single owner or shared store.
+    # H5: background jobs (scheduler, IMAP monitor, demo seed) have a single
+    # Postgres advisory-lock owner across workers, and the rate limiter uses the
+    # shared Redis above. Keep the default at one worker; raise BACKEND_WORKERS
+    # when you need more request concurrency.
     command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BACKEND_WORKERS:-1}"
     restart: unless-stopped
 
@@ -61,3 +80,4 @@ volumes:
   postgres_data:
   uploads_data:
   backend_data:
+  redis_data:

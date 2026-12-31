@@ -83,9 +83,13 @@ The production compose override (`docker-compose.prod.yml`):
 - removes the host port mappings for Postgres and the backend (`ports: !reset []`)
 - runs the backend from the built image (drops the dev source bind mounts) with
   `alembic upgrade head` and `uvicorn --workers ${BACKEND_WORKERS:-1}` (no `--reload`).
-  The default is one worker because each worker starts its own scheduler, IMAP
-  monitor, demo seeder and in-memory rate limiter (H5). Raise `BACKEND_WORKERS`
-  only after moving those jobs to a single owner and setting `RATE_LIMITER_BACKEND=redis`.
+  Background jobs (scheduler, scheduled reports, IMAP monitor and the demo
+  seeder) have a single owner across workers: one worker takes a Postgres
+  advisory lock and standbys take over if the owner exits (H5). The override
+  also runs a Redis service and sets `RATE_LIMITER_BACKEND=redis` /
+  `REDIS_URL=redis://redis:6379/0`, so rate limits are shared by all workers
+  instead of multiplied by the worker count. Keep the default at one worker
+  unless you need more request concurrency.
 - passes the repo-root `.env` into the backend (`env_file`, optional). The image
   has no `.env` file, so settings such as `LOG_FORMAT`, `CORS_ORIGINS`,
   `RATE_LIMITER_BACKEND`, `SMTP_*`, `METRICS_TOKEN` and AI keys come from there.
@@ -276,11 +280,12 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
 
 - Workers: the production compose command runs
   `uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BACKEND_WORKERS:-1}`
-  (`uvicorn[standard]` is already in `backend/requirements.txt`). Keep it at 1
-  unless background jobs have a single owner: each worker runs the scheduler,
-  IMAP monitor, demo seeder and the default in-memory rate limiter (H5). For more
-  workers, set `RATE_LIMITER_BACKEND=redis` and `REDIS_URL`, and run the
-  scheduler/IMAP monitor in only one process or host.
+  (`uvicorn[standard]` is already in `backend/requirements.txt`). The scheduler,
+  scheduled reports, IMAP monitor and demo seeder have one Postgres advisory-lock
+  owner across workers; standbys take over if the owner stops (H5). The
+  production override runs Redis and sets `RATE_LIMITER_BACKEND=redis` and
+  `REDIS_URL` so rate limits are shared. If you run several backend hosts,
+  also point `SCHEDULER_JOB_STORE_URL` at PostgreSQL (see below).
 - Connection pooling is configured in `backend/app/core/database.py` (`pool_size=20`,
   `max_overflow=10`)
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared

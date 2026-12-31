@@ -22,6 +22,9 @@ greenlet==3.5.6
 # Scheduling
 apscheduler==3.10.4
 
+# H5: shared rate-limiter store for multi-worker production (RATE_LIMITER_BACKEND=redis).
+redis==5.3.1
+
 # Migrations
 alembic==1.13.1   # works; 1.20.1 available — supply-chain
 
