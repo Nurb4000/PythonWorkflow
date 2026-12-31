@@ -17,6 +17,13 @@ handling, and sub-workflows.
 - **Conditional Error Handling (M6)**: `on_failure_target_step_id` routes a failed step to a handler instead of failing the run (optional `on_failure_filter`, e.g. `data['error_type'] == 'ValueError'`), and the `try_catch` node wraps a group of nested steps with a catch subgraph and local compensation
 - **Async Sub-Workflow Handoff (G8)**: `sub_workflow` steps support `execution_mode: "async"` for fire-and-forget background jobs; the step returns the child run id immediately and does not wait for — or propagate — the child's outcome (sync remains the default)
 
+## Debugging and Test Cases
+
+Designers can step through a saved workflow with pinned input, breakpoints
+before or after steps, and inspect the simulated context at each step. Saved
+test cases hold input sets and expected outputs and run as regression checks.
+See [workflow-testing.md](workflows/workflow-testing.md).
+
 ## Durable Run Queue and Workers
 
 Workflow runs are stored as durable rows in `workflow_runs`. A background

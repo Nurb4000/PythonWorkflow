@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { confirmDialog } from '../components/AppDialogs'
 import { StepEditorPanel } from './workflowDesigner/StepEditorPanel'
+import { WorkflowTestingPanel } from './workflowDesigner/WorkflowTestingPanel'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -293,6 +294,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const [saveNodeError, setSaveNodeError] = useState('')
   const [saveNodeSuccess, setSaveNodeSuccess] = useState(false)
   const [showMyNodesPanel, setShowMyNodesPanel] = useState(false)
+  const [showTestingPanel, setShowTestingPanel] = useState(false)
 
   const buildGraph = useCallback((opts?: { instanceStatusMap?: Map<number, any>; graphData?: InspectorData['graph'] }) => {
     // In readOnly mode with inspector data, use graph steps; otherwise use draftSteps.
@@ -1576,6 +1578,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               <button className="btn btn-info" onClick={() => setShowMyNodesPanel(!showMyNodesPanel)}>
                 {showMyNodesPanel ? t('workflowDesigner.hideNodesButton') : t('workflowDesigner.myNodesButton')}
               </button>
+              <button className="btn btn-info" onClick={() => setShowTestingPanel(!showTestingPanel)}>
+                {t('workflowDesigner.testingButton')}
+              </button>
               <button className="btn btn-success" onClick={handleSave} disabled={saving || !isDirty}>
                 {saving ? t('workflowDesigner.saving') : t('workflowDesigner.saveWorkflow')}
               </button>
@@ -1708,6 +1713,19 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       {!readOnly && renderStepEditor()}
       {!readOnly && renderStartConfig()}
       {readOnly && renderInstanceDetailPanel()}
+
+      {/* Debug and test panel — edit mode only; uses the saved workflow */}
+      {!readOnly && showTestingPanel && (
+        <WorkflowTestingPanel
+          workflowId={workflowId}
+          steps={(((workflow as any)?.steps || []) as any[]).map((s: any) => ({
+            id: s.id,
+            title: s.title,
+            step_type: s.step_type,
+            position: s.position,
+          }))}
+        />
+      )}
 
       {/* My Nodes Library Panel — edit mode only */}
       {!readOnly && showMyNodesPanel && (

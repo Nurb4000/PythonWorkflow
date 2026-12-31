@@ -144,6 +144,28 @@ export const workflowApi = {
     api.post(`/workflows/${workflowId}/run`, data),
   dryRun: (workflowId: number, inputData?: any) =>
     api.post(`/workflows/${workflowId}/dry-run`, { input_data: inputData || {} }),
+  debugStart: (workflowId: number, data: any) =>
+    api.post(`/workflows/${workflowId}/debug/sessions`, data),
+  debugGet: (workflowId: number, sessionId: number) =>
+    api.get(`/workflows/${workflowId}/debug/sessions/${sessionId}`),
+  debugStep: (workflowId: number, sessionId: number, contextPatch?: any) =>
+    api.post(`/workflows/${workflowId}/debug/sessions/${sessionId}/step`, { context_patch: contextPatch || {} }),
+  debugContinue: (workflowId: number, sessionId: number) =>
+    api.post(`/workflows/${workflowId}/debug/sessions/${sessionId}/continue`),
+  debugStop: (workflowId: number, sessionId: number) =>
+    api.post(`/workflows/${workflowId}/debug/sessions/${sessionId}/stop`),
+  listTestCases: (workflowId: number) =>
+    api.get(`/workflows/${workflowId}/test-cases`),
+  createTestCase: (workflowId: number, data: any) =>
+    api.post(`/workflows/${workflowId}/test-cases`, data),
+  updateTestCase: (workflowId: number, caseId: number, data: any) =>
+    api.put(`/workflows/${workflowId}/test-cases/${caseId}`, data),
+  deleteTestCase: (workflowId: number, caseId: number) =>
+    api.delete(`/workflows/${workflowId}/test-cases/${caseId}`),
+  runTestCase: (workflowId: number, caseId: number) =>
+    api.post(`/workflows/${workflowId}/test-cases/${caseId}/run`),
+  runAllTestCases: (workflowId: number) =>
+    api.post(`/workflows/${workflowId}/test-cases/run`),
   // T1.2: workflow version history / restore (backend-only, now surfaced in UI)
   listVersions: (workflowId: number) => api.get(`/workflows/${workflowId}/versions`),
   getVersion: (workflowId: number, versionId: number) =>

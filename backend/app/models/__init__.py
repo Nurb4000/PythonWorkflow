@@ -30,6 +30,7 @@ from app.models.sql_views import SQLView
 from app.models.system_settings import SystemSetting
 from app.models.tenancy import Tenant
 from app.models.webhook_log import WebhookLog
+from app.models.workflow_testing import WorkflowDebugSession, WorkflowTestCase
 
 __all__ = [
     "AuditLog",
@@ -66,4 +67,6 @@ __all__ = [
     "SystemSetting",
     "Tenant",
     "WebhookLog",
+    "WorkflowDebugSession",
+    "WorkflowTestCase",
 ]

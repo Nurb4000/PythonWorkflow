@@ -57,6 +57,7 @@ from app.api import (
     where_used,
     workflow_import_export,
     workflow_runs,
+    workflow_testing,
     workflows,
 )
 from app.core.config import settings
@@ -443,6 +444,7 @@ app.add_middleware(MetricsMiddleware)
 
 # Include routers (nginx strips /api prefix, so backend routes exclude it)
 app.include_router(workflows.router, prefix="/workflows", tags=["workflows"])
+app.include_router(workflow_testing.router, prefix="/workflows", tags=["workflow-testing"])
 app.include_router(workflow_runs.router, prefix="/workflows/{workflow_id}/runs", tags=["workflow-runs"])
 app.include_router(workflow_runs.runs_router, tags=["workflow-runs"])
 app.include_router(admin.router, prefix="/admin", tags=["admin"])
