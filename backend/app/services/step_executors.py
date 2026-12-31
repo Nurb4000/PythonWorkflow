@@ -1033,7 +1033,8 @@ class FormExecutor(BaseExecutor):
                 # With the caller's session, leave the commit to the engine so
                 # the submission is part of the step's transaction.
                 submission = await form_service.submit_form(
-                    session, form_id, filtered_data, commit=(db is None)
+                    session, form_id, filtered_data, commit=(db is None),
+                    tenant_id=form.tenant_id,
                 )
                 if run_id is not None:
                     submission.workflow_run_id = int(run_id)

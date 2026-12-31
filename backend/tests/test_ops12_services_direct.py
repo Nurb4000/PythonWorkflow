@@ -16,6 +16,7 @@ import app.models  # noqa: F401 -- register all models
 import pytest
 import pytest_asyncio
 from app.api import bulk_operations as bulk_api
+from app.api import forms as forms_api
 from app.api import where_used as where_used_api
 from app.core.database import Base
 from app.models.auth import User
@@ -30,6 +31,7 @@ from app.services.field_library_service import (
     resolve_field_ref,
     resolve_schema_refs,
 )
+from app.services.form_service import form_service
 from app.services.promotion_service import promotion_service
 from app.services.where_used_service import where_used_service
 from app.services.workflow_version_service import (
@@ -613,3 +615,46 @@ async def test_bulk_operations_scope_updates_to_caller_tenant(ctx):
         await s.refresh(ctx.globex_type)
         assert ctx.acme_type1.is_active is True
         assert ctx.globex_type.is_active is False
+
+
+@pytest.mark.asyncio
+async def test_form_submit_resolves_field_refs_with_caller_tenant(ctx):
+    """Caller path: form submission uses the caller's tenant for $ref lookup."""
+    async with ctx.session_factory() as s:
+        form = Form(
+            tenant_id=ctx.globex.id, name="Ref Form",
+            schema_json={
+                "type": "object",
+                "properties": {"cost_center": {"$ref": "field:cost_center"}},
+                "required": [],
+            },
+            is_active=True, is_published=True, created_by=ctx.globex_admin.id,
+        )
+        s.add(form)
+        await s.commit()
+        await s.refresh(form)
+
+        # Globex caller: Acme's cost_center (type select) is not visible, so
+        # the $ref stays unresolved and an integer value passes validation.
+        ok = await forms_api.submit_form(
+            form_id=form.id, data={"cost_center": 123},
+            current_user=ctx.globex_admin, db=s,
+        )
+        assert ok["form_id"] == form.id
+        assert ok["status"] == "submitted"
+
+        # Service fallback: no tenant_id -> use the form's tenant (Globex).
+        submission = await form_service.submit_form(
+            s, form.id, {"cost_center": 456}, user_id=ctx.globex_admin.id
+        )
+        assert submission.id is not None
+
+        # Acme caller: the field resolves to type select, so an integer value
+        # is rejected by the resolved schema.
+        with pytest.raises(HTTPException) as exc:
+            await forms_api.submit_form(
+                form_id=form.id, data={"cost_center": 123},
+                current_user=ctx.acme_admin, db=s,
+            )
+        assert exc.value.status_code == 400
+        assert "must be a string" in exc.value.detail

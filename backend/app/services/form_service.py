@@ -134,7 +134,8 @@ class FormService:
 
     async def submit_form(self, db: AsyncSession, form_id: int, data: Dict[str, Any],
                          user_id: Optional[int] = None,
-                         commit: bool = True) -> FormSubmission:
+                         commit: bool = True,
+                         tenant_id: Optional[int] = None) -> FormSubmission:
         """Submit data to a form.
 
         ``commit=False`` leaves the transaction open so workflow steps can keep
@@ -165,7 +166,13 @@ class FormService:
                 get_field_definitions_map,
                 resolve_schema_refs,
             )
-            field_defs = await get_field_definitions_map(db, ref_keys)
+            # Scope field library lookup to the caller's tenant. Fall back to
+            # the form's own tenant when the caller did not pass one (for
+            # example a run step with no user context).
+            field_tenant_id = tenant_id if tenant_id is not None else form.tenant_id
+            field_defs = await get_field_definitions_map(
+                db, ref_keys, tenant_id=field_tenant_id
+            )
             schema = resolve_schema_refs(schema, field_defs)
             form.schema_json = schema  # Update for validation
 

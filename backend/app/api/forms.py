@@ -17,7 +17,7 @@ from app.models.auth import User
 from app.models.forms import FormUpload
 from app.models.schemas import Task, WorkflowRun
 from app.services.form_service import form_service
-from app.services.tenant_scoping import resolve_creation_tenant_id
+from app.services.tenant_scoping import current_tenant_id, resolve_creation_tenant_id
 
 router = APIRouter()
 
@@ -577,7 +577,10 @@ async def submit_form(
                                     if rf in extracted and not data.get(rf):
                                         data[rf] = extracted[rf]
 
-        submission = await form_service.submit_form(db, form_id, data, current_user.id)
+        submission = await form_service.submit_form(
+            db, form_id, data, current_user.id,
+            tenant_id=current_tenant_id(current_user),
+        )
 
         return {
             "id": submission.id,
