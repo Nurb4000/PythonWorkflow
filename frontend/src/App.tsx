@@ -557,6 +557,30 @@ const NotificationBell: React.FC = () => {
     refetchInterval: 20000,
   })
   const unread = data?.unread ?? 0
+  const previousUnread = useRef<number | null>(null)
+
+  // Browser notification for new bell items (failed runs, due tasks). The
+  // permission prompt is owned by the browser; when already granted, show the
+  // latest unread item as a native notification and focus the inbox on click.
+  useEffect(() => {
+    const previous = previousUnread.current
+    previousUnread.current = unread
+    if (previous === null || unread <= previous) return
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    void notificationApi.list({ page: 1, page_size: 1, unread: true }).then((res) => {
+      const item = res.data?.notifications?.[0]
+      if (!item) return
+      const popup = new Notification(item.title || t('notifications.title'), {
+        body: item.message || '',
+        tag: `iw-notification-${item.id}`,
+      })
+      popup.onclick = () => {
+        window.focus()
+        navigate('/notifications')
+        popup.close()
+      }
+    }).catch(() => {})
+  }, [unread, navigate, t])
 
   return (
     <Link

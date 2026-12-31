@@ -61,6 +61,83 @@ async def unread_count(db: AsyncSession, user_id: int) -> int:
     return (await db.execute(stmt)).scalar_one()
 
 
+async def notify_run_failed(
+    db: AsyncSession, run_id: int, message: Optional[str] = None
+) -> list[Notification]:
+    """Create in-app failed-run notifications for the actor, owner and admins.
+
+    The row is flushed in the caller's transaction so it commits together with
+    the failed run (or right after it). Recipients are the user who triggered
+    the run, the workflow owner/creator and active admins of the run's tenant.
+    External channels are not dispatched here (the engine already sends its own
+    admin failure notice); this only feeds the in-app bell and inbox.
+    """
+    from app.models.auth import User
+    from app.models.schemas import Workflow, WorkflowRun
+
+    run = await db.get(WorkflowRun, run_id)
+    if run is None:
+        return []
+    tenant_id = run.tenant_id
+    recipient_ids: set[int] = set()
+
+    triggered = (run.custom_data or {}).get("triggered_by_user_id")
+    try:
+        if triggered is not None:
+            recipient_ids.add(int(triggered))
+    except (TypeError, ValueError):
+        pass
+
+    if run.workflow_id is not None:
+        workflow = await db.get(Workflow, run.workflow_id)
+        if workflow is not None:
+            for uid in (workflow.owner_user_id, workflow.created_by):
+                if uid is not None:
+                    recipient_ids.add(int(uid))
+
+    admin_stmt = select(User.id).where(
+        User.role == "admin", User.is_active.is_(True)
+    )
+    if tenant_id is not None:
+        admin_stmt = admin_stmt.where(User.tenant_id == tenant_id)
+    else:
+        admin_stmt = admin_stmt.where(User.tenant_id.is_(None))
+    recipient_ids.update((await db.execute(admin_stmt)).scalars().all())
+
+    if not recipient_ids:
+        return []
+    active_rows = (
+        await db.execute(
+            select(User.id).where(
+                User.id.in_(recipient_ids), User.is_active.is_(True)
+            )
+        )
+    ).scalars().all()
+
+    title = f"Workflow run #{run.id} failed"
+    body = message or run.error_message or "The workflow run failed."
+    workflow_name = run.workflow_name or ""
+    if workflow_name:
+        body = f'Workflow "{workflow_name}" failed: {body}'
+    body = body[:2000]
+
+    created: list[Notification] = []
+    for user_id in sorted(set(active_rows)):
+        created.append(
+            await create_notification(
+                db,
+                user_id=int(user_id),
+                title=title,
+                message=body,
+                type="workflow_failed",
+                related_entity_type="workflow_run",
+                related_entity_id=run.id,
+                tenant_id=tenant_id,
+            )
+        )
+    return created
+
+
 # ---------------------------------------------------------------------------
 # G4: external-channel configuration + routing
 # ---------------------------------------------------------------------------

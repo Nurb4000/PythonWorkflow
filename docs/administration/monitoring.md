@@ -147,6 +147,17 @@ could not be retried.
 `POST /portal/failed-runs/retry` with `{"run_ids": [1, 2]}` retries up to 100
 runs and returns `retried` and `failed` results.
 
+### Run Notifications
+
+Failed and timed-out runs create an unread `workflow_failed` notification in
+the navbar bell and the Notifications inbox (`/notifications`). The
+notification goes to the user who triggered the run, the workflow owner and
+creator, and active admins of the run's tenant. It links to the run through
+`related_entity_type = "workflow_run"` and `related_entity_id = run.id`. The
+bell polls for unread notifications every 20 seconds and shows a browser
+notification when the browser has granted permission. The same bell also shows
+task assignment, task reminder and task escalation notifications.
+
 ### Partial Replay (Retry Failed Step)
 
 A failed run can be retried from its failed step instead of re-running the whole
@@ -246,6 +257,10 @@ Configure admin notifications for:
 - System errors (500s)
 
 **Setup:** Admin → Settings → Email Configuration
+
+In-app failed-run notifications use the navbar bell even when email is not
+configured. External email, Slack, Teams and webhook delivery is configured
+separately. See [Chat Notifications](chat-notifications.md).
 
 ### Webhook Alerts
 

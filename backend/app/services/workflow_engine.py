@@ -319,6 +319,16 @@ class WorkflowEngine:
                     )
                 )
         await db.commit()
+        try:
+            from app.services.notification_service import notify_run_failed
+
+            await notify_run_failed(db, run_id, message=msg)
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Failed to create in-app notification for recovered run %s", run_id
+            )
         return True
 
     async def _heartbeat_loop(self, run_id: int) -> None:
@@ -1532,6 +1542,20 @@ class WorkflowEngine:
                 # Only commit the run, not the instances (they were committed by branch sessions)
                 await db.commit()
 
+                # Feed failed (and timed-out) runs into the in-app bell/inbox.
+                if run.status in ("failed", "timeout"):
+                    try:
+                        from app.services.notification_service import notify_run_failed
+
+                        await notify_run_failed(db, run.id)
+                        await db.commit()
+                    except Exception:
+                        await db.rollback()
+                        logger.exception(
+                            "Failed to create in-app notification for failed run %s",
+                            run_id,
+                        )
+
             except Exception as e:
                 logger.error(f"Workflow run {run_id} failed: {str(e)}")
                 try:
@@ -1544,6 +1568,17 @@ class WorkflowEngine:
                     await db.commit()
                 except Exception:
                     pass
+                try:
+                    from app.services.notification_service import notify_run_failed
+
+                    await notify_run_failed(db, run_id, message=str(e))
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+                    logger.exception(
+                        "Failed to create in-app notification for failed run %s",
+                        run_id,
+                    )
                 await run_email_in_executor(notify_admin, f"Workflow run {run_id} failed", str(e))
                 # G4: also push the failure through configured external channels
                 # (email / Slack / signed webhook). Best-effort; never raises.

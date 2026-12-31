@@ -10,6 +10,9 @@
 External notification channels push selected events to email, Slack, Microsoft
 Teams incoming webhooks, and a generic signed webhook. Chat channels receive
 task, SLA/OLA, workflow failure, mention, and export alert notifications.
+Failed and timed-out runs also create in-app `workflow_failed` notifications
+for the triggering user, workflow owner and tenant admins; these appear in the
+navbar bell and the Notifications inbox.
 
 Delivery is best-effort. A failing webhook never blocks the workflow, task, or
 API action that triggered the notification. Each delivery attempt is written to
