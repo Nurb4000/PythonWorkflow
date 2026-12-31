@@ -8,9 +8,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first for caching
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+# Copy requirements first for caching.
+# Ops finding #6: test-only packages are in requirements-dev.txt. The production
+# image installs only requirements.txt; the dev compose service sets
+# INSTALL_DEV=true so tests can run in the container.
+COPY backend/requirements.txt backend/requirements-dev.txt ./
+ARG INSTALL_DEV=false
+RUN if [ "$INSTALL_DEV" = "true" ]; then \
+        pip install --no-cache-dir --prefix=/install -r requirements-dev.txt; \
+    else \
+        pip install --no-cache-dir --prefix=/install -r requirements.txt; \
+    fi
 
 
 FROM python:3.13-slim

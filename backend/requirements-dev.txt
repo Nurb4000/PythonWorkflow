@@ -1,0 +1,11 @@
+# Development and test dependencies. Not installed into the production image:
+# Dockerfile.backend installs requirements.txt by default and requirements-dev.txt
+# only when built with --build-arg INSTALL_DEV=true (the dev compose service).
+# Ops finding #6: test-only packages used to be installed in production.
+-r requirements.txt
+
+# Tests run against PostgreSQL — see backend/tests/conftest.py.
+pytest==9.2.0
+pytest-asyncio==1.5.0
+# In-memory SQLite async driver for self-contained unit tests.
+aiosqlite==0.20.0

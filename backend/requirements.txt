@@ -32,24 +32,16 @@ alembic==1.13.1   # works; 1.20.1 available — supply-chain
 httpx==0.28.1  # For llama.cpp API calls (was 0.25.2)
 
 # Utilities
-python-multipart==0.0.6
-python-jose[cryptography]==3.3.0
+# Security pins (second review ops #6): python-multipart < 0.0.9 had a DoS
+# (fixed in 0.0.9+; pinned to the current release), python-jose < 3.4 had
+# known vulnerabilities (fixed in 3.4.0+), ldap3 was unpinned.
+python-multipart==0.0.37
+python-jose[cryptography]==3.5.0
 bcrypt==4.1.2
+ldap3==2.9.1
 # T3.4 SAML 2.0 SSO: XML signature verification (signxml) and XML parsing (lxml).
 signxml==5.6.1
 lxml==6.2.1
 
 # Logging
 python-json-logger==2.0.7
-
-# Testing (runs against PostgreSQL — see backend/tests/conftest.py)
-# Bumped to match the installed/working pair (pytest 9.x requires pytest-asyncio >= 1.x).
-pytest==9.2.0             # was 7.4.3
-pytest-asyncio==1.5.0     # was 0.23.2
-ldap3>=2.9
-
-# aiosqlite: in-memory SQLite async driver used by several unit tests (findings #8,
-# N8) that spin up a real async engine against `sqlite+aiosqlite:///:memory:`.
-# Previously absent from the image, so every such test ERRORED at setup instead of
-# running -- hiding real behavior. Ships cp313 wheels, no compiler needed.
-aiosqlite==0.20.0

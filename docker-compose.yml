@@ -21,6 +21,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      # Ops #6: the dev image includes test dependencies (pytest, aiosqlite).
+      args:
+        INSTALL_DEV: "true"
     ports:
       - "6000:8000"
     environment:
@@ -62,6 +65,8 @@ services:
       # can read the real files inside the container.
       - ./docs:/docs:ro
       - ./docker-compose.prod.yml:/docker-compose.prod.yml:ro
+      # Ops #6: dependency-pin tests also read the base compose build args.
+      - ./docker-compose.yml:/docker-compose.yml:ro
       - ./Dockerfile.frontend:/Dockerfile.frontend:ro
       - ./Dockerfile.backend:/Dockerfile.backend:ro
       # N8/T45: CI-gate and docs-consistency tests read the repo's frontend

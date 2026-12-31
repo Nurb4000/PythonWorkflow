@@ -39,6 +39,12 @@ services:
 
   # Backend with PostgreSQL
   backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      # Ops #6: production image must not include test-only packages.
+      args:
+        INSTALL_DEV: "false"
     # H6: pass the repo-root .env into the container. The production image does
     # not include a .env file (and the dev bind mount is dropped below), so
     # settings such as LOG_FORMAT, CORS_ORIGINS, RATE_LIMITER_BACKEND, SMTP_* and

@@ -40,7 +40,7 @@ source venv/bin/activate  # Linux/Mac
 venv\Scripts\activate  # Windows
 
 # Install dependencies
-pip install -r backend/requirements.txt
+pip install -r backend/requirements-dev.txt  # runtime + test dependencies
 
 # Set up environment
 cp .env.example .env
