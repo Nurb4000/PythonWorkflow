@@ -15,6 +15,7 @@ Two helper scripts implement this procedure:
 
 - `scripts/backup.sh` creates a verified, timestamped backup and prunes old backups (retention).
 - `scripts/restore.sh` verifies a backup and restores the database and uploaded files.
+- `scripts/restore_drill.sh` proves a backup restores into a scratch database and temporary directory. It does not change live data.
 
 The scripts need `bash`, Docker Compose, `tar`, `gzip` and `sha256sum` on the host.
 They work inside the Docker stack, so no database-client package is needed on the host.
@@ -60,6 +61,11 @@ header and the archive contents before it reports success. If any step fails,
 the script deletes its incomplete backup directory and exits non-zero. A broken
 backup is never kept as "the latest".
 
+> **Secrets warning:** `config/.env` is copied in plain text. The backup
+> contains all application secrets, including `SECRET_KEY` and database
+> passwords. The backup directory and files are readable only by their owner,
+> but that is not encryption. Encrypt every copy before it leaves the host.
+
 ### Environment Variables
 
 | Variable | Default | Meaning |
@@ -92,6 +98,36 @@ scripts/restore.sh /backups/backup_20261228_020000 --check
 This checks every checksum in `MANIFEST.sha256`, tests the gzip file, checks
 that the dump has the PostgreSQL dump header and lists both tar archives. It
 makes no changes and does not call Docker.
+
+---
+
+## Restore Drill with a Scratch Database
+
+Run a restore drill on a schedule (for example monthly) and after every change to
+the backup scripts. The drill needs the same host tools as `restore.sh` and the
+PostgreSQL service, but it does not stop the application or change live data.
+
+```bash
+cd /opt/pythonworkflow
+scripts/restore_drill.sh /backups/backup_20261228_020000
+```
+
+The drill does these steps:
+
+1. Runs `scripts/restore.sh BACKUP_DIR --check` to verify checksums, the dump header and both archives.
+2. Starts PostgreSQL if needed and creates a temporary database named `workflow_db_restore_drill_<pid>`.
+3. Loads `database.sql.gz` into the temporary database with `ON_ERROR_STOP=1`.
+4. Extracts `uploads.tar.gz` and `backend_data.tar.gz` into a temporary directory and counts the files.
+5. Prints the `users`, `workflows` and `alembic_version` values from the restored database.
+6. Drops the temporary database and removes the temporary directory, even if a step fails.
+
+A successful drill ends with `Restore drill PASSED`. You can set `DRILL_DB_NAME`
+to a different name that starts with `workflow_db_restore_drill_`. The script
+does not restore configuration or overwrite `/app/uploads` and `/app/backend_data`.
+Use `scripts/restore.sh --yes` for a full restore on a staging host, then complete
+the Restore Verification Checklist below.
+
+Record each drill or test restore in the Restore Test Log below.
 
 ---
 
@@ -129,7 +165,21 @@ Recommended policy:
 
 - Daily backups: keep 7–30 days on the host (`BACKUP_RETENTION_DAYS=30`).
 - Copy or sync the latest backup off the host each day (for example with `rsync`, `aws s3 cp` or your backup agent). The script does not upload data.
-- Keep at least one copy outside the server, so a host loss does not lose every backup.
+- Encrypt the backup before it leaves the host, because `config/.env` is in plain text. Use a tool such as `age`, `gpg` or `restic`. Keep the key or passphrase separate from the backup files.
+
+Example with `age` (replace the recipient with your public key):
+
+```bash
+tar -C /backups -czf - backup_20261228_020000 \
+  | age -r "$AGE_RECIPIENT" > /backups/offsite/backup_20261228_020000.tar.gz.age
+```
+
+Copy only the encrypted file to off-site storage. Test decryption and restore on a
+separate host at regular intervals. If you use `gpg`, encrypt with a passphrase
+or a key stored outside the backup server. Never upload an unencrypted backup
+directory to shared or cloud storage.
+
+- Keep at least one encrypted copy outside the server, so a host loss does not lose every backup.
 
 Check the backup log and exit status in monitoring:
 
@@ -222,7 +272,7 @@ table below.
 
 | Date | Backup used | Restored by | Result (pass/fail) | Notes |
 |------|-------------|-------------|--------------------|-------|
-|      |             |             |                    |       |
+| 2026-12-31 | `backup_*` from temporary preview stack | `scripts/restore_drill.sh` | pass | Scratch database restored, archive files extracted, scratch database dropped; live database not changed |
 
 ---
 
@@ -271,8 +321,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-de
 ### Storage
 
 Store backups on a different disk or volume than the database when possible.
-Keep at least one copy off the host (S3, Azure Blob, another server). Encryption
-is recommended because `config/.env` contains secrets.
+Keep at least one copy off the host (S3, Azure Blob, another server). `config/.env`
+contains plain-text secrets, so encrypted storage is required for off-site copies.
+Keep encryption keys apart from the backup files. An unencrypted backup must stay
+on a host and volume that only trusted administrators can access.
 
 ### RTO and RPO
 

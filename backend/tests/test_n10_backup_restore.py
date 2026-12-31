@@ -26,7 +26,7 @@ def _find_repo_file(relative: str) -> Path:
 
 
 def test_scripts_are_executable_and_parse():
-    for name in ("scripts/backup.sh", "scripts/restore.sh"):
+    for name in ("scripts/backup.sh", "scripts/restore.sh", "scripts/restore_drill.sh"):
         path = _find_repo_file(name)
         assert os.access(path, os.X_OK), f"{name} must be executable"
         result = subprocess.run(
@@ -46,6 +46,8 @@ def test_backup_script_has_required_steps():
         "--prune-only",
         "docker compose",
         "chmod 600",
+        "plain-text secrets",
+        "Encrypt off-site copies",
     ):
         assert expected in script
 
@@ -63,6 +65,69 @@ def test_restore_script_requires_confirmation_and_verifies():
         "backend_data.tar.gz",
     ):
         assert expected in script
+
+
+def test_restore_drill_script_uses_scratch_database_and_temp_files():
+    script = _find_repo_file("scripts/restore_drill.sh").read_text()
+    for expected in (
+        "restore.sh",
+        "--check",
+        "workflow_db_restore_drill_",
+        "CREATE DATABASE",
+        "DROP DATABASE IF EXISTS",
+        "WITH (FORCE)",
+        "ON_ERROR_STOP=1",
+        "database.sql.gz",
+        "uploads.tar.gz",
+        "backend_data.tar.gz",
+        "alembic_version",
+        "Restore drill PASSED",
+        "mktemp -d",
+    ):
+        assert expected in script, f"restore_drill.sh must contain {expected!r}"
+    # The drill must not stop services or write into live application paths.
+    assert "compose stop" not in script
+    assert "/app/uploads" not in script
+    assert "/app/backend_data" not in script
+    assert "--yes" not in script
+
+
+def test_restore_drill_checks_backup_before_any_docker_call(tmp_path):
+    drill_script = _find_repo_file("scripts/restore_drill.sh")
+    backup = tmp_path / "backup_bad"
+    _make_fake_backup(backup)
+    (backup / "uploads.tar.gz").write_bytes(b"not a tarball")
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "docker"
+    shim.write_text("#!/bin/sh\necho docker-called >&2\nexit 99\n")
+    shim.chmod(0o755)
+    env = dict(os.environ, PATH=f"{shim_dir}:{os.environ['PATH']}")
+    result = subprocess.run(
+        ["bash", str(drill_script), str(backup)],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode != 0
+    assert "docker-called" not in result.stderr
+
+
+def test_restore_drill_requires_backup_and_safe_drill_name(tmp_path):
+    drill_script = _find_repo_file("scripts/restore_drill.sh")
+    result = subprocess.run(
+        ["bash", str(drill_script)], capture_output=True, text=True,
+    )
+    assert result.returncode == 2
+    assert "Usage:" in result.stderr
+
+    backup = tmp_path / "backup_ok"
+    _make_fake_backup(backup)
+    env = dict(os.environ, DRILL_DB_NAME="workflow_db")
+    result = subprocess.run(
+        ["bash", str(drill_script), str(backup)],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 2
+    assert "workflow_db_restore_drill_" in result.stderr
 
 
 def test_prune_only_deletes_only_old_backups(tmp_path):
@@ -202,6 +267,14 @@ def test_backups_doc_has_scripts_retention_and_checklist():
         "branding",
         "backend_data",
         "knowledge-base",
+        "scripts/restore_drill.sh",
+        "Secrets warning",
+        "plain text",
+        "Encrypt",
+        "off-site",
+        "scratch database",
+        "workflow_db_restore_drill_",
+        "Restore drill PASSED",
     ):
         assert expected in doc, f"backups.md must mention {expected!r}"
 

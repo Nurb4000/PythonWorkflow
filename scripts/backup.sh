@@ -33,6 +33,10 @@ Environment:
   POSTGRES_SERVICE        compose service name for PostgreSQL (default: postgres)
   BACKEND_SERVICE         compose service name for the backend (default: backend)
 
+WARNING: The backup includes config/.env with secrets in plain text. Encrypt
+backup copies before you store them off-site, and keep the encryption key apart
+from the backup files.
+
 Examples:
   scripts/backup.sh
   BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=14 scripts/backup.sh
@@ -158,6 +162,7 @@ tar -tzf "$DEST/uploads.tar.gz" >/dev/null
 tar -tzf "$DEST/backend_data.tar.gz" >/dev/null
 
 echo "Copying configuration..."
+echo "WARNING: the backup contains config/.env with plain-text secrets. Encrypt off-site copies and keep the key separate." >&2
 if [ -f "$REPO_DIR/.env" ]; then
   cp "$REPO_DIR/.env" "$DEST/config/.env"
   chmod 600 "$DEST/config/.env"
