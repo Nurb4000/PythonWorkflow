@@ -442,6 +442,41 @@ class BaseExecutor:
         return {"compensated": False, "note": "no-op"}
 
 
+async def _credential_headers_for_step(
+    db: Optional[AsyncSession],
+    input_data: Dict[str, Any],
+    step_definition: Dict[str, Any],
+) -> Dict[str, str]:
+    """Resolve ``credential_name`` for an outbound step inside the run tenant.
+
+    Credentials are looked up by name in the tenant of the workflow run that
+    carries this step (``_workflow_run_id`` is injected by the engine). Secrets
+    never enter the step definition; the resolved headers are added to the
+    per-request header copy only.
+    """
+    name = step_definition.get("credential_name")
+    if not name:
+        return {}
+    if db is None:
+        raise ValueError("API call credential requires a database session")
+    run_id = input_data.get("_workflow_run_id")
+    if run_id is None:
+        raise ValueError("API call credential requires a workflow run context")
+    from app.models.schemas import WorkflowRun
+    from app.services.credential_service import auth_headers_for_name
+
+    try:
+        run_id = int(run_id)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid workflow run id for credential lookup")
+    run = await db.get(WorkflowRun, run_id)
+    if run is None:
+        raise ValueError(f"Workflow run {run_id} not found for credential lookup")
+    if getattr(run, "tenant_id", None) is None:
+        raise ValueError("Workflow run has no tenant for credential lookup")
+    return await auth_headers_for_name(db, run.tenant_id, str(name))
+
+
 class APICallExecutor(BaseExecutor):
     """Execute HTTP API calls with SSRF protection (P6.1)."""
 
@@ -471,6 +506,12 @@ class APICallExecutor(BaseExecutor):
             headers.update(input_data)
         if body is not None and "$input" in body:
             body = input_data
+
+        # Credentials vault: add auth headers from the named credential in the
+        # run tenant. The credential wins over inline auth headers; the secret
+        # is only placed on this request copy, never in the step definition.
+        if step_definition.get("credential_name"):
+            headers.update(await _credential_headers_for_step(db, input_data, step_definition))
 
         # P6.1 / SSRF DNS-rebinding: validate and pin to one resolved public IP
         # (single DNS lookup); Host header + TLS SNI keep the original hostname.
@@ -531,8 +572,10 @@ class APICallExecutor(BaseExecutor):
 
         method = str(comp.get("method", "DELETE")).upper()
         url = comp["url"]
-        headers = comp.get("headers", {})
+        headers = dict(comp.get("headers") or {})
         body = comp.get("body")
+        if comp.get("credential_name"):
+            headers.update(await _credential_headers_for_step(db, input_data, comp))
 
         try:
             target, request_headers = _prepare_pinned_request(url, headers)

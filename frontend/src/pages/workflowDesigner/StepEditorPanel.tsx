@@ -157,6 +157,13 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                   placeholder="https://api.example.com/endpoint" />
               </div>
               <div className="form-group">
+                <label className="form-label">{t('workflowDesigner.credentialName')}</label>
+                <input className="form-input" type="text" value={editingDef.credential_name || ''}
+                  onChange={(e) => handleUpdateStepField('credential_name', e.target.value)}
+                  placeholder="billing-api" />
+                <small style={{ color: '#666' }}>{t('workflowDesigner.credentialNameHint')}</small>
+              </div>
+              <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.headersJson')}</label>
                 <textarea className="form-textarea" rows={3}
                   value={typeof editingDef.headers === 'object' ? JSON.stringify(editingDef.headers, null, 2) : editingDef.headers || ''}
@@ -604,6 +611,13 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.url || ''}
                       onChange={(e) => setEditingDef((prev: any) => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), url: e.target.value } } }))}
                       placeholder="https://api.example.com/endpoint" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">{t('workflowDesigner.credentialName')}</label>
+                    <input className="form-input" type="text" value={editingDef.inner_step?.definition?.credential_name || ''}
+                      onChange={(e) => setEditingDef((prev: any) => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), credential_name: e.target.value } } }))}
+                      placeholder="billing-api" />
+                    <small style={{ color: '#666' }}>{t('workflowDesigner.credentialNameHint')}</small>
                   </div>
                 </>
               )}

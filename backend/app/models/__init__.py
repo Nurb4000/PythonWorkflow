@@ -7,6 +7,7 @@ from app.models.auth import (
     workflow_permissions,
 )
 from app.models.cmdb import CIHistory, CIRelationship, CIType, ConfigurationItem
+from app.models.credentials import Credential
 from app.models.custom_fields import CustomFieldDefinition
 from app.models.date_targets import DateTarget
 from app.models.email_trigger import EmailProcessingLog
@@ -41,6 +42,7 @@ __all__ = [
     "CIRelationship",
     "CIType",
     "ConfigurationItem",
+    "Credential",
     "CustomFieldDefinition",
     "DateTarget",
     "EmailProcessingLog",

@@ -25,6 +25,7 @@ from app.api import (
     auth,
     bulk_operations,
     cmdb,
+    credentials,
     data_export,
     data_fields,
     data_query,
@@ -455,6 +456,7 @@ app.include_router(cmdb.router, prefix="/cmdb", tags=["cmdb"])
 app.include_router(services.router, prefix="/services", tags=["services"])
 app.include_router(date_targets.router, prefix="/date-targets", tags=["date-targets"])
 app.include_router(field_library.router, tags=["field-library"])
+app.include_router(credentials.router, tags=["credentials"])
 app.include_router(search.router, tags=["search"])
 app.include_router(bulk_operations.router, tags=["bulk-operations"])
 # Mounted before reports.router so /reports/dashboards is not captured by

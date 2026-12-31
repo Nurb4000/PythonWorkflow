@@ -266,6 +266,15 @@ export const adminApi = {
   rotateEncryption: () => api.post('/settings/secrets/rotate-encryption'),
 }
 
+// Credentials vault APIs (named, encrypted, tenant-scoped outbound credentials)
+export const credentialApi = {
+  list: () => api.get('/credentials'),
+  create: (data: any) => api.post('/credentials', data),
+  update: (id: number, data: any) => api.put(`/credentials/${id}`, data),
+  rotate: (id: number, secret: string) => api.post(`/credentials/${id}/rotate`, { secret }),
+  delete: (id: number) => api.delete(`/credentials/${id}`),
+}
+
 // Lookup directory APIs (users, CI items and configured lookup)
 export const lookupApi = {
   searchUsers: (params: { q: string; field: string; limit: number }) =>

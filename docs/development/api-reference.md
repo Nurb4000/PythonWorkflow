@@ -121,6 +121,17 @@ DELETE /marketplace/my-nodes/{id}    # Remove from personal library
 GET    /marketplace/categories       # Category catalog + tag cloud
 ```
 
+### Credentials Vault
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/credentials` | List tenant credentials (metadata only) |
+| `POST` | `/credentials` | Create a named credential |
+| `GET` | `/credentials/{credential_id}` | Get one credential (metadata only) |
+| `PUT` | `/credentials/{credential_id}` | Update metadata or replace secret |
+| `POST` | `/credentials/{credential_id}/rotate` | Rotate the credential secret |
+| `DELETE` | `/credentials/{credential_id}` | Delete a credential |
+
 ### Field Library
 ```
 GET    /field-library                       # List field definitions
