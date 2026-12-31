@@ -1,7 +1,7 @@
 """T3.4: OIDC single sign-on service (Authorization Code flow).
 
 Implements the relying-party side of OpenID Connect with existing dependencies
-only (httpx for HTTP, python-jose for JWT/JWKS verification):
+only (httpx for HTTP, PyJWT for JWT/JWKS verification):
 
 1. ``discover`` fetches ``<issuer>/.well-known/openid-configuration`` and
    returns the authorization, token and JWKS endpoints.
@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode
 
 import httpx
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -204,15 +204,33 @@ def verify_id_token(
 ) -> Dict[str, Any]:
     """Verify an ID token (signature via JWKS, issuer, audience, nonce)."""
     try:
-        claims = jwt.decode(
-            id_token,
-            jwks,
-            algorithms=_ID_TOKEN_ALGORITHMS,
-            audience=client_id,
-            issuer=issuer,
-            options={"verify_at_hash": False},
-        )
-    except JWTError as exc:
+        header = jwt.get_unverified_header(id_token)
+        keys = list((jwks or {}).get("keys") or [])
+        kid = header.get("kid")
+        if kid is not None:
+            keys = [k for k in keys if isinstance(k, dict) and k.get("kid") == kid]
+        if not keys:
+            raise ValueError("No matching JWKS key found for id_token")
+        claims = None
+        last_exc = None
+        for jwk in keys:
+            try:
+                key = jwt.PyJWK(jwk).key
+                claims = jwt.decode(
+                    id_token,
+                    key,
+                    algorithms=_ID_TOKEN_ALGORITHMS,
+                    audience=client_id,
+                    issuer=issuer,
+                )
+                break
+            except jwt.PyJWTError as exc:
+                last_exc = exc
+        if claims is None:
+            raise ValueError(f"Invalid id_token: {last_exc}")
+    except (jwt.PyJWTError, TypeError, ValueError) as exc:
+        if isinstance(exc, ValueError) and str(exc).startswith(("No matching", "Invalid id_token")):
+            raise
         raise ValueError(f"Invalid id_token: {exc}")
     if not claims.get("sub"):
         raise ValueError("id_token has no 'sub' claim")

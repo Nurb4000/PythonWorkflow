@@ -7,7 +7,7 @@ import logging
 import secrets
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta, timezone
-from jose import JWTError, jwt
+from jwt import InvalidTokenError, decode, encode
 import bcrypt
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -336,7 +336,7 @@ class AuthService:
                 "jti": secrets.token_urlsafe(16),
             }
         )
-        encoded_jwt = jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+        encoded_jwt = encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
         return encoded_jwt
 
     def create_verification_token(self, user_id: int) -> str:
@@ -371,8 +371,8 @@ class AuthService:
         Returns the payload, or None if the token is missing/malformed/expired.
         """
         try:
-            return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        except JWTError:
+            return decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        except InvalidTokenError:
             return None
 
     async def is_token_revoked(

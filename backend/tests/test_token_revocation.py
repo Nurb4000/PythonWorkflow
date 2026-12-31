@@ -64,7 +64,7 @@ async def test_verify_token_rejects_revoked_token(db_session):
 async def test_verify_token_none_jti_never_revoked(db_session):
     # A token without a jti (e.g. hand-crafted, pre-feature) must still verify
     # rather than erroring on the revocation lookup.
-    from jose import jwt
+    import jwt
     from app.core.config import settings
     from datetime import datetime, timedelta
 

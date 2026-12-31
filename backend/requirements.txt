@@ -33,10 +33,12 @@ httpx==0.28.1  # For llama.cpp API calls (was 0.25.2)
 
 # Utilities
 # Security pins (second review ops #6): python-multipart < 0.0.9 had a DoS
-# (fixed in 0.0.9+; pinned to the current release), python-jose < 3.4 had
-# known vulnerabilities (fixed in 3.4.0+), ldap3 was unpinned.
+# (fixed in 0.0.9+; pinned to the current release), ldap3 was unpinned.
+# JWT: PyJWT replaces python-jose, which has an unfixed PYSEC-2026-4298
+# (HMAC key-confusion / incomplete CVE-2024-33663 fix) and pulls in ecdsa,
+# which has an unfixed side-channel advisory (PYSEC-2026-1325).
 python-multipart==0.0.37
-python-jose[cryptography]==3.5.0
+PyJWT==2.15.1
 bcrypt==4.1.2
 ldap3==2.9.1
 # T3.4 SAML 2.0 SSO: XML signature verification (signxml) and XML parsing (lxml).

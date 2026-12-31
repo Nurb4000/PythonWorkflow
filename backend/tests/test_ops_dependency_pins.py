@@ -1,7 +1,8 @@
 """Ops finding #6: stale/vulnerable Python pins and test deps in production.
 
 - python-multipart < 0.0.9 had a DoS (CVE fixed in 0.0.9+); now pinned to 0.0.37.
-- python-jose < 3.4 had known vulnerabilities; now pinned to 3.5.0.
+- python-jose had unfixed advisories (PYSEC-2026-4298) and ecdsa had an
+  unfixed timing advisory (PYSEC-2026-1325); replaced with pinned PyJWT.
 - ldap3 was the only unpinned runtime dependency; now pinned to 2.9.1.
 - pytest/pytest-asyncio/aiosqlite were installed into the production image; now
   they live in backend/requirements-dev.txt, installed only when the image is
@@ -41,7 +42,9 @@ def _pins(text: str) -> dict:
 def test_runtime_requirements_have_fixed_security_pins():
     pins = _pins(_backend_file("requirements.txt").read_text())
     assert pins["python-multipart"] == ("==", "0.0.37")
-    assert pins["python-jose[cryptography]"] == ("==", "3.5.0")
+    assert pins["PyJWT"] == ("==", "2.15.1")
+    assert "python-jose" not in pins
+    assert "python-jose[cryptography]" not in pins
     assert pins["ldap3"] == ("==", "2.9.1")
     assert pins["redis"] == ("==", "5.3.1")
 
