@@ -161,6 +161,13 @@ export const SettingsPage: React.FC = () => {
   const [imapTestResult, setImapTestResult] = useState<any>(null)
   const [imapTesting, setImapTesting] = useState(false)
   const [imapPolling, setImapPolling] = useState(false)
+  const [imapSimulateForm, setImapSimulateForm] = useState({
+    email_from: 'customer@example.com',
+    subject: 'Test email {Rule1}',
+    body: 'Hello from the simulated email test.',
+  })
+  const [imapSimulating, setImapSimulating] = useState(false)
+  const [imapSimulateResult, setImapSimulateResult] = useState<any>(null)
   const [bannerForm, setBannerForm] = useState({
     banner_enabled: false,
     banner_title: '',
@@ -665,6 +672,19 @@ export const SettingsPage: React.FC = () => {
     }
   }
 
+  const handleImapSimulate = async () => {
+    setImapSimulating(true)
+    setImapSimulateResult(null)
+    try {
+      const response = await api.post(`/settings/imap/simulate`, imapSimulateForm)
+      setImapSimulateResult(response.data)
+    } catch (error: any) {
+      setImapSimulateResult({ success: false, error: error.response?.data?.detail || t('settings.imapSimulateFailed') })
+    } finally {
+      setImapSimulating(false)
+    }
+  }
+
   if (loading || !brandingReady) {
     return <div className="loading">{t('settings.loading')}</div>
   }
@@ -681,6 +701,7 @@ export const SettingsPage: React.FC = () => {
     handleBrandingSave,
     handleEmailUpdate,
     handleImapPollNow,
+    handleImapSimulate,
     handleImapTest,
     handleImapUpdate,
     handleLDAPUpdate,
@@ -700,6 +721,9 @@ export const SettingsPage: React.FC = () => {
     imapPassword,
     imapPolling,
     imapSettings,
+    imapSimulateForm,
+    imapSimulateResult,
+    imapSimulating,
     imapTestResult,
     imapTesting,
     ldapSyncResult,
@@ -724,6 +748,7 @@ export const SettingsPage: React.FC = () => {
     setEmailPassword,
     setImapPassword,
     setImapSettings,
+    setImapSimulateForm,
     setNewCategory,
     setOidc,
     setPriorityMatrix,

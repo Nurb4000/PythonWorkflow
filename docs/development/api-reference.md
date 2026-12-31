@@ -71,6 +71,9 @@ DELETE /admin/schedules/{schedule_id} # Delete schedule
 POST   /admin/schedules/{schedule_id}/test # Test schedule trigger
 GET    /admin/inbound-webhooks       # List active workflows and inbound webhook URLs
 POST   /admin/inbound-webhooks/{workflow_id}/test # Send a sample inbound webhook payload
+POST   /settings/imap/test           # Test the IMAP connection and preview unseen email
+POST   /settings/imap/poll-now       # Force an immediate IMAP poll
+POST   /settings/imap/simulate       # Trigger a workflow with a simulated incoming email (no IMAP connection)
 ```
 
 ### Tenants

@@ -6,12 +6,15 @@ import json
 import json as _json
 import logging
 import os
+from datetime import datetime, timezone
 from typing import Optional
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi import File as FileParam
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin, get_current_user, has_role
@@ -795,6 +798,95 @@ async def poll_imap_now(
     await email_monitor.poll()
 
     return {"message": "IMAP poll completed"}
+
+
+class SimulateEmailRequest(BaseModel):
+    email_from: str = "sender@example.com"
+    subject: str = ""
+    body: str = ""
+
+
+@router.post("/settings/imap/simulate")
+async def simulate_imap_email(
+    payload: SimulateEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Simulate an incoming email without connecting to IMAP (admin only)."""
+    if not has_role(current_user, "admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    sender = payload.email_from.strip() or "sender@example.com"
+    subject = payload.subject.strip()
+    body = payload.body.strip()
+    if not subject and not body:
+        raise HTTPException(status_code=400, detail="Email subject or body is required")
+
+    from app.models.schemas import Workflow
+    from app.services.email_monitor import email_monitor
+    from app.services.scheduler import scheduler_service
+
+    rule_match = email_monitor._extract_rule_id(subject + " " + body)
+    matched_by = "rule_tag" if rule_match else "default_workflow"
+    if rule_match:
+        try:
+            workflow_id = int(rule_match)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid rule workflow ID: {rule_match}")
+    else:
+        default_wf = (await get_setting(db, "imap_default_workflow_id", "")).strip()
+        if not default_wf:
+            raise HTTPException(
+                status_code=400,
+                detail="No {Rule####} tag found and no default workflow is configured",
+            )
+        try:
+            workflow_id = int(default_wf)
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid default workflow ID: {default_wf}",
+            )
+
+    stmt = select(Workflow).where(Workflow.id == workflow_id)
+    tenant_id = getattr(current_user, "tenant_id", None)
+    if tenant_id is not None:
+        stmt = stmt.where(or_(Workflow.tenant_id == tenant_id, Workflow.tenant_id.is_(None)))
+    workflow = (await db.execute(stmt)).scalar_one_or_none()
+    if not workflow:
+        raise HTTPException(status_code=404, detail=f"Workflow {workflow_id} not found")
+    if not workflow.is_active:
+        raise HTTPException(status_code=400, detail=f"Workflow {workflow_id} is not active")
+
+    email_uid = f"simulate-{uuid4().hex[:12]}"
+    input_data = {
+        "email_from": sender,
+        "email_to": getattr(current_user, "email", "") or "",
+        "email_subject": subject,
+        "email_body_text": body,
+        "email_body_html": "",
+        "email_date": datetime.now(timezone.utc).isoformat(),
+        "email_uid": email_uid,
+        "email_attachments": [],
+        "rule_matched": rule_match,
+        "matched_workflow_id": workflow_id,
+    }
+    try:
+        run = await scheduler_service.trigger_external_api(workflow_id, input_data, None)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    rule_tag = f"Rule{rule_match}" if rule_match else ""
+    return {
+        "success": True,
+        "workflow_id": workflow_id,
+        "run_id": run.id,
+        "rule_tag": rule_tag,
+        "matched_by": matched_by,
+        "email_uid": email_uid,
+        "input_data": input_data,
+        "message": f"Simulated email triggered workflow {workflow_id} (run {run.id}).",
+    }
 
 
 # ------------------------------------------------------------------

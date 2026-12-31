@@ -43,15 +43,20 @@ export const SettingsDemoSection: React.FC<{ ctx: Record<string, any> }> = ({ ct
 export const SettingsIMAPSection: React.FC<{ ctx: Record<string, any> }> = ({ ctx }) => {
   const {
     handleImapPollNow,
+    handleImapSimulate,
     handleImapTest,
     handleImapUpdate,
     imapPassword,
     imapPolling,
     imapSettings,
+    imapSimulateForm,
+    imapSimulateResult,
+    imapSimulating,
     imapTestResult,
     imapTesting,
     setImapPassword,
     setImapSettings,
+    setImapSimulateForm,
     t,
   } = ctx
   return (
@@ -222,6 +227,69 @@ export const SettingsIMAPSection: React.FC<{ ctx: Record<string, any> }> = ({ ct
             )}
           </div>
         )}
+
+        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #ddd' }}>
+          <h4 style={{ margin: '0 0 0.5rem' }}>{t('settings.imapSimulateTitle')}</h4>
+          <p style={{ color: '#7f8c8d', marginBottom: '0.75rem', fontSize: '0.9rem' }}>
+            {t('settings.imapSimulateHint', { tag: '{Rule####}' })}
+          </p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="imap-simulate-from">{t('settings.imapSimulateFrom')}</label>
+            <input
+              id="imap-simulate-from"
+              type="text"
+              className="form-input"
+              value={imapSimulateForm.email_from}
+              onChange={(e) => setImapSimulateForm({ ...imapSimulateForm, email_from: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="imap-simulate-subject">{t('settings.imapSimulateSubject')}</label>
+            <input
+              id="imap-simulate-subject"
+              type="text"
+              className="form-input"
+              value={imapSimulateForm.subject}
+              onChange={(e) => setImapSimulateForm({ ...imapSimulateForm, subject: e.target.value })}
+              placeholder={t('settings.imapSimulateSubjectPlaceholder')}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="imap-simulate-body">{t('settings.imapSimulateBody')}</label>
+            <textarea
+              id="imap-simulate-body"
+              className="form-input"
+              rows={3}
+              value={imapSimulateForm.body}
+              onChange={(e) => setImapSimulateForm({ ...imapSimulateForm, body: e.target.value })}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleImapSimulate}
+            disabled={imapSimulating}
+          >
+            {imapSimulating ? t('settings.imapSimulating') : t('settings.imapSimulateButton')}
+          </button>
+          {imapSimulateResult && (
+            <div style={{ marginTop: '0.75rem', padding: '0.75rem', backgroundColor: imapSimulateResult.success ? '#d4edda' : '#f8d7da', borderRadius: '4px' }}>
+              {imapSimulateResult.success ? (
+                <>
+                  <strong>
+                    {t('settings.imapSimulateSuccess', { workflow: imapSimulateResult.workflow_id, run: imapSimulateResult.run_id })}
+                  </strong>
+                  <div style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
+                    {t('settings.imapSimulateRuleTag')}: <code>{imapSimulateResult.rule_tag || t('settings.imapSimulateNoTag')}</code> |{' '}
+                    {t('settings.imapSimulateMatchedBy')}: <code>{imapSimulateResult.matched_by}</code>
+                  </div>
+                </>
+              ) : (
+                <strong>{imapSimulateResult.error}</strong>
+              )}
+            </div>
+          )}
+        </div>
 </CollapsibleCard>
   )
 }
