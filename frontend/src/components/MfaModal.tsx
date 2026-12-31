@@ -2,17 +2,13 @@
  * T3.3: Multi-factor authentication (TOTP) setup and disable modal.
  */
 import React, { useEffect, useState } from 'react'
-import axios from 'axios'
+import api, { isAxiosError } from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
-const authHeaders = () => ({
-  Authorization: `Bearer ${localStorage.getItem('token')}`,
-})
 
 const errorMessage = (error: unknown, fallback: string): string => {
-  if (axios.isAxiosError(error)) {
+  if (isAxiosError(error)) {
     const detail = (error.response?.data as { detail?: string } | undefined)?.detail
     return detail || error.message
   }
@@ -42,7 +38,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     let active = true
     const load = async () => {
       try {
-        const res = await axios.get(`${API_URL}/auth/mfa/status`, { headers: authHeaders() })
+        const res = await api.get(`/auth/mfa/status`)
         if (active) setEnabled(Boolean(res.data?.mfa_enabled))
       } catch (err) {
         if (active) setError(errorMessage(err, t('mfa.statusFailed')))
@@ -59,7 +55,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setMessage('')
     setBusy(true)
     try {
-      const res = await axios.post(`${API_URL}/auth/mfa/setup`, {}, { headers: authHeaders() })
+      const res = await api.post(`/auth/mfa/setup`)
       setSetupData(res.data as SetupData)
       setCode('')
     } catch (err) {
@@ -75,7 +71,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setMessage('')
     setBusy(true)
     try {
-      await axios.post(`${API_URL}/auth/mfa/enable`, { code }, { headers: authHeaders() })
+      await api.post(`/auth/mfa/enable`, { code })
       setEnabled(true)
       setSetupData(null)
       setCode('')
@@ -93,7 +89,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     setMessage('')
     setBusy(true)
     try {
-      await axios.post(`${API_URL}/auth/mfa/disable`, { password, code }, { headers: authHeaders() })
+      await api.post(`/auth/mfa/disable`, { password, code })
       setEnabled(false)
       setPassword('')
       setCode('')

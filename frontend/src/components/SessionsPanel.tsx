@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface Session {
   id: number
@@ -37,10 +36,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
     setLoading(true)
     setMessage(null)
     try {
-      const token = localStorage.getItem('token')
-      const resp = await axios.get(`${API_URL}/auth/sessions`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const resp = await api.get(`/auth/sessions`)
       setSessions(Array.isArray(resp.data.sessions) ? resp.data.sessions : [])
     } catch (err: any) {
       setMessage({ text: err.response?.data?.detail || t('sessions.failedLoad'), type: 'error' })
@@ -62,10 +58,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
   const handleRevoke = async (id: number) => {
     setRevokingId(id)
     try {
-      const token = localStorage.getItem('token')
-      await axios.delete(`${API_URL}/auth/sessions/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      await api.delete(`/auth/sessions/${id}`)
       setSessions(prev => prev.filter(s => s.id !== id))
       setMessage({ text: t('sessions.signedOutOne'), type: 'success' })
       onActivity?.()
@@ -80,15 +73,12 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
     setSigningOutAll(true)
     setMessage(null)
     try {
-      const token = localStorage.getItem('token')
-      const resp: any = await axios.post(`${API_URL}/auth/logout-all`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const resp: any = await api.post(`/auth/logout-all`)
       // The server revokes every refresh token; drop them locally too so the next
       // request 401s and the interceptor logs the user out cleanly.
       localStorage.removeItem('token')
       localStorage.removeItem('refreshToken')
-      delete axios.defaults.headers.common['Authorization']
+      delete api.defaults.headers.common['Authorization']
       setSessions([])
       onActivity?.()
       onSignOutAll?.()

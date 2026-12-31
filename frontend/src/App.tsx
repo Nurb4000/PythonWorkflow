@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom'
-import axios from 'axios'
+import api, { hasStoredToken } from './services/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { notificationApi } from './services/api'
 import { AuthProvider, useAuth, LoginForm, RegisterForm, ForgotPasswordForm, ResetPasswordForm, roleDefaultPath } from './components/Auth'
@@ -57,7 +57,6 @@ import { KBArticleViewer } from './pages/KBArticleViewer'
 import { KBManagement } from './pages/KBManagement'
 import { KBBrowse } from './pages/KBBrowse'
 
-const API_URL = '/api'
 
 const ProtectedRoute: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const { isAuthenticated } = useAuth()
@@ -93,13 +92,12 @@ const SetupCheck: React.FC<{children: React.ReactNode}> = ({ children }) => {
 
   const checkSetup = async () => {
     try {
-      const token = localStorage.getItem('token')
-      if (token) {
+      if (hasStoredToken()) {
         setLoading(false)
         return
       }
       
-      const response = await axios.get(`${API_URL}/auth/setup-required`)
+      const response = await api.get(`/auth/setup-required`)
       setSetupRequired(response.data.setup_required)
     } catch (error) {
       console.error('Failed to check setup status:', error)

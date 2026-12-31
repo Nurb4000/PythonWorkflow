@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { kbApi, authApi } from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface KbArticleItem {
   id: number
@@ -76,10 +75,7 @@ export const KBManagement: React.FC = () => {
   const { data: articles, isLoading, error: articlesError } = useQuery({
     queryKey: ['kb-articles-admin'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/kb-articles/admin`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/kb-articles/admin`)
       return response.data as KbArticleItem[]
     }
   })
@@ -96,10 +92,8 @@ export const KBManagement: React.FC = () => {
   const { data: services } = useQuery({
     queryKey: ['services-all'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/services/services`, {
+      const response = await api.get(`/services/services`, {
         params: { include_inactive: true },
-        headers: { Authorization: `Bearer ${token}` }
       })
       return (response.data.items || response.data) as ServiceItem[]
     },
@@ -149,9 +143,7 @@ export const KBManagement: React.FC = () => {
 
   const exportMutation = useMutation({
     mutationFn: async () => {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/kb-articles/export`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get(`/kb-articles/export`, {
         responseType: 'blob' as 'json'
       })
       return response.data
@@ -179,10 +171,7 @@ export const KBManagement: React.FC = () => {
     try {
       const text = await file.text()
       const data = JSON.parse(text)
-      const token = localStorage.getItem('token')
-      const response = await axios.post(`${API_URL}/kb-articles/import`, data, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.post(`/kb-articles/import`, data)
       queryClient.invalidateQueries({ queryKey: ['kb-articles-admin'] })
       setSuccessMessage(response.data.message || t('kbAdmin.imported'))
       setTimeout(() => setSuccessMessage(''), 3000)

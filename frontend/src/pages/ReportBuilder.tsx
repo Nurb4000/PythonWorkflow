@@ -7,11 +7,10 @@
  */
 import React, { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import api, { isAxiosError } from '../services/api'
 import { ReportCharts, ReportChartType } from '../components/ReportCharts'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface ReportDefinition {
   id: number
@@ -39,7 +38,7 @@ interface ReportResult {
 const COUNT_MODE = '__count__'
 
 const errorMessage = (error: unknown, fallback: string): string => {
-  if (axios.isAxiosError(error)) {
+  if (isAxiosError(error)) {
     const detail = (error.response?.data as { detail?: string } | undefined)?.detail
     return detail || error.message
   }
@@ -71,20 +70,14 @@ export const ReportBuilder: React.FC = () => {
   const { data: reports } = useQuery({
     queryKey: ['reports'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/reports`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/reports`)
       return res.data.items as ReportDefinition[]
     }
   })
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const token = localStorage.getItem('token')
-      return await axios.post(`${API_URL}/reports/`, data, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return await api.post(`/reports/`, data)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reports'] })
@@ -94,10 +87,7 @@ export const ReportBuilder: React.FC = () => {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: typeof formData }) => {
-      const token = localStorage.getItem('token')
-      return await axios.put(`${API_URL}/reports/${id}`, data, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return await api.put(`/reports/${id}`, data)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reports'] })
@@ -107,10 +97,7 @@ export const ReportBuilder: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const token = localStorage.getItem('token')
-      return await axios.delete(`${API_URL}/reports/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return await api.delete(`/reports/${id}`)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reports'] })
@@ -120,10 +107,7 @@ export const ReportBuilder: React.FC = () => {
 
   const executeMutation = useMutation({
     mutationFn: async (id: number) => {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(`${API_URL}/reports/${id}/execute`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.post(`/reports/${id}/execute`)
       return res.data as ReportResult
     },
     onSuccess: (data) => {

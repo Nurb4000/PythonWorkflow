@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface KbArticle {
   id: number
@@ -44,10 +43,9 @@ export const KBBrowse: React.FC = () => {
 
   const loadArticles = async () => {
     try {
-      const token = localStorage.getItem('token')
       const [featuredRes, allRes] = await Promise.all([
-        axios.get(`${API_URL}/kb-articles/featured`, { headers: { Authorization: `Bearer ${token}` } }),
-        axios.get(`${API_URL}/kb-articles`, { headers: { Authorization: `Bearer ${token}` } }),
+        api.get(`/kb-articles/featured`),
+        api.get(`/kb-articles`),
       ])
       setFeaturedArticles(featuredRes.data as KbArticle[])
       setAllArticles(allRes.data as KbArticle[])

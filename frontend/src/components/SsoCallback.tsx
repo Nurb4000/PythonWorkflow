@@ -7,11 +7,10 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { useAuth, roleDefaultPath } from './Auth'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 export const SsoCallback: React.FC = () => {
   const { t } = useTranslation()
@@ -36,7 +35,7 @@ export const SsoCallback: React.FC = () => {
     }
     ;(async () => {
       try {
-        const res = await axios.post(`${API_URL}/auth/oidc/exchange`, { code })
+        const res = await api.post(`/auth/oidc/exchange`, { code })
         const { access_token, refresh_token, user } = res.data
         const result = await loginWithTokens(access_token, refresh_token)
         const signedIn = result.user || user

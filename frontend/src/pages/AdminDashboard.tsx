@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { adminApi, cmdbApi, dateTargetsApi, servicesApi } from '../services/api'
 import { ScheduleManager } from '../components/ScheduleManager'
 import { useTranslation } from '../i18n'
@@ -950,10 +950,7 @@ const HygieneReportWidget: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['hygiene-report'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get('/api/admin/hygiene-report', {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get('/admin/hygiene-report')
       return res.data as any
     },
     enabled: show,

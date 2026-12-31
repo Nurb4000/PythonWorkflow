@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import axios from 'axios'
+import api, { hasStoredToken } from '../services/api'
 import { BrandingHeader } from './Branding'
 import { useTranslation } from '../i18n'
 import { LanguageSelector } from './LanguageSelector'
 import { roleDefaultPath } from '../utils/roles'
 export { roleDefaultPath } from '../utils/roles'
-
-const API_URL = '/api'
 
 interface Tenant {
   id: number
@@ -99,68 +97,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   })
   const [initializing, setInitializing] = useState(() => !!localStorage.getItem('token'))
   const refreshTimerRef = useRef<number | null>(null)
-  // The response interceptor is registered once but must always call the *latest*
-  // logout() / token, so we mirror those into refs that update every render.
-  const logoutRef = useRef<() => Promise<void>>(async () => {})
-  const tokenRef = useRef<string | null>(authState.token)
-  tokenRef.current = authState.token
-
-  // N6: transparent access-token rotation. On an unexpected 401 (access token expired
-  // or revoked server-side) exchange the stored refresh token for a fresh pair, update
-  // the header, and retry the original request once. Without this a single expired JWT
-  // would log the user out mid-session. Registered once; ejected on unmount.
-  useEffect(() => {
-    const interceptorId = axios.interceptors.response.use(
-      (response) => response,
-      async (error: any) => {
-        const config: any = error?.config
-        if (!config) return Promise.reject(error)
-        const unauthorized = error?.response?.status === 401
-        // Skip the refresh endpoint itself (avoid re-entering) and non-401 errors.
-        if (!unauthorized || /\/auth\/refresh/.test(config.url || '')) {
-          return Promise.reject(error)
-        }
-        if (config._retry) {
-          // A refresh already happened and this request still 401'd: give up and log out.
-          logoutRef.current()
-          return Promise.reject(error)
-        }
-        const refreshToken = localStorage.getItem('refreshToken')
-        if (!refreshToken) {
-          logoutRef.current()
-          return Promise.reject(error)
-        }
-        config._retry = true
-        try {
-          const resp: any = await axios.post(`${API_URL}/auth/refresh`, { refresh_token: refreshToken })
-          const { access_token, refresh_token: newRefresh } = resp.data
-          localStorage.setItem('token', access_token)
-          if (newRefresh) localStorage.setItem('refreshToken', newRefresh)
-          tokenRef.current = access_token
-          axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
-          config.headers = config.headers || {}
-          config.headers.Authorization = `Bearer ${access_token}`
-          return axios(config)
-        } catch (refreshError) {
-          localStorage.removeItem('token')
-          localStorage.removeItem('refreshToken')
-          logoutRef.current()
-          return Promise.reject(refreshError)
-        }
-      }
-    )
-    return () => {
-      axios.interceptors.response.eject(interceptorId)
-    }
-  }, [])
-
   useEffect(() => {
     // Check for existing token
-    const token = localStorage.getItem('token')
-    if (token) {
+    if (hasStoredToken()) {
       setInitializing(true)
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
-      fetchCurrentUser(token).finally(() => setInitializing(false))
+      fetchCurrentUser().finally(() => setInitializing(false))
     }
   }, [])
 
@@ -188,12 +129,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
         const refreshToken = localStorage.getItem('refreshToken')
         if (!refreshToken) return
         try {
-          const resp: any = await axios.post(`${API_URL}/auth/refresh`, { refresh_token: refreshToken })
+          const resp: any = await api.post(`/auth/refresh`, { refresh_token: refreshToken })
           const { access_token, refresh_token: newRefresh } = resp.data
           localStorage.setItem('token', access_token)
           if (newRefresh) localStorage.setItem('refreshToken', newRefresh)
-          tokenRef.current = access_token
-          axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
           // Update the stored token so this effect reschedules against the new expiry.
           setAuthState(prev => ({ ...prev, token: access_token }))
         } catch {
@@ -213,14 +152,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     }
   }, [])
 
-  const fetchCurrentUser = async (token: string): Promise<User | null> => {
+  const fetchCurrentUser = async (): Promise<User | null> => {
     try {
       // Multi-tenancy: carry the active tenant so /auth/me reports the right scope.
-      const tenantId = localStorage.getItem('activeTenantId')
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
-      if (tenantId) headers['X-Tenant-Id'] = tenantId
-
-      const response: any = await axios.get(`${API_URL}/auth/me`, { headers })
+      const response: any = await api.get(`/auth/me`)
       const data = response.data
       const tenants: Tenant[] = Array.isArray(data.tenants) ? data.tenants : []
       // Prefer the server-resolved active tenant; fall back to the user's default tenant,
@@ -234,7 +169,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       setAuthState({
         isAuthenticated: true,
         user,
-        token,
+        token: localStorage.getItem('token'),
         refreshToken: localStorage.getItem('refreshToken'),
         tenants,
         activeTenantId,
@@ -261,7 +196,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       formData.append('username', username)
       formData.append('password', password)
 
-      const response = await axios.post(`${API_URL}/auth/login`, formData, {
+      const response = await api.post(`/auth/login`, formData, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
       })
 
@@ -277,11 +212,10 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       // N6: persist the refresh token so the access token can be rotated before expiry
       // and so logout() can revoke it server-side. The backend returns both at login.
       if (refresh_token) localStorage.setItem('refreshToken', refresh_token)
-      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
 
       // Enrich the profile with the user's tenants + active tenant (not returned by login),
       // so the tenant switcher has data immediately after sign-in.
-      const fullUser = await fetchCurrentUser(access_token)
+      const fullUser = await fetchCurrentUser()
 
       return { success: true, user: fullUser ?? user }
     } catch (error: any) {
@@ -294,15 +228,14 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
 
   const verifyMfa = async (mfaToken: string, code: string) => {
     try {
-      const response = await axios.post(`${API_URL}/auth/mfa/verify`, {
+      const response = await api.post(`/auth/mfa/verify`, {
         mfa_token: mfaToken,
         code,
       })
       const { access_token, refresh_token, user } = response.data
       localStorage.setItem('token', access_token)
       if (refresh_token) localStorage.setItem('refreshToken', refresh_token)
-      axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
-      const fullUser = await fetchCurrentUser(access_token)
+      const fullUser = await fetchCurrentUser()
       return { success: true, user: fullUser ?? user }
     } catch (error: any) {
       return {
@@ -316,8 +249,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   const loginWithTokens = async (accessToken: string, refreshToken?: string | null) => {
     localStorage.setItem('token', accessToken)
     if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
-    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
-    const fullUser = await fetchCurrentUser(accessToken)
+    const fullUser = await fetchCurrentUser()
     return { success: true, user: fullUser }
   }
 
@@ -325,7 +257,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     try {
       // Send credentials in the JSON body, never in URL query params (they end
       // up in access logs and browser history).
-      const response = await axios.post(`${API_URL}/auth/register`, {
+      const response = await api.post(`/auth/register`, {
         username, email, password, full_name
       })
       return { success: true, user: response.data.user }
@@ -338,23 +270,21 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   }
 
   const logout = async () => {
-    const token = localStorage.getItem('token')
     const refreshToken = localStorage.getItem('refreshToken')
     // N6: revoke server-side BEFORE clearing local state, so a stolen JWT is
     // blacklisted and the refresh token retired even if the network call is slow or
     // fails. Best-effort: never block the UI on these calls.
     Promise.allSettled([
-      token
-        ? axios.post(`${API_URL}/auth/logout`, {}, { headers: { Authorization: `Bearer ${token}` } })
+      hasStoredToken()
+        ? api.post(`/auth/logout`, {})
         : Promise.resolve(),
       refreshToken
-        ? axios.post(`${API_URL}/auth/logout-refresh`, { refresh_token: refreshToken })
+        ? api.post(`/auth/logout-refresh`, { refresh_token: refreshToken })
         : Promise.resolve(),
     ]).catch(() => {})
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')
     localStorage.removeItem('activeTenantId')
-    delete axios.defaults.headers.common['Authorization']
     setAuthState({
       isAuthenticated: false,
       user: null,
@@ -365,9 +295,6 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       initializing: false
     })
   }
-
-  // Keep the interceptor's logout reference in sync with the latest closure.
-  logoutRef.current = logout
 
   return (
     <AuthContext.Provider value={{
@@ -398,7 +325,7 @@ export const LoginForm: React.FC = () => {
   const navigate = useNavigate()
 
   useEffect(() => {
-    axios.get(`${API_URL}/auth/sso/providers`)
+    api.get(`/auth/sso/providers`)
       .then((res) => setSsoProviders(Array.isArray(res.data?.providers) ? res.data.providers : []))
       .catch(() => setSsoProviders([]))
   }, [])
@@ -513,7 +440,7 @@ export const LoginForm: React.FC = () => {
                 type="button"
                 className="btn btn-secondary"
                 style={{ width: '100%', marginBottom: '0.5rem' }}
-                onClick={() => { window.location.href = `${API_URL}/auth/${provider.id}/login` }}
+                onClick={() => { window.location.href = `/auth/${provider.id}/login` }}
               >
                 {t('sso.signInWith', { provider: provider.label })}
               </button>
@@ -632,7 +559,7 @@ export const ForgotPasswordForm: React.FC = () => {
     setError('')
     setLoading(true)
     try {
-      await axios.post(`${API_URL}/auth/forgot-password`, { email })
+      await api.post(`/auth/forgot-password`, { email })
       setSent(true)
     } catch {
       setError(t('auth.forgotFailed'))
@@ -701,7 +628,7 @@ export const ResetPasswordForm: React.FC = () => {
     }
     setLoading(true)
     try {
-      await axios.post(`${API_URL}/auth/reset-password`, { token, new_password: newPassword })
+      await api.post(`/auth/reset-password`, { token, new_password: newPassword })
       setSuccess(true)
     } catch (err: any) {
       const detail = err?.response?.data?.detail

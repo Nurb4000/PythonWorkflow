@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../services/api'
 import { useBranding } from '../components/Branding'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { LanguageSelector } from '../components/LanguageSelector'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 function CollapsibleCard({ title, defaultOpen = false, children }: {
   title: string
@@ -167,10 +166,7 @@ export const SettingsPage: React.FC = () => {
     setSeedResult(null)
     setSeedError('')
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(`${API_URL}/admin/seed-demo-data`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      const res = await api.post(`/admin/seed-demo-data`, {})
       setSeedResult(res.data.details)
     } catch (err: any) {
       setSeedError(err.response?.data?.detail || err.message || t('settings.demoSeedFailed'))
@@ -220,10 +216,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadSettings = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/settings`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/settings`)
       setSettings(response.data)
     } catch (error) {
       console.error('Failed to load settings:', error)
@@ -234,10 +227,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadImapSettings = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/settings/imap`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/settings/imap`)
       setImapSettings(response.data)
     } catch (error) {
       console.error('Failed to load IMAP settings:', error)
@@ -246,10 +236,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadBannerSettings = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/settings/banner`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/settings/banner`)
       setBannerForm(response.data)
     } catch (error) {
       console.error('Failed to load banner settings:', error)
@@ -259,9 +246,8 @@ export const SettingsPage: React.FC = () => {
   const handleBannerSave = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(
-        `${API_URL}/settings/banner`,
+      await api.put(
+        `/settings/banner`,
         null,
         {
           params: {
@@ -270,7 +256,6 @@ export const SettingsPage: React.FC = () => {
             banner_message: bannerForm.banner_message,
             banner_color: bannerForm.banner_color,
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       setMessage(t('settings.bannerSaved'))
@@ -283,10 +268,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadMarketplaceCategories = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/marketplace/categories`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/marketplace/categories`)
       setMarketplaceCategories(response.data.allCategories || [])
     } catch (error) {
       console.error('Failed to load marketplace categories:', error)
@@ -299,10 +281,7 @@ export const SettingsPage: React.FC = () => {
     if (!trimmed || marketplaceCategories.includes(trimmed)) return
     const updated = [...marketplaceCategories, trimmed]
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(`${API_URL}/marketplace/categories`, { categories: updated }, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      await api.put(`/marketplace/categories`, { categories: updated })
       setMarketplaceCategories(updated)
       setNewCategory('')
       setMessage(t('settings.categoryAdded'))
@@ -316,10 +295,7 @@ export const SettingsPage: React.FC = () => {
   const handleRemoveCategory = async (cat: string) => {
     const updated = marketplaceCategories.filter(c => c !== cat)
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(`${API_URL}/marketplace/categories`, { categories: updated }, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      await api.put(`/marketplace/categories`, { categories: updated })
       setMarketplaceCategories(updated)
       setMessage(t('settings.categoryRemoved'))
       setMessageType('success')
@@ -332,10 +308,7 @@ export const SettingsPage: React.FC = () => {
   // Priority Matrix handlers (Phase 3)
   const loadPriorityMatrix = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/settings/priority-matrix`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/settings/priority-matrix`)
       setPriorityMatrix(response.data)
     } catch (error) {
       console.error('Failed to load priority matrix:', error)
@@ -345,10 +318,7 @@ export const SettingsPage: React.FC = () => {
   const handlePrioritySave = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(`${API_URL}/settings/priority-matrix`, priorityMatrix, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      await api.put(`/settings/priority-matrix`, priorityMatrix)
       setMessage(t('settings.prioritySaved'))
       setMessageType('success')
     } catch (error: any) {
@@ -384,12 +354,11 @@ export const SettingsPage: React.FC = () => {
   const handleLLMUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
       
       // Always persist the selected provider + M8 fallback chain. Never send the
       // masked key placeholder back to the server (it would replace the real key).
-      await axios.put(
-        `${API_URL}/settings/ai`,
+      await api.put(
+        `/settings/ai`,
         null,
         {
           params: {
@@ -404,20 +373,18 @@ export const SettingsPage: React.FC = () => {
             anthropic_model: settings.anthropic_model,
             anthropic_base_url: settings.anthropic_base_url
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       if (settings.ai_provider === 'llama_cpp') {
         // Save llama.cpp connection details as well
-        await axios.put(
-          `${API_URL}/settings/llm`,
+        await api.put(
+          `/settings/llm`,
           null,
           {
             params: {
               llama_cpp_url: settings.llama_cpp_url,
               llama_cpp_model: settings.llama_cpp_model
             },
-            headers: { Authorization: `Bearer ${token}` }
           }
         )
       }
@@ -432,10 +399,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadOidcConfig = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/admin/oidc/config`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/admin/oidc/config`)
       setOidc({ ...res.data, oidc_client_secret: '' })
     } catch (error) {
       console.error('Failed to load OIDC settings:', error)
@@ -445,10 +409,7 @@ export const SettingsPage: React.FC = () => {
   const handleOidcUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.put(`${API_URL}/admin/oidc/config`, oidc, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.put(`/admin/oidc/config`, oidc)
       setOidc({ ...res.data, oidc_client_secret: '' })
       setMessage(t('sso.saved'))
       setMessageType('success')
@@ -461,11 +422,9 @@ export const SettingsPage: React.FC = () => {
   const handleTestOidc = async () => {
     setOidcTest(null)
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(
-        `${API_URL}/admin/oidc/test`,
-        { issuer_url: oidc.oidc_issuer_url },
-        { headers: { Authorization: `Bearer ${token}` } }
+      const res = await api.post(
+        `/admin/oidc/test`,
+        { issuer_url: oidc.oidc_issuer_url }
       )
       setOidcTest({ ok: true, message: t('sso.testOk', { issuer: res.data.issuer || '' }) })
     } catch (error: any) {
@@ -475,10 +434,7 @@ export const SettingsPage: React.FC = () => {
 
   const loadSamlConfig = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/admin/saml/config`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/admin/saml/config`)
       setSaml({ ...res.data, saml_idp_x509_cert: '' })
     } catch (error) {
       console.error('Failed to load SAML settings:', error)
@@ -488,10 +444,7 @@ export const SettingsPage: React.FC = () => {
   const handleSamlSave = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.put(`${API_URL}/admin/saml/config`, saml, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.put(`/admin/saml/config`, saml)
       setSaml({ ...res.data, saml_idp_x509_cert: '' })
       setMessage(t('sso.samlSaved'))
       setMessageType('success')
@@ -504,10 +457,7 @@ export const SettingsPage: React.FC = () => {
   const handleTestSaml = async () => {
     setSamlTest(null)
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(`${API_URL}/admin/saml/test`, null, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.post(`/admin/saml/test`, null)
       setSamlTest({ ok: true, message: t('sso.samlTestOk', { sp: res.data.sp_entity_id || '' }) })
     } catch (error: any) {
       setSamlTest({ ok: false, message: error.response?.data?.detail || t('sso.samlTestFailed') })
@@ -517,9 +467,8 @@ export const SettingsPage: React.FC = () => {
   const handleLDAPUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(
-        `${API_URL}/admin/ldap/config`,
+      await api.put(
+        `/admin/ldap/config`,
         null,
         {
           params: {
@@ -534,7 +483,6 @@ export const SettingsPage: React.FC = () => {
             ldap_sync_enabled: settings.ldap_sync_enabled,
             ldap_sync_interval_hours: settings.ldap_sync_interval_hours
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       setMessage(t('settings.ldapSaved'))
@@ -547,9 +495,8 @@ export const SettingsPage: React.FC = () => {
 
   const handleTestLDAP = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(
-        `${API_URL}/admin/ldap/test-connection`,
+      const res = await api.post(
+        `/admin/ldap/test-connection`,
         null,
         {
           params: {
@@ -558,7 +505,6 @@ export const SettingsPage: React.FC = () => {
             ldap_bind_dn: settings.ldap_bind_dn,
             ldap_bind_password: settings.ldap_bind_password
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       setLdapTestSuccess(true)
@@ -572,11 +518,9 @@ export const SettingsPage: React.FC = () => {
   const handleSyncLDAP = async () => {
     setLdapSyncing(true)
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(
-        `${API_URL}/admin/ldap/sync`,
-        null,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const res = await api.post(
+        `/admin/ldap/sync`,
+        null
       )
       setLdapSyncSuccess(true)
       setLdapSyncResult(t('settings.ldapSyncResult', { created: res.data.created, updated: res.data.updated }))
@@ -591,9 +535,8 @@ export const SettingsPage: React.FC = () => {
   const handleEmailUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(
-        `${API_URL}/settings/email`,
+      await api.put(
+        `/settings/email`,
         null,
         {
           params: {
@@ -604,7 +547,6 @@ export const SettingsPage: React.FC = () => {
             from_address: settings.smtp_from,
             smtp_tls: settings.smtp_tls
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       setMessage(t('settings.emailSaved'))
@@ -619,11 +561,10 @@ export const SettingsPage: React.FC = () => {
   const handleTestEmail = async () => {
     setTestEmail({ loading: true, result: null, error: '' })
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.post(
-        `${API_URL}/settings/test-email`,
+      const response = await api.post(
+        `/settings/test-email`,
         null,
-        { params: { to_email: testEmailTo }, headers: { Authorization: `Bearer ${token}` } }
+        { params: { to_email: testEmailTo } }
       )
       setTestEmail({ loading: false, result: response.data, error: '' })
     } catch (error: any) {
@@ -634,13 +575,11 @@ export const SettingsPage: React.FC = () => {
   const handleBrandingSave = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(
-        `${API_URL}/settings/branding`,
+      await api.put(
+        `/settings/branding`,
         null,
         {
           params: { system_name: brandingForm.system_name },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       // Refresh branding context
@@ -657,12 +596,9 @@ export const SettingsPage: React.FC = () => {
     const file = e.target.files?.[0]
     if (!file) return
     try {
-      const token = localStorage.getItem('token')
       const fd = new FormData()
       fd.append('file', file)
-      const res = await axios.post(`${API_URL}/settings/branding/logo`, fd, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.post(`/settings/branding/logo`, fd)
       await refreshBranding()
       setMessage(t('settings.logoUploaded'))
       setMessageType('success')
@@ -674,10 +610,7 @@ export const SettingsPage: React.FC = () => {
 
   const handleLogoRemove = async () => {
     try {
-      const token = localStorage.getItem('token')
-      await axios.delete(`${API_URL}/settings/branding/logo`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      await api.delete(`/settings/branding/logo`)
       await refreshBranding()
       setMessage(t('settings.logoRemoved'))
       setMessageType('success')
@@ -690,9 +623,8 @@ export const SettingsPage: React.FC = () => {
   const handleImapUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const token = localStorage.getItem('token')
-      await axios.put(
-        `${API_URL}/settings/imap`,
+      await api.put(
+        `/settings/imap`,
         null,
         {
           params: {
@@ -706,7 +638,6 @@ export const SettingsPage: React.FC = () => {
             imap_trash_folder: imapSettings.imap_trash_folder,
             imap_default_workflow_id: imapSettings.imap_default_workflow_id
           },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
       setMessage(t('settings.imapSaved'))
@@ -722,11 +653,9 @@ export const SettingsPage: React.FC = () => {
     setImapTesting(true)
     setImapTestResult(null)
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.post(
-        `${API_URL}/settings/imap/test`,
-        null,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const response = await api.post(
+        `/settings/imap/test`,
+        null
       )
       setImapTestResult(response.data)
     } catch (error: any) {
@@ -739,11 +668,9 @@ export const SettingsPage: React.FC = () => {
   const handleImapPollNow = async () => {
     setImapPolling(true)
     try {
-      const token = localStorage.getItem('token')
-      await axios.post(
-        `${API_URL}/settings/imap/poll-now`,
-        null,
-        { headers: { Authorization: `Bearer ${token}` } }
+      await api.post(
+        `/settings/imap/poll-now`,
+        null
       )
       setMessage(t('settings.imapPollSuccess'))
       setMessageType('success')

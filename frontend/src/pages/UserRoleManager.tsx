@@ -3,10 +3,9 @@
  */
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface User {
   id: number
@@ -34,10 +33,7 @@ export const UserRoleManager: React.FC = () => {
   const { data: usersData } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/auth/users`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/auth/users`)
       return res.data as User[]
     }
   })
@@ -45,23 +41,18 @@ export const UserRoleManager: React.FC = () => {
   const { data: rolesData } = useQuery({
     queryKey: ['roles'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/admin/roles/`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/admin/roles/`)
       return res.data.items as Role[]
     }
   })
 
   const updateRolesMutation = useMutation({
     mutationFn: async ({ userId, roles }: { userId: number; roles: string[] }) => {
-      const token = localStorage.getItem('token')
-      return await axios.put(
-        `${API_URL}/auth/users/${userId}`,
+      return await api.put(
+        `/auth/users/${userId}`,
         null,
         {
           params: { roles: JSON.stringify(roles) },
-          headers: { Authorization: `Bearer ${token}` }
         }
       )
     },

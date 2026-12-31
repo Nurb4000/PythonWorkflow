@@ -7,14 +7,10 @@
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import api, { isAxiosError } from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
-const authHeaders = () => ({
-  Authorization: `Bearer ${localStorage.getItem('token')}`,
-})
 
 interface ReportDefinition {
   id: number
@@ -69,7 +65,7 @@ const METRICS = ['count', 'sum', 'avg', 'min', 'max', 'first', 'last'] as const
 const FORMATS = ['number', 'decimal', 'percent', 'text'] as const
 
 const errorMessage = (error: unknown, fallback: string): string => {
-  if (axios.isAxiosError(error)) {
+  if (isAxiosError(error)) {
     const detail = (error.response?.data as { detail?: string } | undefined)?.detail
     return detail || error.message
   }
@@ -89,7 +85,7 @@ export const ReportDashboards: React.FC = () => {
   const { data: reports = [] } = useQuery({
     queryKey: ['reports'],
     queryFn: async () => {
-      const res = await axios.get(`${API_URL}/reports/`, { headers: authHeaders() })
+      const res = await api.get(`/reports/`)
       return (res.data.items || []) as ReportDefinition[]
     },
   })
@@ -97,7 +93,7 @@ export const ReportDashboards: React.FC = () => {
   const { data: dashboards = [], isError: dashboardsError } = useQuery({
     queryKey: ['reportDashboards'],
     queryFn: async () => {
-      const res = await axios.get(`${API_URL}/reports/dashboards`, { headers: authHeaders() })
+      const res = await api.get(`/reports/dashboards`)
       return (res.data.items || []) as Dashboard[]
     },
   })
@@ -121,10 +117,9 @@ export const ReportDashboards: React.FC = () => {
     queryKey: ['reportDashboardExecute', selectedId],
     enabled: selectedId !== null && editingId === null,
     queryFn: async () => {
-      const res = await axios.post(
-        `${API_URL}/reports/dashboards/${selectedId}/execute`,
-        {},
-        { headers: authHeaders() }
+      const res = await api.post(
+        `/reports/dashboards/${selectedId}/execute`,
+        {}
       )
       return res.data as ExecuteResult
     },
@@ -153,9 +148,9 @@ export const ReportDashboards: React.FC = () => {
         })),
       }
       if (id === 'new') {
-        return await axios.post(`${API_URL}/reports/dashboards`, payload, { headers: authHeaders() })
+        return await api.post(`/reports/dashboards`, payload)
       }
-      return await axios.put(`${API_URL}/reports/dashboards/${id}`, payload, { headers: authHeaders() })
+      return await api.put(`/reports/dashboards/${id}`, payload)
     },
     onSuccess: (res, variables) => {
       setFormError('')
@@ -172,7 +167,7 @@ export const ReportDashboards: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return await axios.delete(`${API_URL}/reports/dashboards/${id}`, { headers: authHeaders() })
+      return await api.delete(`/reports/dashboards/${id}`)
     },
     onSuccess: () => {
       setEditingId(null)

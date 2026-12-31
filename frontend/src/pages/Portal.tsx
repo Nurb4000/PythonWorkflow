@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { portalApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
 import { PortalIcon } from '../components/PortalIcon'
@@ -50,7 +50,7 @@ export const Portal: React.FC = () => {
     try {
       const [wfResponse, bannerResponse] = await Promise.all([
         portalApi.listWorkflows(),
-        axios.get('/api/portal/banner')
+        api.get('/portal/banner')
       ])
       setWorkflows(wfResponse.data)
       if (bannerResponse.data.enabled) {
@@ -99,7 +99,7 @@ export const Portal: React.FC = () => {
     
     setRunning(wf.id)
     try {
-      const response = await portalApi.runWorkflow(wf.id, {})
+      const response = await portalApi.runWorkflow(wf.id)
       setToast(t('portal.started', { name: wf.name, id: response.data.run_id }))
       await load()
     } catch (error: any) {

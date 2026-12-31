@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
+import api, { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
@@ -279,16 +279,21 @@ export const WorkflowDetail: React.FC = () => {
     mutationFn: async () => {
       setPublishError('')
       setPublishSuccess(false)
-      // First, export the workflow as JSON
-      const token = localStorage.getItem('token')
-      const exportRes = await fetch(`/api/workflows/${workflowId}/export?fmt=json`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      if (!exportRes.ok) {
-        const errBody = await exportRes.text()
-        throw new Error(t('workflowDetail.publishExportFailed', { status: exportRes.status, body: errBody }))
+      // First, export the workflow as JSON through the shared client so it
+      // gets auth refresh, tenant scoping and consistent error handling.
+      let exportRes
+      try {
+        exportRes = await api.get(`/workflows/${workflowId}/export?fmt=json`, {
+          responseType: 'text',
+          transformResponse: [(data) => data],
+        })
+      } catch (err: any) {
+        throw new Error(t('workflowDetail.publishExportFailed', {
+          status: err.response?.status,
+          body: err.response?.data,
+        }))
       }
-      const content = await exportRes.text()
+      const content = String(exportRes.data)
 
       // Then publish to marketplace
       const tagsArray = publishForm.tags.split(',').map((tag: string) => tag.trim()).filter(Boolean)
@@ -326,12 +331,9 @@ export const WorkflowDetail: React.FC = () => {
   }
 
   const handleExport = (format: string) => {
-    const token = localStorage.getItem('token')
-    fetch(`/api/workflows/${workflowId}/export?fmt=${format}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then(res => res.blob())
-      .then(blob => {
+    api.get(`/workflows/${workflowId}/export?fmt=${format}`, { responseType: 'blob' })
+      .then(res => {
+        const blob = new Blob([res.data])
         const url = window.URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url

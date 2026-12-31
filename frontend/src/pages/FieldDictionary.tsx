@@ -4,10 +4,9 @@
  */
 import React, { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface FieldDef {
   id: number
@@ -35,12 +34,10 @@ export const FieldDictionary: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['field-dictionary', search, typeFilter],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
       const params: any = {}
       if (search) params.search = search
       if (typeFilter !== 'all') params.field_type = typeFilter
-      const response = await axios.get(`${API_URL}/field-library/`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get(`/field-library/`, {
         params
       })
       const d = response.data as any

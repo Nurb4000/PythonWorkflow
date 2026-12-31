@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
 interface FormUploadRow {
@@ -38,9 +38,7 @@ export const UploadsAdmin: React.FC = () => {
 
   const downloadFile = async (storedName: string) => {
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`/api/forms/download/${encodeURIComponent(storedName)}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await api.get(`/forms/download/${encodeURIComponent(storedName)}`, {
         responseType: 'blob'
       })
       const url = window.URL.createObjectURL(new Blob([res.data]))

@@ -18,11 +18,10 @@ import {
 import { workflowApi, authApi, aiApi, dataQueryApi, marketplaceApi, cmdbApi } from '../services/api'
 import { QueryBuilder, VisualQuery, TableInfo } from '../components/QueryBuilder'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation, translate, Locale } from '../i18n'
 import '@xyflow/react/dist/style.css'
 
-const API_URL = '/api'
 
 // Translation helper for module-level node renderers (no React hook available).
 const tr = (key: string, vars?: Record<string, string | number>) => {
@@ -716,10 +715,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const { data: forms } = useQuery({
     queryKey: ['forms'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/forms`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/forms`)
       const d = res.data as any
       return (d.items || d) as Form[]
     }
@@ -1653,10 +1649,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     setAiLoading(true)
     setAiError('')
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.post(`${API_URL}/ai/generate-step`, null, {
+      const response = await api.post(`/ai/generate-step`, null, {
         params: { description: aiPrompt },
-        headers: { Authorization: `Bearer ${token}` }
       })
       const result = response.data
       if (result.success && result.step) {

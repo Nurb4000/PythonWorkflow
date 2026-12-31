@@ -3,10 +3,9 @@
  */
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface Role {
   id: number
@@ -35,20 +34,15 @@ export const RoleManager: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['roles'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/admin/roles/`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/admin/roles/`)
       return res.data as { items: Role[]; total: number }
     }
   })
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const token = localStorage.getItem('token')
-      return await axios.post(`${API_URL}/admin/roles/`, null, {
+      return await api.post(`/admin/roles/`, null, {
         params: data,
-        headers: { Authorization: `Bearer ${token}` }
       })
     },
     onSuccess: () => {
@@ -66,10 +60,8 @@ export const RoleManager: React.FC = () => {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: typeof formData }) => {
-      const token = localStorage.getItem('token')
-      return await axios.put(`${API_URL}/admin/roles/${id}`, null, {
+      return await api.put(`/admin/roles/${id}`, null, {
         params: data,
-        headers: { Authorization: `Bearer ${token}` }
       })
     },
     onSuccess: () => {
@@ -86,10 +78,7 @@ export const RoleManager: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const token = localStorage.getItem('token')
-      return await axios.delete(`${API_URL}/admin/roles/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return await api.delete(`/admin/roles/${id}`)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] })

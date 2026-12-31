@@ -1,8 +1,7 @@
 import React, { useState } from 'react'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 // Stored upload names look like `<uuid>_<original name>`; show just the original.
 const originalUploadName = (storedName: string) => {
@@ -67,10 +66,8 @@ const LookupFieldInput: React.FC<{
     const handle = setTimeout(async () => {
       setLoading(true)
       try {
-        const token = localStorage.getItem('token')
-        const res = await axios.get(`${API_URL}/forms/${formId}/lookup-options`, {
+        const res = await api.get(`/forms/${formId}/lookup-options`, {
           params: { field: fieldName, q },
-          headers: { Authorization: `Bearer ${token}` }
         })
         if (cancelled) return
         setOptions(res.data?.results || [])
@@ -215,23 +212,20 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   const loadForm = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/forms/${formId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/forms/${formId}`)
       setSchema(response.data.schema)
       setFormName(response.data.name || '')
       setFormData(buildInitialData(response.data.schema.properties || {}, initialData))
       appliedInitialRef.current = JSON.stringify(initialData || {})
       setLoading(false)
-      await loadReferenceOptions(response.data.schema.properties || {}, token)
+      await loadReferenceOptions(response.data.schema.properties || {})
     } catch (err) {
       setError(t('formRenderer.loadFailed'))
       setLoading(false)
     }
   }
 
-  const loadReferenceOptions = async (props: Record<string, FormField>, token: string | null) => {
+  const loadReferenceOptions = async (props: Record<string, FormField>) => {
     const hasReference = Object.values(props || {}).some(
       f => f && f.source === 'reference' && f.ref_table && f.ref_column
     )
@@ -240,9 +234,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       return
     }
     try {
-      const res = await axios.get(`${API_URL}/forms/${formId}/reference-options`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/forms/${formId}/reference-options`)
       setReferenceOptions(res.data?.options || {})
     } catch {
       // Options are optional: keep the field usable with its authored options.
@@ -267,12 +259,9 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     if (!file) return
     setError('')
     try {
-      const token = localStorage.getItem('token')
       const fd = new FormData()
       fd.append('file', file)
-      const res = await axios.post(`${API_URL}/forms/upload`, fd, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.post(`/forms/upload`, fd)
       setFormData({ ...formData, [fieldName]: res.data.filename })
     } catch (err: any) {
       setError(err.response?.data?.detail || t('formRenderer.uploadFailed'))
@@ -281,9 +270,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   const downloadFile = async (filename: string) => {
     try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/forms/download/${encodeURIComponent(filename)}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await api.get(`/forms/download/${encodeURIComponent(filename)}`, {
         responseType: 'blob'
       })
       const url = window.URL.createObjectURL(new Blob([res.data]))
@@ -313,11 +300,9 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
           onSubmit(0)
         }
       } else {
-        const token = localStorage.getItem('token')
-        const response = await axios.post(
-          `${API_URL}/forms/${formId}/submit`,
-          formData,
-          { headers: { Authorization: `Bearer ${token}` } }
+        const response = await api.post(
+          `/forms/${formId}/submit`,
+          formData
         )
 
         setSuccess(true)

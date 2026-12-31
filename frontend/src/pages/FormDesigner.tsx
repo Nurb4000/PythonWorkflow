@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import axios from 'axios'
+import api from '../services/api'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { dataQueryApi, formsApi, promotionApi } from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface FormField {
   name: string
@@ -147,14 +146,12 @@ export const FormDesigner: React.FC = () => {
   const { data: formsData } = useQuery({
     queryKey: ['forms', formStatusFilter],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
       const params: any = {}
       if (formStatusFilter === '' || formStatusFilter === 'deactivated') {
         params.include_inactive = true
       }
-      const response = await axios.get(`${API_URL}/forms`, {
+      const response = await api.get(`/forms`, {
         params,
-        headers: { Authorization: `Bearer ${token}` }
       })
       const d = response.data as any
       return (d.items || d) as Form[]
@@ -278,14 +275,12 @@ export const FormDesigner: React.FC = () => {
 
   const createFormMutation = useMutation({
     mutationFn: async (data: { name: string; description: string; schema: FormSchema }) => {
-      const token = localStorage.getItem('token')
-      return axios.post(`${API_URL}/forms`, null, {
+      return api.post(`/forms`, null, {
         params: {
           name: data.name,
           description: data.description,
           schema: JSON.stringify(data.schema)
         },
-        headers: { Authorization: `Bearer ${token}` }
       })
     },
     onSuccess: () => {
@@ -302,10 +297,8 @@ export const FormDesigner: React.FC = () => {
 
   const updateFormMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: any }) => {
-      const token = localStorage.getItem('token')
-      return axios.put(`${API_URL}/forms/${id}`, null, {
+      return api.put(`/forms/${id}`, null, {
         params: data,
-        headers: { Authorization: `Bearer ${token}` }
       })
     },
     onSuccess: () => {
@@ -318,10 +311,7 @@ export const FormDesigner: React.FC = () => {
 
   const deleteFormMutation = useMutation({
     mutationFn: async (id: number) => {
-      const token = localStorage.getItem('token')
-      return axios.delete(`${API_URL}/forms/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return api.delete(`/forms/${id}`)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['forms'] })
@@ -349,10 +339,7 @@ export const FormDesigner: React.FC = () => {
     setError('')
     setSuccessMessage('')
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/forms/${form.id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const response = await api.get(`/forms/${form.id}`)
       const fullForm: Form = response.data
       const props = fullForm.schema?.properties || {}
       const loadedFields: FormField[] = Object.entries(props).map(([key, field]) => ({
@@ -377,10 +364,8 @@ export const FormDesigner: React.FC = () => {
     if (!aiDescription.trim()) return
     setAiLoading(true)
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.post(`${API_URL}/ai/generate-form`, null, {
+      const response = await api.post(`/ai/generate-form`, null, {
         params: { description: aiDescription },
-        headers: { Authorization: `Bearer ${token}` }
       })
       const result = response.data
       if (result.success && result.schema?.properties) {
@@ -411,12 +396,9 @@ export const FormDesigner: React.FC = () => {
     if (!aiSuggestPrompt.trim()) return
     setAiSuggestLoading(true)
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.post(`${API_URL}/ai/assist-form`, {
+      const response = await api.post(`/ai/assist-form`, {
         action: 'suggest_fields',
         description: aiSuggestPrompt,
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       })
       const result = response.data.result
       if (result?.fields) {
@@ -456,9 +438,7 @@ export const FormDesigner: React.FC = () => {
   // C3: Library field picker
   const fetchLibraryFields = async () => {
     try {
-      const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/field-library/`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get(`/field-library/`, {
         params: { is_active: true }
       })
       const data = response.data

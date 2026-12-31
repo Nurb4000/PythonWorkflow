@@ -3,10 +3,9 @@
  */
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 interface DataTableRow {
   id: number
@@ -29,20 +28,14 @@ export const DataMaintenanceConsole: React.FC = () => {
   const { data: tables } = useQuery({
     queryKey: ['maintenance-tables'],
     queryFn: async () => {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API_URL}/admin/data-maintenance/tables`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const res = await api.get(`/admin/data-maintenance/tables`)
       return res.data as DataTable[]
     }
   })
 
   const updateMutation = useMutation({
     mutationFn: async ({ table, id, data }: { table: string; id: number; data: Record<string, any> }) => {
-      const token = localStorage.getItem('token')
-      return await axios.put(`${API_URL}/admin/data-maintenance/${table}/${id}`, data, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      return await api.put(`/admin/data-maintenance/${table}/${id}`, data)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenance-tables'] })

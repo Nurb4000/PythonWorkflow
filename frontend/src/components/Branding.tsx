@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import axios from 'axios'
+import api from '../services/api'
 import { useTranslation } from '../i18n'
 
-const API_URL = '/api'
 
 export interface Branding {
   system_name: string
@@ -34,7 +33,7 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refresh = async () => {
     try {
-      const res = await axios.get(`${API_URL}/branding`)
+      const res = await api.get(`/branding`)
       setBranding(res.data as Branding)
     } catch {
       // keep defaults on error

@@ -1,4 +1,8 @@
-import axios from 'axios'
+import axios, { isAxiosError } from 'axios'
+
+export { isAxiosError }
+
+export const hasStoredToken = (): boolean => !!localStorage.getItem('token')
 
 const api = axios.create({
   baseURL: '/api',
@@ -26,6 +30,15 @@ api.interceptors.request.use((config) => {
   const tenant = localStorage.getItem('activeTenantId')
   if (tenant) {
     config.headers['X-Tenant-Id'] = tenant
+  }
+  // FormData uploads need a multipart content type; the client defaults to
+  // application/json. The browser adapter adds the boundary itself.
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    const headers: any = config.headers
+    if (headers) {
+      if (typeof headers.setContentType === 'function') headers.setContentType('multipart/form-data')
+      else headers['Content-Type'] = 'multipart/form-data'
+    }
   }
   return config
 })

@@ -93,3 +93,41 @@ describe('api client 401 refresh handling', () => {
     expect(localStorage.getItem('refreshToken')).toBeNull()
   })
 })
+
+describe('api client request headers', () => {
+  const originalApiAdapter = api.defaults.adapter
+
+  afterEach(() => {
+    api.defaults.adapter = originalApiAdapter
+    localStorage.clear()
+    delete api.defaults.headers.common['Authorization']
+  })
+
+  const header = (headers: any, name: string) =>
+    typeof headers?.get === 'function' ? headers.get(name) : headers?.[name]
+
+  it('adds the stored bearer token and active tenant header', async () => {
+    localStorage.setItem('token', 'stored-token')
+    localStorage.setItem('activeTenantId', '7')
+    let seen: any = null
+    api.defaults.adapter = (async (config: any) => {
+      seen = config
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }) as any
+    await api.get('/echo')
+    expect(header(seen.headers, 'Authorization')).toBe('Bearer stored-token')
+    expect(header(seen.headers, 'X-Tenant-Id')).toBe('7')
+  })
+
+  it('lets the browser set the multipart boundary for FormData uploads', async () => {
+    let seen: any = null
+    api.defaults.adapter = (async (config: any) => {
+      seen = config
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }) as any
+    const fd = new FormData()
+    fd.append('file', new Blob(['x']), 'a.txt')
+    await api.post('/forms/upload', fd)
+    expect(header(seen.headers, 'Content-Type')).toBe('multipart/form-data')
+  })
+})
