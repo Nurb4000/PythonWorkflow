@@ -265,6 +265,13 @@ export const adminApi = {
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
+// Audit trail APIs (admin change history, filters and CSV export)
+export const auditApi = {
+  list: (params?: any) => api.get('/audit/', { params }),
+  exportCsv: (params?: any) =>
+    api.get('/audit/export', { params, responseType: 'blob' }),
+}
+
 // Privacy / GDPR APIs (admin export and erasure)
 export const privacyApi = {
   exportUserData: (userId: number) =>
