@@ -63,4 +63,4 @@ def test_chain_has_single_head():
         if down:
             children |= set(re.findall(r"['\"]([^'\"]+)['\"]", down))
     heads = [r for r in revisions if r not in children]
-    assert heads == ["c0d1e2f3a4b5"], f"expected one head c0d1e2f3a4b5, got {heads}"
+    assert heads == ["c7d8e9f0a1b2"], f"expected one head c7d8e9f0a1b2, got {heads}"

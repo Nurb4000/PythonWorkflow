@@ -31,10 +31,15 @@ class Credential(Base):
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
     name = Column(String(100), nullable=False, index=True)
     description = Column(Text, nullable=False, default="")
-    auth_type = Column(String(30), nullable=False, default="bearer")  # bearer, basic, api_key
+    auth_type = Column(String(30), nullable=False, default="bearer")  # bearer, basic, api_key, oauth2
     username = Column(String(255), nullable=False, default="")  # for basic auth
     header_name = Column(String(100), nullable=False, default="")  # for api_key auth
+    token_url = Column(String(500), nullable=False, default="")  # for oauth2 auth
+    client_id = Column(String(255), nullable=False, default="")  # for oauth2 auth
+    scope = Column(String(500), nullable=False, default="")  # for oauth2 auth
     secret_encrypted = Column(Text, nullable=False)
+    access_token_encrypted = Column(Text, nullable=True)
+    access_token_expires_at = Column(DateTime(timezone=True), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

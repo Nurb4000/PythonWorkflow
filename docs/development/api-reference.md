@@ -126,7 +126,7 @@ GET    /marketplace/categories       # Category catalog + tag cloud
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/credentials` | List tenant credentials (metadata only) |
-| `POST` | `/credentials` | Create a named credential |
+| `POST` | `/credentials` | Create a named credential (bearer, basic, api_key or oauth2) |
 | `GET` | `/credentials/{credential_id}` | Get one credential (metadata only) |
 | `PUT` | `/credentials/{credential_id}` | Update metadata or replace secret |
 | `POST` | `/credentials/{credential_id}/rotate` | Rotate the credential secret |

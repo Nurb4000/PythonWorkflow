@@ -120,4 +120,33 @@ describe('CredentialsPage', () => {
     })
     expect(await screen.findByText('Credential deleted')).toBeTruthy()
   }, 15000)
+
+  it('creates an OAuth2 client-credentials credential with token settings', async () => {
+    renderPage()
+    expect(await screen.findByText('billing-api')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'orders-oauth' } })
+    fireEvent.change(screen.getByLabelText('Auth type'), { target: { value: 'oauth2' } })
+    fireEvent.change(screen.getByLabelText('Token URL'), {
+      target: { value: 'https://auth.example.com/oauth/token' },
+    })
+    fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'orders-client' } })
+    fireEvent.change(screen.getByLabelText('Scope (optional)'), { target: { value: 'read:orders' } })
+    fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'client-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save credential' }))
+
+    await waitFor(() => {
+      const createCall = calls.find((c) => c.method === 'post' && c.url === '/credentials')
+      expect(JSON.parse(createCall!.data)).toEqual({
+        name: 'orders-oauth',
+        description: '',
+        auth_type: 'oauth2',
+        token_url: 'https://auth.example.com/oauth/token',
+        client_id: 'orders-client',
+        scope: 'read:orders',
+        secret: 'client-secret',
+      })
+    })
+    expect(await screen.findByText('Credential created')).toBeTruthy()
+  })
 })

@@ -442,28 +442,28 @@ class BaseExecutor:
         return {"compensated": False, "note": "no-op"}
 
 
-async def _credential_headers_for_step(
+async def _credential_for_step(
     db: Optional[AsyncSession],
     input_data: Dict[str, Any],
     step_definition: Dict[str, Any],
-) -> Dict[str, str]:
-    """Resolve ``credential_name`` for an outbound step inside the run tenant.
+):
+    """Load the named credential for an outbound step inside the run tenant.
 
     Credentials are looked up by name in the tenant of the workflow run that
     carries this step (``_workflow_run_id`` is injected by the engine). Secrets
-    never enter the step definition; the resolved headers are added to the
+    never enter the step definition; resolved headers are added to the
     per-request header copy only.
     """
     name = step_definition.get("credential_name")
     if not name:
-        return {}
+        return None
     if db is None:
         raise ValueError("API call credential requires a database session")
     run_id = input_data.get("_workflow_run_id")
     if run_id is None:
         raise ValueError("API call credential requires a workflow run context")
     from app.models.schemas import WorkflowRun
-    from app.services.credential_service import auth_headers_for_name
+    from app.services.credential_service import get_credential_by_name
 
     try:
         run_id = int(run_id)
@@ -474,7 +474,25 @@ async def _credential_headers_for_step(
         raise ValueError(f"Workflow run {run_id} not found for credential lookup")
     if getattr(run, "tenant_id", None) is None:
         raise ValueError("Workflow run has no tenant for credential lookup")
-    return await auth_headers_for_name(db, run.tenant_id, str(name))
+    credential = await get_credential_by_name(db, run.tenant_id, str(name))
+    if credential is None:
+        raise ValueError(f"Credential '{name}' not found in the run tenant")
+    return credential
+
+
+async def _credential_headers_for_step(
+    db: Optional[AsyncSession],
+    input_data: Dict[str, Any],
+    step_definition: Dict[str, Any],
+    force_refresh: bool = False,
+) -> Dict[str, str]:
+    """Resolve auth headers for a step credential, refreshing OAuth2 tokens."""
+    credential = await _credential_for_step(db, input_data, step_definition)
+    if credential is None:
+        return {}
+    from app.services.credential_service import build_auth_headers
+
+    return await build_auth_headers(db, credential, force_refresh=force_refresh)
 
 
 class APICallExecutor(BaseExecutor):
@@ -510,8 +528,13 @@ class APICallExecutor(BaseExecutor):
         # Credentials vault: add auth headers from the named credential in the
         # run tenant. The credential wins over inline auth headers; the secret
         # is only placed on this request copy, never in the step definition.
+        credential = None
         if step_definition.get("credential_name"):
-            headers.update(await _credential_headers_for_step(db, input_data, step_definition))
+            from app.services.credential_service import build_auth_headers
+
+            credential = await _credential_for_step(db, input_data, step_definition)
+            if credential is not None:
+                headers.update(await build_auth_headers(db, credential))
 
         # P6.1 / SSRF DNS-rebinding: validate and pin to one resolved public IP
         # (single DNS lookup); Host header + TLS SNI keep the original hostname.
@@ -532,6 +555,29 @@ class APICallExecutor(BaseExecutor):
                     timeout=30.0,
                     extensions=target.extensions,
                 )
+                # OAuth2 helper: a 401 means the cached token was revoked or
+                # expired early. Force one token refresh and retry the request.
+                if (
+                    response.status_code == 401
+                    and credential is not None
+                    and credential.auth_type == "oauth2"
+                ):
+                    from app.services.credential_service import build_auth_headers
+
+                    retry_headers = {
+                        **request_headers,
+                        **await build_auth_headers(db, credential, force_refresh=True),
+                    }
+                    response = await client.request(
+                        method=method,
+                        url=target.url,
+                        headers=retry_headers,
+                        json=body,
+                        timeout=30.0,
+                        extensions=target.extensions,
+                    )
+            except ValueError:
+                raise
             except Exception as e:
                 logger.error(f"API call failed: {str(e)}")
                 raise ValueError(f"API call failed: {str(e)}")

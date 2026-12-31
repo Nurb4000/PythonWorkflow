@@ -14,6 +14,7 @@ import base64
 import json
 import os
 import tempfile
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -135,7 +136,7 @@ async def test_validation_and_duplicate_names(ctx):
     with pytest.raises(csvc.CredentialValidationError):
         await csvc.create_credential(s, acme.id, {"name": "bad type", "secret": "x"})
     with pytest.raises(csvc.CredentialValidationError):
-        await csvc.create_credential(s, acme.id, {"name": "bad-auth", "auth_type": "oauth", "secret": "x"})
+        await csvc.create_credential(s, acme.id, {"name": "bad-auth", "auth_type": "digest", "secret": "x"})
     with pytest.raises(csvc.CredentialValidationError):
         await csvc.create_credential(s, acme.id, {"name": "basic-no-user", "auth_type": "basic", "secret": "x"})
 
@@ -306,3 +307,231 @@ async def test_api_call_credential_is_tenant_scoped_and_requires_run(ctx, monkey
             db=s,
         )
     assert seen == []
+
+
+class _TokenResponse:
+    def __init__(self, status_code=200, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+        self.text = text
+        self.headers = {"content-type": "application/json"}
+
+    def json(self):
+        return self._payload
+
+
+class _OAuthClient:
+    """Fake async HTTP client with queued token and API responses."""
+
+    def __init__(self, seen, token_responses, api_responses=None):
+        self._seen = seen
+        self._token = list(token_responses)
+        self._api = list(api_responses or [])
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def request(self, **kwargs):
+        self._seen.append(kwargs)
+        if kwargs.get("data"):
+            return self._token.pop(0)
+        if self._api:
+            return self._api.pop(0)
+        return _FakeResponse()
+
+
+def _patch_oauth_http(monkeypatch, client):
+    monkeypatch.setattr(
+        "app.services.step_executors._resolve_safe_target",
+        lambda url, allow_loopback=False: _PinnedTarget(
+            url=url, host_header="api.example.com", extensions={}
+        ),
+    )
+    monkeypatch.setattr(
+        "app.services.step_executors.httpx.AsyncClient",
+        lambda *a, **k: client,
+    )
+
+
+@pytest.mark.asyncio
+async def test_oauth2_credential_validation_and_serialization(ctx):
+    s, acme = ctx["session"], ctx["acme"]
+    base = {"name": "oauth-bad", "auth_type": "oauth2", "secret": "client-secret"}
+    with pytest.raises(csvc.CredentialValidationError, match="token_url is required"):
+        await csvc.create_credential(s, acme.id, {**base, "client_id": "cid"})
+    with pytest.raises(csvc.CredentialValidationError, match="http or https"):
+        await csvc.create_credential(
+            s, acme.id, {**base, "token_url": "ftp://auth.example.com/token", "client_id": "cid"}
+        )
+    with pytest.raises(csvc.CredentialValidationError, match="client_id is required"):
+        await csvc.create_credential(
+            s, acme.id, {**base, "token_url": "https://auth.example.com/token"}
+        )
+
+    cred = await csvc.create_credential(
+        s,
+        acme.id,
+        {
+            "name": "oauth-ok",
+            "auth_type": "oauth2",
+            "token_url": "https://auth.example.com/oauth/token",
+            "client_id": "orders-client",
+            "scope": "read:orders",
+            "secret": "client-secret",
+        },
+    )
+    assert cred.auth_type == "oauth2"
+    assert cred.secret_encrypted != "client-secret"
+    assert inspect_secret_value(cred.secret_encrypted) == "current_key"
+    serialized = csvc.serialize_credential(cred)
+    assert serialized["token_url"] == "https://auth.example.com/oauth/token"
+    assert serialized["client_id"] == "orders-client"
+    assert serialized["scope"] == "read:orders"
+    assert serialized["has_secret"] is True
+    assert serialized["has_cached_token"] is False
+    assert "client-secret" not in json.dumps(serialized)
+    with pytest.raises(csvc.CredentialValidationError, match="async token resolution"):
+        csvc.resolve_auth_headers(cred)
+
+
+@pytest.mark.asyncio
+async def test_oauth2_token_fetch_cache_refresh_and_errors(ctx, monkeypatch):
+    s, acme = ctx["session"], ctx["acme"]
+    cred = await csvc.create_credential(
+        s,
+        acme.id,
+        {
+            "name": "oauth-cache",
+            "auth_type": "oauth2",
+            "token_url": "https://auth.example.com/oauth/token",
+            "client_id": "orders-client",
+            "scope": "read:orders",
+            "secret": "client-one",
+        },
+    )
+    seen = []
+    client = _OAuthClient(
+        seen,
+        token_responses=[
+            _TokenResponse(payload={"access_token": "token-one", "expires_in": 3600}),
+            _TokenResponse(payload={"access_token": "token-two", "expires_in": 3600}),
+            _TokenResponse(payload={"access_token": "token-three", "expires_in": 3600}),
+        ],
+    )
+    _patch_oauth_http(monkeypatch, client)
+    try:
+        headers = await csvc.build_auth_headers(s, cred)
+        assert headers == {"Authorization": "Bearer token-one"}
+        assert len(seen) == 1
+        request = seen[0]
+        assert request["method"] == "POST"
+        assert request["url"] == "https://auth.example.com/oauth/token"
+        assert request["data"] == {
+            "grant_type": "client_credentials",
+            "client_id": "orders-client",
+            "client_secret": "client-one",
+            "scope": "read:orders",
+        }
+        assert request["headers"]["Content-Type"] == "application/x-www-form-urlencoded"
+        assert cred.access_token_encrypted != "token-one"
+        assert decrypt_secret(cred.access_token_encrypted) == "token-one"
+        assert "token-one" not in json.dumps(csvc.serialize_credential(cred))
+
+        # Cached token is reused without another token request.
+        headers = await csvc.build_auth_headers(s, cred)
+        assert headers == {"Authorization": "Bearer token-one"}
+        assert len(seen) == 1
+
+        # Rotation clears the cache and uses the new client secret.
+        rotated = await csvc.rotate_credential(s, acme.id, cred.id, "client-two")
+        assert rotated.access_token_encrypted is None
+        headers = await csvc.build_auth_headers(s, rotated)
+        assert headers == {"Authorization": "Bearer token-two"}
+        assert seen[-1]["data"]["client_secret"] == "client-two"
+
+        # A token near expiry is refreshed before use.
+        rotated.access_token_expires_at = datetime.now(UTC) + timedelta(seconds=30)
+        await s.commit()
+        headers = await csvc.build_auth_headers(s, rotated)
+        assert headers == {"Authorization": "Bearer token-three"}
+        assert len(seen) == 3
+
+        # Updating OAuth2 settings also clears the cache.
+        await csvc.update_credential(s, acme.id, cred.id, {"scope": "write:orders"})
+        assert rotated.access_token_encrypted is None
+
+        # Error responses and invalid token payloads fail without leaking secrets.
+        client._token = [_TokenResponse(status_code=400, text="bad client")]
+        with pytest.raises(csvc.CredentialValidationError) as exc:
+            await csvc.build_auth_headers(s, rotated)
+        assert "HTTP 400" in str(exc.value)
+        assert "client-two" not in str(exc.value)
+        client._token = [_TokenResponse(payload={"token_type": "Bearer", "expires_in": 60})]
+        with pytest.raises(csvc.CredentialValidationError, match="no access_token"):
+            await csvc.build_auth_headers(s, rotated)
+        client._token = [_TokenResponse(payload={"access_token": "x", "token_type": "Mac"})]
+        with pytest.raises(csvc.CredentialValidationError, match="not supported"):
+            await csvc.build_auth_headers(s, rotated)
+
+        # The token URL uses the outbound SSRF block.
+        monkeypatch.setattr(
+            "app.services.step_executors._resolve_safe_target",
+            lambda url, allow_loopback=False: (_ for _ in ()).throw(
+                ValueError("address is private")
+            ),
+        )
+        with pytest.raises(csvc.CredentialValidationError, match="token URL blocked"):
+            await csvc.build_auth_headers(s, rotated)
+    finally:
+        monkeypatch.undo()
+
+
+@pytest.mark.asyncio
+async def test_api_call_oauth2_refreshes_once_on_401(ctx, monkeypatch):
+    s, acme = ctx["session"], ctx["acme"]
+    await csvc.create_credential(
+        s,
+        acme.id,
+        {
+            "name": "oauth-run",
+            "auth_type": "oauth2",
+            "token_url": "https://auth.example.com/oauth/token",
+            "client_id": "orders-client",
+            "secret": "client-secret",
+        },
+    )
+    run = await _make_run(s, acme, name="oauth-wf")
+    seen = []
+    client = _OAuthClient(
+        seen,
+        token_responses=[
+            _TokenResponse(payload={"access_token": "token-one", "expires_in": 3600}),
+            _TokenResponse(payload={"access_token": "token-two", "expires_in": 3600}),
+        ],
+        api_responses=[
+            _TokenResponse(status_code=401, payload={"error": "expired"}, text="unauthorized"),
+            _TokenResponse(status_code=200, payload={"ok": True}),
+        ],
+    )
+    _patch_oauth_http(monkeypatch, client)
+    definition = {
+        "method": "GET",
+        "url": "https://api.example.com/orders",
+        "credential_name": "oauth-run",
+    }
+    result = await APICallExecutor().execute(
+        {"_workflow_run_id": run.id}, definition, db=s
+    )
+    assert result["status_code"] == 200
+    token_requests = [r for r in seen if r.get("data")]
+    api_requests = [r for r in seen if not r.get("data")]
+    assert len(token_requests) == 2
+    assert len(api_requests) == 2
+    assert api_requests[0]["headers"]["Authorization"] == "Bearer token-one"
+    assert api_requests[1]["headers"]["Authorization"] == "Bearer token-two"
+    assert "client-secret" not in json.dumps(definition)
+    assert "token-one" not in json.dumps(result)
+    assert "token-two" not in json.dumps(result)

@@ -11,6 +11,9 @@ interface CredentialRow {
   auth_type: string
   username: string
   header_name: string
+  token_url?: string
+  client_id?: string
+  scope?: string
   has_secret: boolean
   created_at: string | null
   updated_at: string | null
@@ -23,6 +26,9 @@ const EMPTY_FORM = {
   auth_type: 'bearer',
   username: '',
   header_name: '',
+  token_url: '',
+  client_id: '',
+  scope: '',
   secret: '',
 }
 
@@ -100,6 +106,9 @@ export const CredentialsPage: React.FC = () => {
       auth_type: cred.auth_type || 'bearer',
       username: cred.username || '',
       header_name: cred.header_name || '',
+      token_url: cred.token_url || '',
+      client_id: cred.client_id || '',
+      scope: cred.scope || '',
       secret: '',
     })
     setRotateTarget(null)
@@ -114,6 +123,11 @@ export const CredentialsPage: React.FC = () => {
     }
     if (form.auth_type === 'basic') payload.username = form.username
     if (form.auth_type === 'api_key') payload.header_name = form.header_name
+    if (form.auth_type === 'oauth2') {
+      payload.token_url = form.token_url
+      payload.client_id = form.client_id
+      payload.scope = form.scope
+    }
     if (form.secret !== '') payload.secret = form.secret
     saveMutation.mutate(payload)
   }
@@ -132,6 +146,10 @@ export const CredentialsPage: React.FC = () => {
     const ok = await confirmDialog(t('credentials.deleteConfirm', { name: cred.name }))
     if (ok) deleteMutation.mutate(cred.id)
   }
+
+  const secretLabel = form.auth_type === 'oauth2'
+    ? (editingId === null ? t('credentials.clientSecret') : t('credentials.newClientSecretOptional'))
+    : (editingId === null ? t('credentials.secret') : t('credentials.newSecretOptional'))
 
   return (
     <div style={{ padding: '1.5rem' }}>
@@ -171,6 +189,7 @@ export const CredentialsPage: React.FC = () => {
                 <option value="bearer">{t('credentials.typeBearer')}</option>
                 <option value="basic">{t('credentials.typeBasic')}</option>
                 <option value="api_key">{t('credentials.typeApiKey')}</option>
+                <option value="oauth2">{t('credentials.typeOAuth2')}</option>
               </select>
             </label>
             {form.auth_type === 'basic' && (
@@ -192,6 +211,33 @@ export const CredentialsPage: React.FC = () => {
                 />
               </label>
             )}
+            {form.auth_type === 'oauth2' && (
+              <>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <span>{t('credentials.tokenUrl')}</span>
+                  <input
+                    type="url" className="form-input" aria-label={t('credentials.tokenUrl')}
+                    placeholder="https://auth.example.com/oauth/token"
+                    value={form.token_url} onChange={(e) => update('token_url', e.target.value)}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <span>{t('credentials.clientId')}</span>
+                  <input
+                    type="text" className="form-input" aria-label={t('credentials.clientId')}
+                    value={form.client_id} onChange={(e) => update('client_id', e.target.value)}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <span>{t('credentials.scope')}</span>
+                  <input
+                    type="text" className="form-input" aria-label={t('credentials.scope')}
+                    placeholder="read:orders"
+                    value={form.scope} onChange={(e) => update('scope', e.target.value)}
+                  />
+                </label>
+              </>
+            )}
             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <span>{t('credentials.description')}</span>
               <input
@@ -200,10 +246,10 @@ export const CredentialsPage: React.FC = () => {
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              <span>{editingId === null ? t('credentials.secret') : t('credentials.newSecretOptional')}</span>
+              <span>{secretLabel}</span>
               <input
                 type="password" className="form-input"
-                aria-label={editingId === null ? t('credentials.secret') : t('credentials.newSecretOptional')}
+                aria-label={secretLabel}
                 value={form.secret} onChange={(e) => update('secret', e.target.value)}
                 autoComplete="new-password"
               />
@@ -280,6 +326,9 @@ export const CredentialsPage: React.FC = () => {
                       {cred.auth_type === 'basic' && (cred.username || '-')}
                       {cred.auth_type === 'api_key' && (cred.header_name || 'X-API-Key')}
                       {cred.auth_type === 'bearer' && '—'}
+                      {cred.auth_type === 'oauth2' && (
+                        cred.client_id ? `${cred.client_id} → ${cred.token_url || ''}` : '—'
+                      )}
                     </td>
                     <td>{cred.description || '-'}</td>
                     <td>{cred.last_rotated_at ? new Date(cred.last_rotated_at).toLocaleString() : t('credentials.never')}</td>

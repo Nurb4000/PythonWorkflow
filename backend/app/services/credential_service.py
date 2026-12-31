@@ -1,8 +1,9 @@
 """Credentials vault service — encrypted, tenant-scoped named credentials."""
 import base64
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +15,11 @@ from app.utils.secret_encryption import (
     inspect_secret_value,
 )
 
-VALID_AUTH_TYPES = ("bearer", "basic", "api_key")
+VALID_AUTH_TYPES = ("bearer", "basic", "api_key", "oauth2")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 DEFAULT_API_KEY_HEADER = "X-API-Key"
+TOKEN_REFRESH_LEEWAY_SECONDS = 60
+DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
 
 
 class CredentialValidationError(ValueError):
@@ -29,6 +32,7 @@ class CredentialNameConflict(ValueError):
 
 def serialize_credential(credential: Credential) -> dict[str, Any]:
     """Return non-secret metadata for API responses and UI lists."""
+    expires_at = credential.access_token_expires_at
     return {
         "id": credential.id,
         "tenant_id": credential.tenant_id,
@@ -37,7 +41,12 @@ def serialize_credential(credential: Credential) -> dict[str, Any]:
         "auth_type": credential.auth_type,
         "username": credential.username or "",
         "header_name": credential.header_name or "",
+        "token_url": credential.token_url or "",
+        "client_id": credential.client_id or "",
+        "scope": credential.scope or "",
         "has_secret": bool(credential.secret_encrypted),
+        "has_cached_token": bool(credential.access_token_encrypted),
+        "token_expires_at": expires_at.isoformat() if expires_at else None,
         "created_by": credential.created_by,
         "created_at": credential.created_at.isoformat() if credential.created_at else None,
         "updated_at": credential.updated_at.isoformat() if credential.updated_at else None,
@@ -69,6 +78,22 @@ def _validate_username_for_basic(auth_type: str, username: Any) -> str:
     if auth_type == "basic" and not value:
         raise CredentialValidationError("username is required for basic auth")
     return value
+
+
+def _validate_oauth2(token_url: Any, client_id: Any) -> tuple[str, str]:
+    url = str(token_url or "").strip()
+    if not url:
+        raise CredentialValidationError("token_url is required for oauth2 auth")
+    try:
+        parsed = urlsplit(url)
+    except ValueError as exc:
+        raise CredentialValidationError(f"Invalid OAuth2 token_url: {exc}") from exc
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise CredentialValidationError("token_url must be an http or https URL")
+    client = str(client_id or "").strip()
+    if not client:
+        raise CredentialValidationError("client_id is required for oauth2 auth")
+    return url, client
 
 
 async def list_credentials(db: AsyncSession, tenant_id: int) -> list[Credential]:
@@ -121,6 +146,12 @@ async def create_credential(
     if auth_type == "api_key" and not header_name:
         header_name = DEFAULT_API_KEY_HEADER
 
+    token_url = str(data.get("token_url") or "").strip()
+    client_id = str(data.get("client_id") or "").strip()
+    scope = str(data.get("scope") or "").strip()
+    if auth_type == "oauth2":
+        token_url, client_id = _validate_oauth2(token_url, client_id)
+
     credential = Credential(
         tenant_id=tenant_id,
         name=name,
@@ -128,6 +159,9 @@ async def create_credential(
         auth_type=auth_type,
         username=username,
         header_name=header_name,
+        token_url=token_url,
+        client_id=client_id,
+        scope=scope,
         secret_encrypted=encrypt_secret(secret),
         created_by=created_by,
     )
@@ -170,12 +204,31 @@ async def update_credential(
         credential.header_name = str(data.get("header_name") or "").strip()
     if credential.auth_type == "api_key" and not credential.header_name:
         credential.header_name = DEFAULT_API_KEY_HEADER
+
+    token_url = str(data.get("token_url", credential.token_url) or "").strip()
+    client_id = str(data.get("client_id", credential.client_id) or "").strip()
+    scope = str(data.get("scope", credential.scope) or "").strip()
+    if auth_type == "oauth2":
+        token_url, client_id = _validate_oauth2(token_url, client_id)
+    oauth_settings_changed = (
+        token_url != (credential.token_url or "")
+        or client_id != (credential.client_id or "")
+        or scope != (credential.scope or "")
+        or auth_type != "oauth2"
+    )
+    credential.token_url = token_url
+    credential.client_id = client_id
+    credential.scope = scope
+
     secret = data.get("secret")
-    if secret is not None and str(secret) != "":
+    secret_changed = secret is not None and str(secret) != ""
+    if secret_changed:
         if not isinstance(secret, str) or not secret.strip():
             raise CredentialValidationError("secret cannot be empty")
         credential.secret_encrypted = encrypt_secret(secret)
         credential.last_rotated_at = datetime.now(UTC)
+    if secret_changed or oauth_settings_changed or auth_type != "oauth2":
+        _clear_cached_token(credential)
 
     await db.commit()
     await db.refresh(credential)
@@ -195,6 +248,7 @@ async def rotate_credential(
         raise CredentialValidationError("secret is required")
     credential.secret_encrypted = encrypt_secret(new_secret)
     credential.last_rotated_at = datetime.now(UTC)
+    _clear_cached_token(credential)
     await db.commit()
     await db.refresh(credential)
     return credential
@@ -211,16 +265,28 @@ async def delete_credential(
     return True
 
 
-def resolve_auth_headers(credential: Credential) -> dict[str, str]:
-    """Build the outbound auth header(s) for a credential."""
-    stored = credential.secret_encrypted or ""
-    if not stored:
-        raise CredentialValidationError("Credential has no stored secret")
-    if inspect_secret_value(stored) == "undecryptable":
+def _clear_cached_token(credential: Credential) -> None:
+    credential.access_token_encrypted = None
+    credential.access_token_expires_at = None
+
+
+def _decrypt_stored(value: str, label: str) -> str:
+    if not value:
+        raise CredentialValidationError(f"Credential has no stored {label}")
+    if inspect_secret_value(value) == "undecryptable":
         raise CredentialValidationError(
             "Credential secret cannot be decrypted with the configured SECRET_KEY"
         )
-    secret = decrypt_secret(stored)
+    return decrypt_secret(value)
+
+
+def resolve_auth_headers(credential: Credential) -> dict[str, str]:
+    """Build auth headers for static credential types.
+
+    OAuth2 credentials need a database session to cache and refresh tokens;
+    use :func:`build_auth_headers` for those.
+    """
+    secret = _decrypt_stored(credential.secret_encrypted or "", "secret")
     if credential.auth_type == "bearer":
         return {"Authorization": f"Bearer {secret}"}
     if credential.auth_type == "basic":
@@ -229,11 +295,149 @@ def resolve_auth_headers(credential: Credential) -> dict[str, str]:
     if credential.auth_type == "api_key":
         header = credential.header_name or DEFAULT_API_KEY_HEADER
         return {header: secret}
+    if credential.auth_type == "oauth2":
+        raise CredentialValidationError(
+            "OAuth2 credentials require async token resolution"
+        )
     raise CredentialValidationError(f"Unsupported auth_type: {credential.auth_type!r}")
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _cached_oauth2_token(credential: Credential) -> str | None:
+    stored = credential.access_token_encrypted or ""
+    expires_at = credential.access_token_expires_at
+    if not stored or expires_at is None:
+        return None
+    if inspect_secret_value(stored) == "undecryptable":
+        raise CredentialValidationError(
+            "Credential access token cannot be decrypted with the configured SECRET_KEY"
+        )
+    expiry = _as_utc(expires_at)
+    if expiry <= datetime.now(UTC) + timedelta(seconds=TOKEN_REFRESH_LEEWAY_SECONDS):
+        return None
+    return decrypt_secret(stored)
+
+
+async def _post_oauth2_token_request(
+    client: Any,
+    credential: Credential,
+    request_url: str,
+    request_headers: dict[str, str],
+    form: dict[str, str],
+    extensions: dict[str, str],
+) -> Any:
+    return await client.request(
+        method="POST",
+        url=request_url,
+        headers=request_headers,
+        data=form,
+        timeout=15.0,
+        extensions=extensions,
+    )
+
+
+async def _fetch_oauth2_token(
+    db: AsyncSession,
+    credential: Credential,
+    http_client: Any = None,
+) -> str:
+    client_secret = _decrypt_stored(credential.secret_encrypted or "", "client secret")
+    form = {
+        "grant_type": "client_credentials",
+        "client_id": credential.client_id or "",
+        "client_secret": client_secret,
+    }
+    if (credential.scope or "").strip():
+        form["scope"] = credential.scope.strip()
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/json",
+    }
+    from app.services.step_executors import _prepare_pinned_request
+
+    try:
+        target, request_headers = _prepare_pinned_request(credential.token_url, headers)
+    except ValueError as exc:
+        raise CredentialValidationError(f"OAuth2 token URL blocked: {exc}") from exc
+
+    try:
+        if http_client is not None:
+            response = await _post_oauth2_token_request(
+                http_client, credential, target.url, request_headers, form, target.extensions
+            )
+        else:
+            import httpx
+
+            async with httpx.AsyncClient() as client:
+                response = await _post_oauth2_token_request(
+                    client, credential, target.url, request_headers, form, target.extensions
+                )
+    except Exception as exc:
+        raise CredentialValidationError(f"OAuth2 token request failed: {exc}") from exc
+
+    if response.status_code >= 400:
+        snippet = (getattr(response, "text", "") or "")[:300]
+        raise CredentialValidationError(
+            f"OAuth2 token request failed with HTTP {response.status_code}: {snippet}"
+        )
+    try:
+        payload = response.json()
+    except Exception as exc:
+        raise CredentialValidationError("OAuth2 token response is not valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise CredentialValidationError("OAuth2 token response must be a JSON object")
+    access_token = payload.get("access_token")
+    if not isinstance(access_token, str) or not access_token.strip():
+        raise CredentialValidationError("OAuth2 token response has no access_token")
+    token_type = str(payload.get("token_type") or "Bearer").strip().lower()
+    if token_type != "bearer":
+        raise CredentialValidationError(
+            f"OAuth2 token_type {payload.get('token_type')!r} is not supported"
+        )
+    raw_expires = payload.get("expires_in", DEFAULT_TOKEN_LIFETIME_SECONDS)
+    if isinstance(raw_expires, bool):
+        raise CredentialValidationError("OAuth2 token expires_in is invalid")
+    try:
+        expires_in = float(raw_expires)
+    except (TypeError, ValueError) as exc:
+        raise CredentialValidationError("OAuth2 token expires_in is invalid") from exc
+    if expires_in <= 0:
+        raise CredentialValidationError("OAuth2 token expires_in must be positive")
+
+    credential.access_token_encrypted = encrypt_secret(access_token)
+    credential.access_token_expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
+    await db.commit()
+    await db.refresh(credential)
+    return access_token
+
+
+async def build_auth_headers(
+    db: AsyncSession,
+    credential: Credential,
+    force_refresh: bool = False,
+    http_client: Any = None,
+) -> dict[str, str]:
+    """Build auth headers for any credential type.
+
+    OAuth2 uses the cached access token until 60 seconds before expiry, then
+    requests a new token with the client-credentials grant. ``force_refresh``
+    skips the cache (used after a 401 response).
+    """
+    if credential.auth_type != "oauth2":
+        return resolve_auth_headers(credential)
+    token = None if force_refresh else _cached_oauth2_token(credential)
+    if token is None:
+        token = await _fetch_oauth2_token(db, credential, http_client=http_client)
+    return {"Authorization": f"Bearer {token}"}
+
+
 async def auth_headers_for_name(
-    db: AsyncSession, tenant_id: int, name: str
+    db: AsyncSession, tenant_id: int, name: str, force_refresh: bool = False
 ) -> dict[str, str]:
     """Resolve a credential by name within one tenant and return auth headers."""
     credential = await get_credential_by_name(db, tenant_id, name)
@@ -241,4 +445,4 @@ async def auth_headers_for_name(
         raise CredentialValidationError(
             f"Credential '{name}' not found in the run tenant"
         )
-    return resolve_auth_headers(credential)
+    return await build_auth_headers(db, credential, force_refresh=force_refresh)
