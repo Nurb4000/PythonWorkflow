@@ -7,6 +7,7 @@ without a tenant_id after multi-tenancy phase 3 made that column NOT NULL.
 import os
 import tempfile
 
+import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -142,3 +143,19 @@ def test_seed_demo_data_endpoint_sets_tenant_id(ctx):
             assert wf.config.get("start_step_ids") == [steps[0].id]
 
     asyncio.run(check())
+
+
+@pytest.mark.asyncio
+async def test_startup_marketplace_demo_seed_sets_tenant(ctx, monkeypatch):
+    """Startup demo seeding must assign the admin's tenant to every item."""
+    import app.main as main
+    from app.models.marketplace import MarketplaceItem
+
+    monkeypatch.setattr(main, "async_session_factory", ctx.factory)
+    monkeypatch.setattr(main, "_demo_seeded", False)
+    await main.seed_marketplace_demos()
+
+    async with ctx.factory() as session:
+        items = (await session.execute(select(MarketplaceItem))).scalars().all()
+    assert items
+    assert all(item.tenant_id == ctx.tenant.id for item in items)
