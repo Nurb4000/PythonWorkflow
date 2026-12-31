@@ -288,6 +288,7 @@ export const EscalationRulesPage: React.FC = () => {
         {isLoading && <p>{t('common.loading')}</p>}
         {!isLoading && rules.length === 0 && <p style={{ color: '#666' }}>{t('escalationRules.noRules')}</p>}
         {rules.length > 0 && (
+          <div style={{ overflowX: 'auto' }}>
           <table className="table">
             <thead>
               <tr>
@@ -332,6 +333,7 @@ export const EscalationRulesPage: React.FC = () => {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>
