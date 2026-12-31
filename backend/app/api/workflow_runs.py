@@ -252,6 +252,7 @@ async def rerun_run(
         WorkflowRunCreate(
             input_data=clean_input,
             triggered_by=f"rerun:{current_user.username}",
+            triggered_by_user_id=current_user.id,
             timeout_seconds=run.timeout_seconds,
             max_retries=run.max_retries,
             failure_hooks=run.failure_hooks or [],
@@ -292,6 +293,7 @@ async def replay_failed_run(
             run_id,
             step_id=payload.step_id if payload else None,
             replayed_by=current_user.username,
+            replayed_by_user_id=current_user.id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

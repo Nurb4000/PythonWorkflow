@@ -16,6 +16,65 @@ from sqlalchemy import text as sa_text, select, func
 logger = logging.getLogger(__name__)
 
 
+async def _resolve_effective_run_user(db, run):
+    """Return the User whose permissions apply to a workflow run, or None.
+
+    Engine items 6/9: a run triggered by an authenticated user carries
+    ``custom_data["triggered_by_user_id"]``. For system triggers (schedule,
+    webhook, API trigger) fall back to the workflow owner/creator so automation
+    still runs with a real user's table permissions. Legacy runs with neither
+    value return None (no per-user restriction).
+    """
+    if db is None or run is None:
+        return None
+    from sqlalchemy.orm import selectinload
+    from app.models.auth import User
+    from app.models.schemas import Workflow
+
+    user_id = (run.custom_data or {}).get("triggered_by_user_id")
+    if user_id is None and getattr(run, "workflow_id", None) is not None:
+        wf = await db.get(Workflow, int(run.workflow_id))
+        if wf is not None:
+            user_id = wf.owner_user_id or wf.created_by
+    if user_id is None:
+        return None
+    try:
+        user_id = int(user_id)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid run context user id")
+    user = (
+        await db.execute(
+            select(User).options(selectinload(User.groups)).where(User.id == user_id)
+        )
+    ).scalar_one_or_none()
+    if user is None or getattr(user, "is_active", True) is False:
+        raise ValueError("Run context user not found or inactive")
+    return user
+
+
+async def _get_run_context_user(db, input_data):
+    """Return (run, user) for ``input_data["_workflow_run_id"]``.
+
+    Direct executor calls without a run id (unit tests, standalone tools) return
+    (None, None). Engine-executed steps always carry the run id.
+    """
+    if db is None:
+        return None, None
+    run_id = input_data.get("_workflow_run_id")
+    if run_id is None:
+        return None, None
+    from app.models.schemas import WorkflowRun
+
+    try:
+        run_id = int(run_id)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid workflow run id")
+    run = await db.get(WorkflowRun, run_id)
+    if run is None:
+        raise ValueError(f"Workflow run {run_id} not found")
+    return run, await _resolve_effective_run_user(db, run)
+
+
 def _is_safe_url(url: str, allow_loopback: bool = False) -> bool:
     """Check if URL is safe (not private/loopback).
 
@@ -533,6 +592,46 @@ class DatabaseQueryExecutor(BaseExecutor):
             self._validate_identifier(key, "column name")
         return mapping
 
+    async def _run_user_for_query(
+        self, db: Optional[AsyncSession], input_data: Dict[str, Any],
+        table: str, action: str,
+    ):
+        """Return the run user when the run context has one; enforce table access.
+
+        Engine item 6: the /data-query API checks QuerySecurityService table
+        permissions, but the workflow executor did not. Now a run triggered by a
+        user (or owned by one) must have ``action`` permission on ``table``.
+        """
+        _, user = await _get_run_context_user(db, input_data)
+        if user is None:
+            return None
+        from app.services.query_security_service import query_security_service
+
+        allowed = await query_security_service.validate_query_access(db, user, table, action)
+        if not allowed:
+            raise ValueError(f"Access denied to table: {table}")
+        return user
+
+    async def _validate_editable_fields(
+        self, db: Optional[AsyncSession], user, table: str, data: Any
+    ) -> None:
+        """Engine item 6: writes may only set fields the run user can edit."""
+        if user is None or db is None or not isinstance(data, dict):
+            return
+        from app.services.query_security_service import (
+            is_builtin_privileged,
+            query_security_service,
+        )
+
+        if is_builtin_privileged(user):
+            return
+        editable = await query_security_service.get_editable_fields(db, user, table)
+        if editable == ["*"]:
+            return
+        denied = sorted(k for k in data.keys() if k not in editable)
+        if denied:
+            raise ValueError(f"Access denied to fields: {', '.join(denied)}")
+
     def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
         """Recursively interpolate $input.* references in values."""
         if isinstance(value, str) and value.startswith("$input."):
@@ -548,7 +647,24 @@ class DatabaseQueryExecutor(BaseExecutor):
         # Check for visual_query format from QueryBuilder
         visual_query = step_definition.get("visual_query")
         if visual_query and isinstance(visual_query, dict):
-            return await self._execute_visual_query(input_data, step_definition, visual_query, db)
+            table = visual_query.get("table", step_definition.get("table", ""))
+            if not table:
+                raise ValueError("Visual query requires a 'table'")
+            self._validate_identifier(table, "table name")
+            from app.services.data_query_service import QUERYABLE_TABLES
+            if table not in QUERYABLE_TABLES:
+                raise ValueError(f"Table not allowed: {table}")
+            run_user = await self._run_user_for_query(db, input_data, table, "view")
+            result = await self._execute_visual_query(
+                input_data, step_definition, visual_query, db
+            )
+            if run_user is not None and db is not None and "rows" in result:
+                from app.services.query_security_service import query_security_service
+                result["rows"] = await query_security_service.filter_query_results(
+                    db, run_user, table, result["rows"], "view"
+                )
+                result["row_count"] = len(result["rows"])
+            return result
         
         query_type = step_definition.get("type", "select").lower()
         
@@ -566,10 +682,16 @@ class DatabaseQueryExecutor(BaseExecutor):
         from app.services.data_query_service import QUERYABLE_TABLES
         if table not in QUERYABLE_TABLES:
             raise ValueError(f"Table not allowed: {table}")
-        
+
         # Interpolate values from input_data
         data = self._interpolate_value(step_definition.get("data"), input_data)
         conditions = self._interpolate_value(step_definition.get("conditions"), input_data)
+
+        # Engine item 6: per-run-user table/field checks (view / edit / delete).
+        action = "view" if query_type == "select" else ("delete" if query_type == "delete" else "edit")
+        run_user = await self._run_user_for_query(db, input_data, table, action)
+        if action in ("edit", "delete") and data is not None:
+            await self._validate_editable_fields(db, run_user, table, data)
         
         # Build parameterized query (simulated for now — real impl would use asyncpg)
         param_idx = 1
@@ -676,6 +798,11 @@ class DatabaseQueryExecutor(BaseExecutor):
                 fetched = result.mappings().fetchmany(self.MAX_SELECT_ROWS + 1)
                 truncated = len(fetched) > self.MAX_SELECT_ROWS
                 rows = [dict(r) for r in fetched[: self.MAX_SELECT_ROWS]]
+                if run_user is not None:
+                    from app.services.query_security_service import query_security_service
+                    rows = await query_security_service.filter_query_results(
+                        db, run_user, table, rows, "view"
+                    )
                 row_count = len(rows)
                 rows_affected = row_count
             else:
@@ -3150,6 +3277,7 @@ class SubWorkflowExecutor(BaseExecutor):
 
         parent_run_id = input_data.get("_workflow_run_id")
         child_depth: Optional[int] = None
+        child_user_id: Optional[int] = None
         if db is not None:
             from app.models.schemas import Workflow as WorkflowModel
             from app.models.schemas import WorkflowRun as WorkflowRunModel
@@ -3171,6 +3299,17 @@ class SubWorkflowExecutor(BaseExecutor):
                     raise ValueError(
                         f"Sub-workflow {target_workflow_id} belongs to a different tenant"
                     )
+                # Engine item 9: the parent run's user (triggering user, else the
+                # parent workflow owner/creator) must be allowed to access the
+                # target workflow (tenant membership + group grant for non-admin).
+                effective_user = await _resolve_effective_run_user(db, parent_run)
+                if effective_user is not None:
+                    from app.api.auth import user_can_access_workflow
+                    if not await user_can_access_workflow(db, effective_user, target_workflow_id):
+                        raise ValueError(
+                            f"Access denied to sub-workflow {target_workflow_id}"
+                        )
+                    child_user_id = int(effective_user.id)
                 # Walk the parent chain: reject a cycle (A -> B -> A) and cap depth.
                 seen_runs: Set[int] = set()
                 cur = parent_run
@@ -3217,6 +3356,7 @@ class SubWorkflowExecutor(BaseExecutor):
             workflow_id=workflow_id,
             input_data=resolved_input,
             triggered_by="sub_workflow",
+            triggered_by_user_id=child_user_id,
         )
 
         # Trigger sub-workflow

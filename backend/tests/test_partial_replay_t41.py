@@ -280,8 +280,11 @@ class TestReplayEndpoint:
         calls = {}
         state = {"refuse": True}
 
-        async def _fake(self, db, run_id, step_id=None, replayed_by=None):
-            calls.update(run_id=run_id, step_id=step_id, replayed_by=replayed_by)
+        async def _fake(self, db, run_id, step_id=None, replayed_by=None, replayed_by_user_id=None):
+            calls.update(
+                run_id=run_id, step_id=step_id, replayed_by=replayed_by,
+                replayed_by_user_id=replayed_by_user_id,
+            )
             if state["refuse"]:
                 raise ValueError("Run cannot be replayed (status: completed)")
             return env.run
@@ -299,4 +302,7 @@ class TestReplayEndpoint:
         calls.clear()
         resp = await replay_endpoint(env.run.id, ReplayRequest(step_id=42), env.admin, env.session)
         assert resp.id == env.run.id
-        assert calls == {"run_id": env.run.id, "step_id": 42, "replayed_by": env.admin.username}
+        assert calls == {
+            "run_id": env.run.id, "step_id": 42, "replayed_by": env.admin.username,
+            "replayed_by_user_id": env.admin.id,
+        }

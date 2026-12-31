@@ -671,6 +671,8 @@ async def trigger_run(
     """Trigger a workflow run"""
     if not await user_can_access_workflow(db, current_user, workflow_id):
         raise HTTPException(status_code=403, detail="You do not have permission to run this workflow")
+    # Engine items 6/9: server-side run context user (ignore any client value).
+    run_data.triggered_by_user_id = current_user.id
     try:
         run = await engine.trigger_workflow(db, workflow_id, run_data)
         return run

@@ -705,6 +705,11 @@ class WorkflowEngine:
             elif sla_config.get("resolution_hours", {}).get("default") is not None:
                 sla_resolution_target = sla_config["resolution_hours"]["default"]
 
+        # Engine items 6/9: carry the triggering user in the run context.
+        run_custom_data: Dict[str, Any] = {}
+        if getattr(run_data, "triggered_by_user_id", None) is not None:
+            run_custom_data["triggered_by_user_id"] = int(run_data.triggered_by_user_id)
+
         # Create run
         run = WorkflowRun(
             workflow_id=workflow_id,
@@ -720,6 +725,7 @@ class WorkflowEngine:
             sla_response_target_hours=sla_response_target,
             sla_resolution_target_hours=sla_resolution_target,
             tenant_id=workflow.tenant_id,
+            custom_data=run_custom_data,
         )
         db.add(run)
         await db.flush()
@@ -753,6 +759,7 @@ class WorkflowEngine:
     async def replay_failed_run(
         self, db: AsyncSession, run_id: int, step_id: Optional[int] = None,
         replayed_by: Optional[str] = None,
+        replayed_by_user_id: Optional[int] = None,
     ) -> WorkflowRun:
         """T4.1: re-execute a failed run starting at its failed step.
 
@@ -825,6 +832,9 @@ class WorkflowEngine:
             "at": datetime.utcnow().isoformat(),
         })
         custom["replays"] = replays
+        if replayed_by_user_id is not None:
+            # Engine items 6/9: the replay executes with the replaying user's permissions.
+            custom["triggered_by_user_id"] = int(replayed_by_user_id)
         run.custom_data = custom
 
         await db.commit()

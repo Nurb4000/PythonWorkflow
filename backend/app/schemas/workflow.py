@@ -136,6 +136,10 @@ class WorkflowListResponse(BaseModel):
 class WorkflowRunCreate(BaseModel):
     input_data: Optional[Dict[str, Any]] = {}
     triggered_by: str = "manual"
+    # Engine items 6/9: id of the authenticated user who triggered this run.
+    # Server endpoints set it from the authenticated user; engine stores it in
+    # WorkflowRun.custom_data so executors can enforce per-user permissions.
+    triggered_by_user_id: Optional[int] = None
     timeout_seconds: int = 0  # 0 means no timeout
     max_retries: int = 0  # Maximum retries per step
     failure_hooks: List[Dict[str, Any]] = []  # List of failure hook configurations

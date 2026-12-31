@@ -130,6 +130,7 @@ async def run_workflow(
     run_data = WorkflowRunCreate(
         input_data=input_data or {},
         triggered_by=f"user:{current_user.id}",
+        triggered_by_user_id=current_user.id,
         priority=priority,
         service_id=workflow.service_id,
     )
