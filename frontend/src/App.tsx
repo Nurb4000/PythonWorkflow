@@ -60,6 +60,7 @@ import { CIDependencyGraphPage } from './pages/CIDependencyGraphPage'
 import { CIBulkImport } from './pages/CIBulkImport'
 import { CItemList } from './pages/CItemList'
 import { MySubmissions } from './pages/MySubmissions'
+import { FailedRunsPage } from './pages/FailedRunsPage'
 import { ServiceManager } from './pages/ServiceManager'
 import { ServiceCatalog } from './pages/ServiceCatalog'
 import { KBArticleViewer } from './pages/KBArticleViewer'
@@ -155,6 +156,7 @@ const RoleAwareNav: React.FC = () => {
       <Link to="/catalog">{t('nav.catalog')}</Link>
       <Link to="/offerings">{t('nav.offerings')}</Link>
       <Link to="/my-submissions">{t('nav.mySubmissions')}</Link>
+      <Link to="/my-failures">{t('nav.myFailures')}</Link>
       <Link to="/kb-browse">{t('nav.knowledgeBase')}</Link>
 
       {/* ── Admin dropdown ── */}
@@ -653,6 +655,7 @@ const AppContent: React.FC = () => {
           <Route path="/kb/:slug" element={<ProtectedRoute><KBArticleViewer /></ProtectedRoute>} />
           <Route path="/offerings" element={<ProtectedRoute><Portal /></ProtectedRoute>} />
           <Route path="/my-submissions" element={<ProtectedRoute><MySubmissions /></ProtectedRoute>} />
+          <Route path="/my-failures" element={<ProtectedRoute><FailedRunsPage /></ProtectedRoute>} />
           <Route path="/forms" element={<ProtectedRoute><FormDesigner /></ProtectedRoute>} />
           <Route path="/settings" element={<RoleRoute roles={['admin']}><SettingsPage /></RoleRoute>} />
 <Route path="/admin/data" element={<RoleRoute roles={['admin', 'developer']}><DataExplorer /></RoleRoute>} />

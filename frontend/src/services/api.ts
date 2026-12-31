@@ -360,6 +360,8 @@ export const portalApi = {
   runWorkflow: (workflowId: number, inputData: any = {}, priority?: number | null) =>
     api.post(`/portal/workflows/${workflowId}/run`, inputData, { params: priority !== undefined && priority !== null ? { priority } : undefined }),
   myRuns: () => api.get('/portal/my-runs'),
+  failedRuns: () => api.get('/portal/failed-runs'),
+  retryFailedRuns: (runIds: number[]) => api.post('/portal/failed-runs/retry', { run_ids: runIds }),
   myTasks: () => api.get('/portal/my-tasks')  // P3.3
 }
 

@@ -50,6 +50,8 @@ DELETE /tasks/{id}                   # Delete task (admin)
 GET    /portal/workflows             # Available workflows (with entry forms)
 POST   /portal/workflows/{id}/run    # Run workflow (with form data)
 GET    /portal/my-runs               # User's recent runs
+GET    /portal/failed-runs           # Failed runs the user can access in the active tenant
+POST   /portal/failed-runs/retry     # Retry one or more failed runs with original input
 GET    /portal/my-tasks              # User's pending tasks
 ```
 

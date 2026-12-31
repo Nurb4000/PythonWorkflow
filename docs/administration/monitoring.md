@@ -134,6 +134,19 @@ View detailed execution information for any workflow run:
    - **Errors:** Failure details with stack traces
    - **Metadata:** Start/end times, user, tags
 
+### My Failures Run Inbox
+
+Open **My Failures** (`/my-failures`) to review failed runs you can access in
+your active tenant. Select one or more rows and click **Retry selected**, or
+click **Retry** on a row. Retry starts a new run with the original input; the
+original failed run stays in the list. Runs with a missing or inactive workflow
+cannot be retried. The result panel shows each new run ID and any runs that
+could not be retried.
+
+**API:** `GET /portal/failed-runs` lists accessible failed runs.
+`POST /portal/failed-runs/retry` with `{"run_ids": [1, 2]}` retries up to 100
+runs and returns `retried` and `failed` results.
+
 ### Partial Replay (Retry Failed Step)
 
 A failed run can be retried from its failed step instead of re-running the whole

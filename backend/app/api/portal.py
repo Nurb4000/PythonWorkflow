@@ -1,17 +1,19 @@
 """
 Portal API endpoints for user/staff workflow access
 """
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.auth import get_current_user, has_role
+from app.api.auth import get_current_user, has_role, user_can_access_workflow
 from app.core.database import get_db
 from app.models.auth import User, workflow_permissions
 from app.models.schemas import Workflow
+from app.services.tenant_scoping import scope_current_tenant
 
 router = APIRouter()
 
@@ -178,6 +180,109 @@ async def get_my_runs(
         }
         for r in runs
     ]
+
+
+class FailedRunRetryRequest(BaseModel):
+    run_ids: List[int] = Field(default_factory=list)
+
+
+@router.get("/portal/failed-runs")
+async def get_failed_runs(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List failed runs the current user can access in their active tenant."""
+    from app.models.schemas import WorkflowRun
+
+    stmt = (
+        select(WorkflowRun, Workflow)
+        .outerjoin(Workflow, Workflow.id == WorkflowRun.workflow_id)
+        .where(WorkflowRun.status == "failed")
+    )
+    stmt = scope_current_tenant(db, stmt, current_user)
+    stmt = stmt.order_by(
+        WorkflowRun.completed_at.desc().nullslast(),
+        WorkflowRun.created_at.desc(),
+    ).limit(200)
+    rows = (await db.execute(stmt)).all()
+
+    access_cache: dict[int, bool] = {}
+    items = []
+    for run, workflow in rows:
+        if run.workflow_id is not None:
+            if run.workflow_id not in access_cache:
+                access_cache[run.workflow_id] = await user_can_access_workflow(
+                    db, current_user, run.workflow_id
+                )
+            if not access_cache[run.workflow_id]:
+                continue
+        items.append({
+            "id": run.id,
+            "workflow_id": run.workflow_id,
+            "workflow_name": run.workflow_name or (workflow.name if workflow else ""),
+            "status": run.status,
+            "triggered_by": run.triggered_by,
+            "started_at": run.started_at,
+            "completed_at": run.completed_at,
+            "created_at": run.created_at,
+            "error_message": run.error_message or "",
+            "can_retry": bool(workflow and workflow.is_active),
+        })
+
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/portal/failed-runs/retry")
+async def retry_failed_runs(
+    payload: FailedRunRetryRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-run one or more failed runs, returning partial success results."""
+    from app.api.workflow_runs import rerun_run
+    from app.models.schemas import WorkflowRun
+
+    run_ids = list(dict.fromkeys(payload.run_ids))
+    if not run_ids:
+        raise HTTPException(status_code=400, detail="Select at least one failed run")
+    if len(run_ids) > 100:
+        raise HTTPException(status_code=400, detail="Too many runs selected (max 100)")
+
+    retried = []
+    failed = []
+    for run_id in run_ids:
+        try:
+            stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+            stmt = scope_current_tenant(db, stmt, current_user)
+            run = (await db.execute(stmt)).scalar_one_or_none()
+            if not run:
+                raise ValueError("Run not found or not in your tenant")
+            if run.status != "failed":
+                raise ValueError(f"Run cannot be retried (status: {run.status})")
+            if run.workflow_id is None:
+                raise ValueError("Cannot re-run: original workflow has been deleted")
+            if not await user_can_access_workflow(db, current_user, run.workflow_id):
+                raise ValueError("You do not have permission to re-run this workflow")
+            workflow = (await db.execute(
+                select(Workflow).where(Workflow.id == run.workflow_id)
+            )).scalar_one_or_none()
+            if not workflow:
+                raise ValueError("Cannot re-run: original workflow has been deleted")
+            if not workflow.is_active:
+                raise ValueError(f"Workflow {run.workflow_id} is not active")
+            new_run = await rerun_run(run_id, current_user, db)
+            retried.append({"run_id": run_id, "new_run_id": new_run.id})
+        except HTTPException as exc:
+            failed.append({"run_id": run_id, "error": str(exc.detail)})
+        except ValueError as exc:
+            failed.append({"run_id": run_id, "error": str(exc)})
+
+    return {
+        "retried": retried,
+        "failed": failed,
+        "retried_count": len(retried),
+        "failed_count": len(failed),
+    }
 
 
 @router.get("/portal/my-tasks")
