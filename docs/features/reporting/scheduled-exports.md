@@ -11,8 +11,10 @@ A **scheduled report delivery** runs a saved report definition on a cron
 schedule, writes the result to disk, and emails it to a list of recipients.
 Each report definition has at most one schedule (create/update are upsert-style).
 
-Scheduling is currently **admin API only**. There is no dedicated schedule
-screen in the frontend yet.
+Scheduling has an admin API and an admin screen at
+`/admin/scheduled-reports` (Admin > Scheduled Reports). The screen lists
+schedules, creates or updates and deletes them, runs a schedule now, and shows
+run history.
 
 Note: the scheduled-report router is mounted at the API root, so its backend
 paths are `/scheduled` and `/{report_id}/...` (public `/api/scheduled`, etc.). All endpoints are admin-only and return 404 when a
@@ -139,8 +141,8 @@ Exported files stay under `<DATA_DIR>/exports/reports/`. The helper
 `scheduled_report_service.cleanup_old_exports()` removes files older than
 `scheduled_export_retention_days` (default 30), but it is **not yet wired to a
 scheduler job** — prune the directory yourself or call the helper from a
-maintenance task. There is no download endpoint or export-history screen yet;
-`output_path` in the run history points to the file on the server.
+maintenance task. There is no download endpoint yet; the run history screen
+shows `output_path` of the file on the server.
 
 ---
 

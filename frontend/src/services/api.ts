@@ -265,6 +265,16 @@ export const adminApi = {
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
+// Scheduled report APIs (admin schedule management, run-now and history)
+export const scheduledReportApi = {
+  listReports: () => api.get('/reports'),
+  listSchedules: () => api.get('/scheduled'),
+  upsertSchedule: (reportId: number, data: any) => api.post(`/${reportId}/schedule`, data),
+  deleteSchedule: (reportId: number) => api.delete(`/${reportId}/schedule`),
+  runNow: (reportId: number) => api.post(`/${reportId}/run-now`),
+  history: (reportId: number, params?: any) => api.get(`/${reportId}/history`, { params }),
+}
+
 // Audit trail APIs (admin change history, filters and CSV export)
 export const auditApi = {
   list: (params?: any) => api.get('/audit/', { params }),

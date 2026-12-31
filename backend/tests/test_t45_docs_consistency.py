@@ -136,8 +136,8 @@ def test_documented_endpoints_cover_the_checks():
 def test_scheduled_exports_doc_matches_code():
     doc = (_find_docs_dir() / "features" / "reporting" / "scheduled-exports.md").read_text()
     flat = " ".join(doc.split())
-    assert "admin API only" in flat
-    assert "no dedicated schedule screen" in flat
+    assert "/admin/scheduled-reports" in doc
+    assert "no dedicated schedule screen" not in flat
     for endpoint in (
         "/scheduled",
         "/{report_id}/schedule",
@@ -148,6 +148,8 @@ def test_scheduled_exports_doc_matches_code():
     # The old doc described a Schedule tab and UI-only retention/alert settings
     # that do not exist in the code.
     assert "Click **Schedule** tab" not in doc
+    assert "export-history screen yet" not in flat
+    assert "no download endpoint" in flat
     assert "export_failure_alert_email" not in doc
     assert "`export_retention_days`" not in doc
     # Retention helper exists but is not wired to the scheduler yet; the doc must say so.
