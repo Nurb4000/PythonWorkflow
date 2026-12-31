@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { alertDialog } from '../components/AppDialogs'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
 import api from '../services/api'
@@ -52,7 +53,7 @@ export const UploadsAdmin: React.FC = () => {
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (err: any) {
-      alert(err.response?.data?.detail || t('uploads.downloadFailed'))
+      void alertDialog(err.response?.data?.detail || t('uploads.downloadFailed'))
     }
   }
 

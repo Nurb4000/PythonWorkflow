@@ -3,6 +3,7 @@
  * Backend: /admin/role-permissions (CRUD, admin only).
  */
 import React, { useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { roleApi, rolePermissionApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -333,8 +334,8 @@ export const RolePermissionsPage: React.FC = () => {
                       <button className="btn btn-sm btn-secondary" onClick={() => openEdit(perm)}>{t('rolePermissions.edit')}</button>
                       <button
                         className="btn btn-sm btn-danger"
-                        onClick={() => {
-                          if (confirm(t('rolePermissions.deleteConfirm', { role: roleName(perm.role_id), table: perm.table_name }))) {
+                        onClick={async () => {
+                          if (await confirmDialog(t('rolePermissions.deleteConfirm', { role: roleName(perm.role_id), table: perm.table_name }))) {
                             deleteMutation.mutate(perm.id)
                           }
                         }}

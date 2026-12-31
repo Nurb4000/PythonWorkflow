@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { confirmDialog } from './AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
@@ -154,8 +155,8 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
                       <button
                         className="btn btn-sm btn-danger"
                         disabled={revokeMutation.isPending}
-                        onClick={() => {
-                          if (window.confirm(t('apiTokens.revokeConfirm', { name: tok.name }))) {
+                        onClick={async () => {
+                          if (await confirmDialog(t('apiTokens.revokeConfirm', { name: tok.name }))) {
                             revokeMutation.mutate(tok.id)
                           }
                         }}

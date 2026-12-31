@@ -56,3 +56,40 @@ describe('useDialogA11y', () => {
     expect(dialog.isConnected).toBe(false)
   })
 })
+
+const StackedDemo = () => {
+  const [outer, setOuter] = useState(false)
+  const [inner, setInner] = useState(false)
+  const outerRef = useDialogA11y(() => setOuter(false))
+  const innerRef = useDialogA11y(() => setInner(false))
+  return (
+    <div>
+      <button onClick={() => setOuter(true)}>Open outer</button>
+      {outer && (
+        <div ref={outerRef}>
+          <h3>Outer title</h3>
+          <button onClick={() => setInner(true)}>Open inner</button>
+        </div>
+      )}
+      {inner && (
+        <div ref={innerRef}>
+          <h3>Inner title</h3>
+          <button>Inner action</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+describe('useDialogA11y stacking', () => {
+  it('Escape closes only the top dialog and leaves the lower dialog open', async () => {
+    render(<StackedDemo />)
+    fireEvent.click(screen.getByText('Open outer'))
+    await screen.findByText('Outer title')
+    fireEvent.click(screen.getByText('Open inner'))
+    await screen.findByText('Inner title')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('Inner title')).toBeNull())
+    expect(screen.queryByText('Outer title')).not.toBeNull()
+  })
+})

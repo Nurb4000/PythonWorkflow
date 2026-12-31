@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
@@ -205,8 +206,8 @@ export const CItemList: React.FC = () => {
     }
   }
 
-  const handleDelete = (item: CIItem) => {
-    if (confirm(t('cmdbItems.deleteConfirm', { name: item.name }))) {
+  const handleDelete = async (item: CIItem) => {
+    if (await confirmDialog(t('cmdbItems.deleteConfirm', { name: item.name }))) {
       deleteMutation.mutate(item.id)
     }
   }

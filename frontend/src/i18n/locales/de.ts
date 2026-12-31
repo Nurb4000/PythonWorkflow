@@ -22,6 +22,9 @@ const de: Record<string, string> = {
   'common.switchToDark': 'Zum dunklen Design wechseln',
   'common.toggleDarkMode': 'Dunkelmodus umschalten',
   'common.activeTenant': 'Aktiver Mandant',
+  'common.confirm': 'Bestätigen',
+  'common.ok': 'OK',
+  'common.notice': 'Hinweis',
 
   // Navigation
   'nav.dashboard': 'Dashboard',

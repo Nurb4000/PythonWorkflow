@@ -12,6 +12,7 @@ import { MfaModal } from './components/MfaModal'
 import { SsoCallback } from './components/SsoCallback'
 import { ThemeToggle } from './components/ThemeToggle'
 import { NavDropdown } from './components/NavDropdown'
+import { AppDialogHost } from './components/AppDialogs'
 import { useDialogA11y } from './hooks/useDialogA11y'
 import { LanguageSelector } from './components/LanguageSelector'
 import { I18nProvider, useTranslation } from './i18n'
@@ -672,6 +673,7 @@ const App: React.FC = () => {
           <AppContent />
         </AuthProvider>
       </BrandingProvider>
+      <AppDialogHost />
     </I18nProvider>
   )
 }

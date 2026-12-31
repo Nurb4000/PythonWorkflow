@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -1619,10 +1620,10 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     setIsDirty(true)
   }
 
-  const handleDeleteStep = () => {
+  const handleDeleteStep = async () => {
     if (!selectedStep) return
     const stepId = selectedStep.id
-    if (!confirm(t('workflowDesigner.deleteStepConfirm', { type: selectedStep.step_type }))) return
+    if (!(await confirmDialog(t('workflowDesigner.deleteStepConfirm', { type: selectedStep.step_type })))) return
 
     recordHistory()
     setDraftSteps(prev => prev.map(s => {
@@ -1921,8 +1922,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     }
   }
 
-  const handleCancel = () => {
-    if (isDirty && !confirm(t('workflowDesigner.discardConfirm'))) return
+  const handleCancel = async () => {
+    if (isDirty && !(await confirmDialog(t('workflowDesigner.discardConfirm')))) return
     navigate(`/workflows/${workflowId}`)
   }
 

@@ -3,6 +3,7 @@
  * manage tenant membership (N7). Backend: /tenants (admin only).
  */
 import React, { useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, tenantApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -323,8 +324,8 @@ export const TenantAdminPage: React.FC = () => {
                       <button
                         className="btn btn-sm btn-danger"
                         disabled={removeMemberMutation.isPending}
-                        onClick={() => {
-                          if (confirm(t('tenantAdmin.removeConfirm', { username: m.username }))) {
+                        onClick={async () => {
+                          if (await confirmDialog(t('tenantAdmin.removeConfirm', { username: m.username }))) {
                             removeMemberMutation.mutate({ tenantId: selectedTenantId, userId: m.id })
                           }
                         }}

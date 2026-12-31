@@ -2,6 +2,7 @@
  * Admin Role Manager — CRUD for custom roles.
  */
 import React, { useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../services/api'
 import { useTranslation } from '../i18n'
@@ -228,8 +229,8 @@ export const RoleManager: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(role)}>{t('roles.edit')}</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => {
-                    if (confirm(t('roles.deleteConfirm', { name: role.name }))) {
+                  <button className="btn btn-sm btn-danger" onClick={async () => {
+                    if (await confirmDialog(t('roles.deleteConfirm', { name: role.name }))) {
                       deleteMutation.mutate(role.id)
                     }
                   }}>{t('roles.delete')}</button>

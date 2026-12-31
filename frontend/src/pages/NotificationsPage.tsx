@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { confirmDialog, alertDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
@@ -98,7 +99,7 @@ export const NotificationsPage: React.FC = () => {
   const markAllMutation = useMutation({
     mutationFn: () => notificationApi.markAllRead(),
     onSuccess: (res: any) => {
-      alert(t('notifications.markedRead', { count: res.data?.marked_read ?? 0 }))
+      void alertDialog(t('notifications.markedRead', { count: res.data?.marked_read ?? 0 }))
       invalidate()
     },
   })
@@ -205,8 +206,8 @@ export const NotificationsPage: React.FC = () => {
                         type="button"
                         className="btn btn-sm btn-danger"
                         style={{ marginLeft: '0.5rem' }}
-                        onClick={() => {
-                          if (window.confirm(t('notifications.deleteConfirm'))) deleteMutation.mutate(n.id)
+                        onClick={async () => {
+                          if (await confirmDialog(t('notifications.deleteConfirm'))) deleteMutation.mutate(n.id)
                         }}
                       >
                         {t('notifications.delete')}
@@ -263,19 +264,19 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
       })
     },
     onSuccess: () => {
-      alert(t('notifications.channelSaved'))
+      void alertDialog(t('notifications.channelSaved'))
       qc.invalidateQueries({ queryKey: ['notification-channels'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || err.message || t('notifications.saveFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || err.message || t('notifications.saveFailed')),
   })
 
   const runTest = async (channel: string) => {
     setTesting(channel)
     try {
       const res = await testChannel(channel)
-      alert(t('notifications.testSent', { channel, results: JSON.stringify(res.data?.results, null, 2) }))
+      void alertDialog(t('notifications.testSent', { channel, results: JSON.stringify(res.data?.results, null, 2) }))
     } catch (e: any) {
-      alert(t('notifications.testFailed', { detail: e.response?.data?.detail || e.message }))
+      void alertDialog(t('notifications.testFailed', { detail: e.response?.data?.detail || e.message }))
     } finally {
       setTesting(null)
     }

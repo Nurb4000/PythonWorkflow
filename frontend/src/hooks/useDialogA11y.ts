@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
+const dialogStack: HTMLDivElement[] = []
+
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -24,6 +26,7 @@ export function useDialogA11y(onClose?: () => void) {
 
   useEffect(() => {
     if (!node) return
+    dialogStack.push(node)
     openerRef.current = document.activeElement as HTMLElement | null
     const hadRole = node.getAttribute('role')
     if (!hadRole) node.setAttribute('role', 'dialog')
@@ -48,6 +51,8 @@ export function useDialogA11y(onClose?: () => void) {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
+      // Only the top-most dialog responds while dialogs are stacked.
+      if (dialogStack[dialogStack.length - 1] !== node) return
       if (event.key === 'Escape') {
         if (onCloseRef.current) {
           event.preventDefault()
@@ -80,6 +85,8 @@ export function useDialogA11y(onClose?: () => void) {
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
+      const stackIndex = dialogStack.indexOf(node)
+      if (stackIndex >= 0) dialogStack.splice(stackIndex, 1)
       if (!hadRole) node.removeAttribute('role')
       node.removeAttribute('aria-modal')
       const opener = openerRef.current

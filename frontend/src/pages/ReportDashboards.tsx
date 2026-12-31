@@ -6,6 +6,7 @@
  * Cards and dashboards are stored through /reports/dashboards.
  */
 import React, { useEffect, useMemo, useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api, { isAxiosError } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -308,8 +309,8 @@ export const ReportDashboards: React.FC = () => {
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
-                    onClick={() => {
-                      if (confirm(t('dashboards.deleteConfirm', { name: selected.name }))) {
+                    onClick={async () => {
+                      if (await confirmDialog(t('dashboards.deleteConfirm', { name: selected.name }))) {
                         deleteMutation.mutate(selected.id)
                       }
                     }}

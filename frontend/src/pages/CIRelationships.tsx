@@ -8,6 +8,7 @@
  *   DELETE /cmdb/relationships/{id}
  */
 import React, { useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
@@ -350,8 +351,8 @@ export const CIRelationships: React.FC = () => {
                   </button>
                   <button
                     className="btn btn-sm btn-danger"
-                    onClick={() => {
-                      if (confirm(t('cmdbRelationships.deleteConfirm'))) {
+                    onClick={async () => {
+                      if (await confirmDialog(t('cmdbRelationships.deleteConfirm'))) {
                         deleteMutation.mutate(rel.id)
                       }
                     }}

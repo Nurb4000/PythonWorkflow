@@ -24,6 +24,9 @@ const en = {
   'common.switchToDark': 'Switch to dark theme',
   'common.toggleDarkMode': 'Toggle dark mode',
   'common.activeTenant': 'Active tenant',
+  'common.confirm': 'Confirm',
+  'common.ok': 'OK',
+  'common.notice': 'Notice',
 
   // Navigation
   'nav.dashboard': 'Dashboard',

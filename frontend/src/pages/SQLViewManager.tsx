@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { sqlViewApi, aiApi, dataQueryApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -390,8 +391,8 @@ export const SQLViewManager: React.FC = () => {
                     </button>
                     <button
                       className="btn btn-sm btn-danger"
-                      onClick={() => {
-                        if (confirm(t('sqlViews.deleteConfirm', { name: view.name }))) {
+                      onClick={async () => {
+                        if (await confirmDialog(t('sqlViews.deleteConfirm', { name: view.name }))) {
                           deleteMutation.mutate(view.id)
                         }
                       }}

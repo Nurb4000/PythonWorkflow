@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { confirmDialog, alertDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
@@ -255,7 +256,7 @@ export const WorkflowDetail: React.FC = () => {
       window.location.href = `/workflows/${data.data.id}`
     },
     onError: (err: any) => {
-      alert(err.response?.data?.detail || t('workflowDetail.duplicateFailed'))
+      void alertDialog(err.response?.data?.detail || t('workflowDetail.duplicateFailed'))
     }
   })
 
@@ -345,7 +346,7 @@ export const WorkflowDetail: React.FC = () => {
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
       })
-      .catch(err => alert(t('workflowDetail.exportAlertFailed', { message: err.message })))
+      .catch(err => void alertDialog(t('workflowDetail.exportAlertFailed', { message: err.message })))
   }
 
   const toggleStepMutation = useMutation({
@@ -436,9 +437,9 @@ export const WorkflowDetail: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={portalSettings.showInPortal}
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       if (!e.target.checked && !selectedServiceId) {
-                        if (!confirm(t('workflowDetail.showOnOfferingsConfirm'))) {
+                        if (!(await confirmDialog(t('workflowDetail.showOnOfferingsConfirm')))) {
                           return
                         }
                       }

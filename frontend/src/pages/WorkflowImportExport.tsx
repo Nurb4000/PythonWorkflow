@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { alertDialog } from '../components/AppDialogs'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowExportApi } from '../services/api'
 import { Link, useNavigate } from 'react-router-dom'
@@ -47,7 +48,7 @@ export const WorkflowImportExport: React.FC = () => {
 
   const handleFileSelect = (file: File) => {
     if (!file.name.endsWith('.xml') && !file.name.endsWith('.json')) {
-      alert(t('workflowImport.invalidFileAlert'))
+      void alertDialog(t('workflowImport.invalidFileAlert'))
       return
     }
     setFilename(file.name)

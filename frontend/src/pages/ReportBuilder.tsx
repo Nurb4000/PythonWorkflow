@@ -6,6 +6,7 @@
  * changing the report schema or the definition editor.
  */
 import React, { useMemo, useState } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api, { isAxiosError } from '../services/api'
 import { ReportCharts, ReportChartType } from '../components/ReportCharts'
@@ -221,8 +222,8 @@ export const ReportBuilder: React.FC = () => {
                   {executeMutation.isPending ? t('reports.running') : t('reports.run')}
                 </button>
                 <button className="btn btn-sm btn-secondary" onClick={() => handleEdit(report)}>{t('reports.edit')}</button>
-                <button className="btn btn-sm btn-danger" onClick={() => {
-                  if (confirm(t('reports.deleteConfirm', { name: report.name }))) {
+                <button className="btn btn-sm btn-danger" onClick={async () => {
+                  if (await confirmDialog(t('reports.deleteConfirm', { name: report.name }))) {
                     deleteMutation.mutate(report.id)
                   }
                 }}>{t('reports.delete')}</button>

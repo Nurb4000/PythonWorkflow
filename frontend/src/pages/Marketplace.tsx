@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
@@ -356,8 +357,8 @@ export const Marketplace: React.FC = () => {
                 </small>
                 <button
                   className="btn btn-sm btn-danger"
-                  onClick={() => {
-                    if (window.confirm(t('marketplace.deleteNodeConfirm', { title: node.title }))) {
+                  onClick={async () => {
+                    if (await confirmDialog(t('marketplace.deleteNodeConfirm', { title: node.title }))) {
                       deleteNodeMutation.mutate(node.id)
                     }
                   }}
@@ -639,8 +640,8 @@ export const Marketplace: React.FC = () => {
                     {isAdmin && itemDetail && (
                       <button
                         className="btn btn-sm btn-warning"
-                        onClick={() => {
-                          if (window.confirm(t('marketplace.archiveConfirm', { name: itemDetail.name }))) {
+                        onClick={async () => {
+                          if (await confirmDialog(t('marketplace.archiveConfirm', { name: itemDetail.name }))) {
                             archiveItemMutation.mutate(itemDetail.id)
                           }
                         }}
@@ -653,8 +654,8 @@ export const Marketplace: React.FC = () => {
                     {(itemDetail.author_id === user?.id || isAdmin) && itemDetail && (
                       <button
                         className="btn btn-sm btn-danger"
-                        onClick={() => {
-                          if (window.confirm(t('marketplace.deleteConfirm', { name: itemDetail.name }))) {
+                        onClick={async () => {
+                          if (await confirmDialog(t('marketplace.deleteConfirm', { name: itemDetail.name }))) {
                             deleteItemMutation.mutate(itemDetail.id)
                           }
                         }}

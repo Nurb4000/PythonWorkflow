@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { confirmDialog, alertDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -118,16 +119,16 @@ const DeadLetterPanel: React.FC = () => {
     mutationFn: (id: number) => adminApi.retryWebhookLog(id),
     onSuccess: (response) => {
       const r = response.data
-      alert(r.success ? t('webhooks.retrySucceeded', { attempt: r.attempt }) : t('webhooks.retryFailed', { detail: r.detail || 'delivery failed' }))
+      void alertDialog(r.success ? t('webhooks.retrySucceeded', { attempt: r.attempt }) : t('webhooks.retryFailed', { detail: r.detail || 'delivery failed' }))
       invalidate()
     },
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.retryFailedShort')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.retryFailedShort')),
   })
 
   const discardMutation = useMutation({
     mutationFn: (id: number) => adminApi.discardWebhookLog(id),
     onSuccess: () => invalidate(),
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.discardFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.discardFailed')),
   })
 
   const items = useMemo(() => data?.items || [], [data])
@@ -277,26 +278,26 @@ const WebhookSettingsPanel: React.FC = () => {
   const policyMutation = useMutation({
     mutationFn: (data: any) => adminApi.saveWebhookRetryPolicy(data),
     onSuccess: () => {
-      alert(t('webhooks.policySaved'))
+      void alertDialog(t('webhooks.policySaved'))
       setEndpoint('')
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-retry-policies'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.policySaveFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.policySaveFailed')),
   })
 
   const deletePolicyMutation = useMutation({
     mutationFn: (ep: string) => adminApi.deleteWebhookRetryPolicy(ep),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-webhook-retry-policies'] }),
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.policyDeleteFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.policyDeleteFailed')),
   })
 
   const redactionMutation = useMutation({
     mutationFn: (data: any) => adminApi.updateWebhookRedaction(data),
     onSuccess: () => {
-      alert(t('webhooks.redactionSaved'))
+      void alertDialog(t('webhooks.redactionSaved'))
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-redaction'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.redactionSaveFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.redactionSaveFailed')),
   })
 
   const rotateMutation = useMutation({
@@ -305,7 +306,7 @@ const WebhookSettingsPanel: React.FC = () => {
       setNewSecret(response.data.value || '')
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-secret-status'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.rotateFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.rotateFailed')),
   })
 
   const policiesList = Object.entries(policies?.policies || {})
@@ -469,8 +470,8 @@ const WebhookSettingsPanel: React.FC = () => {
           type="button"
           className="btn btn-primary"
           disabled={rotateMutation.isPending || webhookSecretState?.source === 'external'}
-          onClick={() => {
-            if (window.confirm(t('webhooks.rotateConfirm'))) {
+          onClick={async () => {
+            if (await confirmDialog(t('webhooks.rotateConfirm'))) {
               rotateMutation.mutate()
             }
           }}
@@ -541,11 +542,11 @@ export const WebhookLogsAdmin: React.FC = () => {
   const cleanupMutation = useMutation({
     mutationFn: (days: number) => adminApi.cleanupWebhookLogs(days),
     onSuccess: (response) => {
-      alert(t('webhooks.cleanupDone', { count: response.data.deleted }))
+      void alertDialog(t('webhooks.cleanupDone', { count: response.data.deleted }))
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-logs'] })
       queryClient.invalidateQueries({ queryKey: ['admin-webhook-log-stats'] })
     },
-    onError: (err: any) => alert(err.response?.data?.detail || t('webhooks.cleanupFailed')),
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.cleanupFailed')),
   })
 
   const items = useMemo(() => logs?.items || [], [logs])
@@ -632,8 +633,8 @@ export const WebhookLogsAdmin: React.FC = () => {
               type="button"
               className="btn btn-secondary"
               style={{ marginLeft: 'auto' }}
-              onClick={() => {
-                if (window.confirm(t('webhooks.cleanupConfirm'))) {
+              onClick={async () => {
+                if (await confirmDialog(t('webhooks.cleanupConfirm'))) {
                   cleanupMutation.mutate(30)
                 }
               }}

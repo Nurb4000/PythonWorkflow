@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { alertDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowApi } from '../services/api'
@@ -52,12 +53,12 @@ export const WorkflowVersions: React.FC<WorkflowVersionsProps> = ({ workflowId, 
   const restoreMutation = useMutation({
     mutationFn: (versionId: number) => workflowApi.restoreVersion(workflowId, versionId),
     onSuccess: () => {
-      alert(t('workflowVersions.restoreSuccess'))
+      void alertDialog(t('workflowVersions.restoreSuccess'))
       setConfirmRestoreId(null)
       queryClient.invalidateQueries({ queryKey: ['workflow-versions'] })
     },
     onError: (err: any) =>
-      alert(err.response?.data?.detail || t('workflowVersions.restoreFailed')),
+      void alertDialog(err.response?.data?.detail || t('workflowVersions.restoreFailed')),
   })
 
   const currentVersion = versions?.find((v) => v.version_number === Math.max(...(versions.map((v) => v.version_number) || [0])))

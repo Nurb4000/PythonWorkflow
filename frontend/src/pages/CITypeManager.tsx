@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { cmdbApi } from '../services/api'
 import { useAuth } from '../components/Auth'
@@ -222,13 +223,13 @@ export const CITypeManager: React.FC = () => {
     }
   }
 
-  const handleDelete = (type: CIType) => {
+  const handleDelete = async (type: CIType) => {
     if (!isAdmin) return
     let msg = t('cmdbTypes.deactivateConfirm', { name: type.name })
     if (type.item_count > 0) {
       msg += '\n\n' + t('cmdbTypes.deactivateConfirmItems', { count: type.item_count })
     }
-    if (confirm(msg)) {
+    if (await confirmDialog(msg)) {
       deleteMutation.mutate(type.id)
     }
   }
@@ -624,8 +625,8 @@ export const CITypeManager: React.FC = () => {
                   {type.is_active === false ? (
                     <button
                       className="btn btn-sm btn-success"
-                      onClick={() => {
-                        if (confirm(t('cmdbTypes.reactivateConfirm', { name: type.name }))) {
+                      onClick={async () => {
+                        if (await confirmDialog(t('cmdbTypes.reactivateConfirm', { name: type.name }))) {
                           reactivateMutation.mutate(type.id)
                         }
                       }}
