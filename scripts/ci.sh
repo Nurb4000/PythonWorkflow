@@ -3,7 +3,7 @@
 #
 # The project does not use GitHub Actions. Run this script before a push to
 # check the same gates locally:
-#   1. Backend lint and security scan (ruff, bandit) inside the Python 3.13 container
+#   1. Backend lint and security scan (ruff, bandit, pinned in requirements-dev.txt)
 #   2. Alembic migrations from an empty database (real revision chain)
 #   3. Full backend test suite against PostgreSQL
 #   4. Frontend on Node 20: npm ci, tsc --noEmit, npm test (Vitest), npm run build
@@ -30,12 +30,20 @@ done
 
 if [ "$RUN_BACKEND" = 1 ]; then
   echo "==> Starting PostgreSQL and backend (Python 3.13)"
-  docker compose up -d postgres backend
+  # --build picks up pinned dev tools (ruff, bandit) from requirements-dev.txt;
+  # compose sets INSTALL_DEV=true so the dev image includes them.
+  docker compose up -d --build postgres backend
 
   echo "==> Backend lint and security scan"
-  # ruff and bandit are not runtime dependencies; install them in a one-off container.
-  docker compose run --rm --no-deps backend sh -c \
-    'pip install -q ruff bandit && ruff check app/ --select E,F,W,I --ignore E501 && bandit -r app/ -ll --skip B101,B104'
+  # Ops #7: ruff and bandit are pinned in backend/requirements-dev.txt and baked
+  # into the dev image. No unpinned pip install from the network on each run.
+  docker compose run --rm --no-deps backend sh -c '
+set -e
+command -v ruff >/dev/null 2>&1 || { echo "ruff missing from backend image; run: docker compose build backend" >&2; exit 1; }
+command -v bandit >/dev/null 2>&1 || { echo "bandit missing from backend image; run: docker compose build backend" >&2; exit 1; }
+ruff check app/ --select E,F,W,I --ignore E501
+bandit -r app/ -ll --skip B101,B104
+'
 
   echo "==> Migrations from an empty database"
   # Drop and recreate the check database so the real Alembic revisions run from zero.

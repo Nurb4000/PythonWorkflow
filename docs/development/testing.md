@@ -261,7 +261,7 @@ make ci              # or: bash scripts/ci.sh
 
 | Part | What it checks |
 |------|----------------|
-| Backend | Python 3.13 container (same as `Dockerfile.backend`); ruff, bandit; **migrations from an empty database** (`workflow_db_migrate`: `alembic upgrade head`, one head, `alembic current` at head, second upgrade is a no-op); full pytest suite against PostgreSQL |
+| Backend | Python 3.13 container (same as `Dockerfile.backend`); ruff and bandit pinned in `backend/requirements-dev.txt` and installed in the dev image; **migrations from an empty database** (`workflow_db_migrate`: `alembic upgrade head`, one head, `alembic current` at head, second upgrade is a no-op); full pytest suite against PostgreSQL |
 | Frontend | Node 20 (same as `Dockerfile.frontend`); `npm ci`; `npx tsc --noEmit`; `npm test` (Vitest); `npm run build` |
 | Docker images | Builds the full `Dockerfile.backend` image and the `Dockerfile.frontend` image |
 

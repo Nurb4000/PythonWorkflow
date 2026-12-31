@@ -9,3 +9,8 @@ pytest==9.2.0
 pytest-asyncio==1.5.0
 # In-memory SQLite async driver for self-contained unit tests.
 aiosqlite==0.20.0
+
+# Local CI gate tools (ops #7). Pinned and installed in the dev image so the
+# gate does not pip-install unpinned tools from the network on every run.
+ruff==0.17.8
+bandit==1.9.4
