@@ -209,7 +209,7 @@ export const FieldManager: React.FC = () => {
     e.preventDefault()
     setError('')
 
-    let config = { ...formData.config }
+    const config = { ...formData.config }
     if (formData.field_type === 'select') {
       config.options = selectOptions.filter(o => o.value)
     } else if (formData.field_type === 'relationship') {

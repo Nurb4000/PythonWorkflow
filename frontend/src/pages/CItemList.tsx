@@ -399,7 +399,7 @@ export const CItemList: React.FC = () => {
                 ? t('cmdbItems.viewTitle', { name: (itemType || currentType)!.name })
                 : editingItem
                   ? t('cmdbItems.editTitle', { name: (itemType || currentType)!.name })
-                  : t('cmdbItems.newTitle', { name: (currentType!)!.name })}
+                  : t('cmdbItems.newTitle', { name: currentType!.name })}
             </span>
             {viewMode === 'view' && editingItem && (
               <div style={{ display: 'flex', gap: '0.5rem' }}>

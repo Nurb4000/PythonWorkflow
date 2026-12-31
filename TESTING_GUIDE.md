@@ -41,6 +41,9 @@ cd frontend
 # Type check
 npx tsc --noEmit
 
+# ESLint
+npm run lint
+
 # Run all frontend tests (Vitest)
 npm test
 
@@ -236,8 +239,8 @@ GitHub Actions:
 - **backend** (Python 3.13): ruff, bandit, migrations from an empty database
   (`alembic upgrade head` on `workflow_db_migrate`, single head check, second
   upgrade is a no-op), then the full pytest suite on PostgreSQL.
-- **frontend** (Node 20): `npm ci`, `npx tsc --noEmit`, `npm test`, `npm run
-  build`.
+- **frontend** (Node 20): `npm ci`, `npm audit`, `npx tsc --noEmit`, `npm run
+  lint`, `npm test`, `npm run build`.
 - **docker images**: builds the full backend and frontend Docker images.
 
 E2E tests need a running stack and Chromium, so they are not part of the gate.

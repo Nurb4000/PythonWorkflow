@@ -142,9 +142,10 @@ Follow the [Adding Features](./adding-features.md) guide for implementation patt
 cd backend
 python -m pytest tests/ -v
 
-# Run frontend type check, tests and production build
+# Run frontend lint, type check, tests and production build
 cd frontend
 npx tsc --noEmit
+npm run lint
 npm test
 npm run build
 

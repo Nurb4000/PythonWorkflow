@@ -6,7 +6,7 @@
 #   1. Backend lint and security scan (ruff, bandit, pinned in requirements-dev.txt)
 #   2. Alembic migrations from an empty database (real revision chain)
 #   3. Full backend test suite against PostgreSQL
-#   4. Frontend on Node 20: npm ci, tsc --noEmit, npm test (Vitest), npm run build
+#   4. Frontend on Node 20: npm ci, npm audit, tsc --noEmit, ESLint, npm test (Vitest), npm run build
 #   5. Full Docker image builds for Dockerfile.backend and Dockerfile.frontend
 #
 # Usage: bash scripts/ci.sh [--skip-backend] [--skip-frontend] [--skip-docker]
@@ -69,12 +69,13 @@ alembic upgrade head
 fi
 
 if [ "$RUN_FRONTEND" = 1 ]; then
-  echo "==> Frontend: type check, tests and build (Node 20)"
+  echo "==> Frontend: lint, type check, tests and build (Node 20)"
   (
     cd frontend
     npm ci
     npm audit --omit=dev --audit-level=high
     npx tsc --noEmit
+    npm run lint
     npm test
     npm run build
   )
