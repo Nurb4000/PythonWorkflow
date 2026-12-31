@@ -69,6 +69,8 @@ POST   /admin/schedules              # Create schedule
 PUT    /admin/schedules/{schedule_id} # Update schedule
 DELETE /admin/schedules/{schedule_id} # Delete schedule
 POST   /admin/schedules/{schedule_id}/test # Test schedule trigger
+GET    /admin/inbound-webhooks       # List active workflows and inbound webhook URLs
+POST   /admin/inbound-webhooks/{workflow_id}/test # Send a sample inbound webhook payload
 ```
 
 ### Tenants

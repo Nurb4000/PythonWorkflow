@@ -253,7 +253,7 @@ Executed automatically via cron-like scheduler.
 ### Webhook
 Triggered by external HTTP POST.
 
-**Endpoint:** `POST /webhook/{workflow_id}?secret=...`
+**Endpoint:** `POST /api/webhook/{workflow_id}` with the shared signing secret in the `X-Webhook-Secret` header. Admins can copy the URL, edit a sample payload, and send a test request from **Admin → Webhook Logs → Inbound**.
 
 ### Sub-Workflow
 Called from another workflow (Phase B3 / G8), either synchronously or fire-and-forget.

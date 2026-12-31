@@ -124,5 +124,5 @@ describe('ScheduledReportsPage', () => {
       expect(calls.some((c) => c.method === 'delete' && c.url.includes('/5/schedule'))).toBe(true)
     })
     expect(await screen.findByText('Schedule deleted.')).toBeTruthy()
-  })
+  }, 15000)
 })

@@ -80,6 +80,24 @@ interface SecretStatusResponse {
   secrets: { key: string; source: string; encryption: string }[]
 }
 
+interface InboundWorkflow {
+  id: number
+  name: string
+  description: string
+  endpoint: string
+}
+
+interface InboundWebhooksResponse {
+  items: InboundWorkflow[]
+  total: number
+  webhook_secret_configured: boolean
+}
+
+const SAMPLE_INBOUND_PAYLOAD = JSON.stringify({
+  event: 'test',
+  data: { message: 'Hello from the inbound webhook test' },
+}, null, 2)
+
 const PAGE_SIZE = 50
 
 const statusClass = (row: WebhookLogRow) => {
@@ -496,10 +514,226 @@ const WebhookSettingsPanel: React.FC = () => {
   )
 }
 
+const InboundWebhookPanel: React.FC = () => {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [selectedId, setSelectedId] = useState<number | ''>('')
+  const [payloadText, setPayloadText] = useState(SAMPLE_INBOUND_PAYLOAD)
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [newSecret, setNewSecret] = useState('')
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-inbound-webhooks'],
+    queryFn: async () => {
+      const response = await adminApi.listInboundWebhooks()
+      return response.data as InboundWebhooksResponse
+    },
+  })
+
+  const { data: secretStatus } = useQuery({
+    queryKey: ['admin-webhook-secret-status'],
+    queryFn: async () => {
+      const response = await adminApi.getSecretsStatus()
+      return response.data as SecretStatusResponse
+    },
+  })
+
+  useEffect(() => {
+    if (selectedId === '' && data?.items?.length) {
+      setSelectedId(data.items[0].id)
+    }
+  }, [data, selectedId])
+
+  const selected = data?.items?.find((item) => item.id === selectedId)
+
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      if (!selected) throw new Error('NO_WORKFLOW')
+      let parsed: any
+      try {
+        parsed = JSON.parse(payloadText)
+      } catch {
+        throw new Error('INVALID_JSON')
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('INVALID_JSON')
+      }
+      return adminApi.testInboundWebhook(selected.id, parsed)
+    },
+    onSuccess: (response) => {
+      setTestResult({
+        ok: true,
+        text: t('webhooks.inboundTestSuccess', {
+          runId: response.data?.run_id ?? '?',
+          workflowId: response.data?.workflow_id ?? selected?.id,
+        }),
+      })
+      queryClient.invalidateQueries({ queryKey: ['admin-webhook-logs'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-webhook-log-stats'] })
+    },
+    onError: (err: any) => {
+      const fallback = err?.message === 'INVALID_JSON'
+        ? t('webhooks.inboundInvalidJson')
+        : t('webhooks.inboundTestFailed')
+      setTestResult({ ok: false, text: err?.response?.data?.detail || fallback })
+    },
+  })
+
+  const rotateMutation = useMutation({
+    mutationFn: () => adminApi.rotateWebhookSecret(),
+    onSuccess: (response) => {
+      setNewSecret(response.data.value || '')
+      queryClient.invalidateQueries({ queryKey: ['admin-webhook-secret-status'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-inbound-webhooks'] })
+    },
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.rotateFailed')),
+  })
+
+  const webhookSecretState = secretStatus?.secrets?.find((s) => s.key === 'webhook_secret')
+  const fullUrl = selected ? `${window.location.origin}${selected.endpoint}` : ''
+
+  const copyUrl = async () => {
+    if (!fullUrl) return
+    try {
+      await navigator.clipboard.writeText(fullUrl)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: '1.25rem' }}>
+      <div className="card">
+        <h3>{t('webhooks.inboundTitle')}</h3>
+        <p style={{ color: '#7f8c8d' }}>{t('webhooks.inboundDesc')}</p>
+        {isLoading ? (
+          <p>{t('common.loading')}</p>
+        ) : !data?.items?.length ? (
+          <p>{t('webhooks.inboundEmpty')}</p>
+        ) : (
+          <div style={{ display: 'grid', gap: '0.9rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              <span>{t('webhooks.inboundWorkflow')}</span>
+              <select
+                className="form-input"
+                aria-label={t('webhooks.inboundWorkflow')}
+                value={selectedId}
+                onChange={(e) => { setSelectedId(e.target.value ? Number(e.target.value) : ''); setTestResult(null); setCopied(false) }}
+              >
+                {data.items.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name} (#{item.id})</option>
+                ))}
+              </select>
+            </label>
+
+            {selected && (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <strong>{t('webhooks.inboundUrl')}</strong>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <code style={{ background: '#f4f6f7', padding: '0.35rem 0.5rem', borderRadius: '4px', wordBreak: 'break-all' }}>
+                      {fullUrl}
+                    </code>
+                    <button type="button" className="btn btn-sm btn-secondary" onClick={() => { void copyUrl() }}>
+                      {t('webhooks.inboundCopy')}
+                    </button>
+                    {copied && <span style={{ color: '#155724' }}>{t('webhooks.inboundCopied')}</span>}
+                  </div>
+                  <small style={{ color: '#7f8c8d' }}>{t('webhooks.inboundAuthHint')}</small>
+                </div>
+
+                {!data.webhook_secret_configured && (
+                  <p style={{ color: '#856404', background: '#fff3cd', padding: '0.6rem', borderRadius: '4px', margin: 0 }}>
+                    {t('webhooks.inboundNoSecret')}
+                  </p>
+                )}
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <span>{t('webhooks.inboundPayload')}</span>
+                  <textarea
+                    className="form-input"
+                    aria-label={t('webhooks.inboundPayload')}
+                    rows={8}
+                    value={payloadText}
+                    onChange={(e) => setPayloadText(e.target.value)}
+                    style={{ fontFamily: 'monospace', resize: 'vertical' }}
+                  />
+                </label>
+
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={testMutation.isPending || !data.webhook_secret_configured}
+                    onClick={() => { setTestResult(null); testMutation.mutate() }}
+                  >
+                    {testMutation.isPending ? t('webhooks.inboundSending') : t('webhooks.inboundSendTest')}
+                  </button>
+                </div>
+
+                {testResult && (
+                  <p
+                    role="status"
+                    style={{
+                      margin: 0,
+                      color: testResult.ok ? '#155724' : '#721c24',
+                      background: testResult.ok ? '#d4edda' : '#f8d7da',
+                      padding: '0.6rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {testResult.text}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>{t('webhooks.signingSecret')}</h3>
+        <p style={{ color: '#7f8c8d' }}>{t('webhooks.signingSecretDesc')}</p>
+        {webhookSecretState && (
+          <p style={{ marginBottom: '0.75rem' }}>
+            {t('webhooks.secretSource', { source: webhookSecretState.source, encryption: webhookSecretState.encryption })}
+            {secretStatus?.secret_backend && <> {t('webhooks.secretBackend', { backend: secretStatus.secret_backend })}</>}
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={rotateMutation.isPending || webhookSecretState?.source === 'external'}
+          onClick={async () => {
+            if (await confirmDialog(t('webhooks.rotateConfirm'))) {
+              rotateMutation.mutate()
+            }
+          }}
+        >
+          {t('webhooks.rotate')}
+        </button>
+        {webhookSecretState?.source === 'external' && (
+          <p style={{ marginTop: '0.5rem', color: '#7f8c8d' }}>{t('webhooks.externalSecret')}</p>
+        )}
+        {newSecret && (
+          <div style={{ marginTop: '0.75rem' }}>
+            <strong>{t('webhooks.newSecret')}</strong>
+            <pre style={{ background: '#f4f6f7', padding: '0.75rem', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+              {newSecret}
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export const WebhookLogsAdmin: React.FC = () => {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<'events' | 'dead_letter' | 'settings'>('events')
+  const [tab, setTab] = useState<'events' | 'inbound' | 'dead_letter' | 'settings'>('events')
   const [direction, setDirection] = useState('')
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
@@ -577,6 +811,7 @@ export const WebhookLogsAdmin: React.FC = () => {
 
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '1rem 0' }}>
         <button type="button" style={tabStyle(tab === 'events')} onClick={() => setTab('events')}>{t('webhooks.tabEvents')}</button>
+        <button type="button" style={tabStyle(tab === 'inbound')} onClick={() => setTab('inbound')}>{t('webhooks.tabInbound')}</button>
         <button type="button" style={tabStyle(tab === 'dead_letter')} onClick={() => setTab('dead_letter')}>
           {t('webhooks.tabDeadLetter')}{stats?.dead_letter ? ` (${stats.dead_letter})` : ''}
         </button>
@@ -719,6 +954,7 @@ export const WebhookLogsAdmin: React.FC = () => {
         </>
       )}
 
+      {tab === 'inbound' && <InboundWebhookPanel />}
       {tab === 'dead_letter' && <DeadLetterPanel />}
       {tab === 'settings' && <WebhookSettingsPanel />}
     </div>

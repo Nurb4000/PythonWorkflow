@@ -8,13 +8,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.auth import User
+from app.models.schemas import Workflow
 from app.models.webhook_log import WebhookLog
 from app.services import webhook_log_service as webhook_logs
 from app.services import webhook_ops_service as webhook_ops
@@ -39,6 +41,12 @@ class RedactionConfigUpdate(BaseModel):
     redact_fields: Optional[object] = None  # comma-separated string or list of names
     payload_chars: Optional[object] = None
     store_payloads: Optional[object] = None
+
+
+class InboundWebhookTestRequest(BaseModel):
+    """Sample payload for an admin test delivery to an inbound webhook."""
+
+    payload: dict = Field(default_factory=dict)
 
 
 def _effective_tenant_id(current_user: User) -> Optional[int]:
@@ -264,6 +272,81 @@ async def put_webhook_redaction(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"message": "Webhook redaction settings updated", "effective": effective}
+
+
+@router.get("/inbound-webhooks")
+async def list_inbound_webhooks(
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """List active workflows in the caller tenant with their inbound webhook URL."""
+    tenant_id = _effective_tenant_id(current_user)
+    stmt = select(Workflow).where(Workflow.is_active.is_(True)).order_by(Workflow.name)
+    if tenant_id is not None:
+        stmt = stmt.where(
+            or_(Workflow.tenant_id == tenant_id, Workflow.tenant_id.is_(None))
+        )
+    result = await db.execute(stmt)
+    workflows = result.scalars().all()
+    return {
+        "items": [
+            {
+                "id": workflow.id,
+                "name": workflow.name,
+                "description": workflow.description or "",
+                "endpoint": f"/api/webhook/{workflow.id}",
+            }
+            for workflow in workflows
+        ],
+        "total": len(workflows),
+        "webhook_secret_configured": bool(settings.webhook_secret),
+    }
+
+
+@router.post("/inbound-webhooks/{workflow_id}/test")
+async def test_inbound_webhook(
+    workflow_id: int,
+    data: InboundWebhookTestRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send a sample payload through the real inbound webhook trigger path.
+
+    The caller must be an admin of the workflow's tenant. The configured shared
+    webhook secret is used for this internal test only and is never returned.
+    """
+    tenant_id = _effective_tenant_id(current_user)
+    stmt = select(Workflow).where(Workflow.id == workflow_id)
+    if tenant_id is not None:
+        stmt = stmt.where(
+            or_(Workflow.tenant_id == tenant_id, Workflow.tenant_id.is_(None))
+        )
+    result = await db.execute(stmt)
+    workflow = result.scalar_one_or_none()
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    if not workflow.is_active:
+        raise HTTPException(status_code=400, detail="Workflow is inactive")
+    if not settings.webhook_secret:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Webhook secret not configured; set WEBHOOK_SECRET or rotate the "
+                "signing secret first"
+            ),
+        )
+    from app.api.webhooks import webhook_trigger
+
+    trigger_result = await webhook_trigger(
+        workflow_id=workflow_id,
+        payload=data.payload,
+        x_webhook_secret=settings.webhook_secret,
+        x_forwarded_for="admin-test",
+        x_idempotency_key=None,
+        request=None,
+        db=db,
+    )
+    return {"message": "Test webhook delivered", **trigger_result}
 
 
 @router.get("/webhook-logs/{log_id}")

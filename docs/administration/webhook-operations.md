@@ -17,9 +17,41 @@ replays) are signed, retried and logged. The admin page **Admin → Webhook Logs
   or stop storing payloads altogether.
 - **Signing secret rotation** — generate a new shared webhook signing secret.
 - **Log retention** — delete old log rows.
+- **Inbound webhook management** — show workflow URLs, test with a sample
+  payload, and rotate the shared signing secret.
 
 All endpoints are admin-only and tenant-scoped (an admin sees their tenant's rows
 plus platform-level rows).
+
+---
+
+## Inbound Webhook Management
+
+Open **Admin → Webhook Logs** (`/admin/webhook-logs`) and select the **Inbound**
+tab. The tab lists active workflows in your tenant so you can:
+
+- **Show the webhook URL**: `<origin>/api/webhook/{workflow_id}` (the public
+  `/api` prefix is removed by the proxy before it reaches the backend route
+  `POST /webhook/{workflow_id}`).
+- **See the authentication rule**: send the shared signing secret in the
+  `X-Webhook-Secret` header. Requests fail closed when no secret is configured
+  (HTTP 401) or when the header does not match (HTTP 403).
+- **Edit a sample JSON payload** and click **Send test request** to start a test
+  run through the real inbound trigger path. The request is logged as an
+  incoming webhook event with source IP `admin-test`.
+- **Rotate the shared signing secret** from the same tab (or the Settings tab).
+  The new secret is shown once; update external clients immediately.
+
+### API
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/admin/inbound-webhooks` | List active tenant workflows with their inbound webhook endpoint and whether a signing secret is configured |
+| `POST` | `/api/admin/inbound-webhooks/{workflow_id}/test` | Send a sample payload (`{"payload": {...}}`) through the inbound trigger path; admin only and tenant-scoped |
+
+The test endpoint returns HTTP 400 when the workflow is inactive or no signing
+secret is configured, and HTTP 404 when the workflow is missing or belongs to
+another tenant.
 
 ---
 

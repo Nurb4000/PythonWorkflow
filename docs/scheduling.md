@@ -82,6 +82,10 @@ Schedules can be in two states:
 3. Enter workflow ID and cron expression
 4. Click "Test" to trigger immediately
 
+For inbound webhooks, open **Admin → Webhook Logs → Inbound** to copy the
+workflow URL, edit a sample JSON payload, send a test request, or rotate the
+shared signing secret.
+
 ### Test via API
 ```bash
 # Test webhook

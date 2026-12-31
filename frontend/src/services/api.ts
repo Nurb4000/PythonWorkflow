@@ -295,6 +295,10 @@ export const adminApi = {
   getSecretsStatus: () => api.get('/settings/secrets'),
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
   rotateEncryption: () => api.post('/settings/secrets/rotate-encryption'),
+  // Inbound webhook management (URLs, sample payloads, test delivery)
+  listInboundWebhooks: () => api.get('/admin/inbound-webhooks'),
+  testInboundWebhook: (workflowId: number, payload: any) =>
+    api.post(`/admin/inbound-webhooks/${workflowId}/test`, { payload }),
 }
 
 // Credentials vault APIs (named, encrypted, tenant-scoped outbound credentials)
