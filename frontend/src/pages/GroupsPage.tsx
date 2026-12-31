@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -22,6 +23,7 @@ export const GroupsPage: React.FC = () => {
   const [editGroupForm, setEditGroupForm] = useState({ name: '', description: '', group_type: 'internal', is_active: true })
   const [error, setError] = useState('')
   const [showGroupModal, setShowGroupModal] = useState(false)
+  const groupDialogRef = useDialogA11y(() => closeEditGroup())
 
   // OLA editor state (Task-level SLA)
   const [olaEnabled, setOlaEnabled] = useState(false)
@@ -298,7 +300,7 @@ export const GroupsPage: React.FC = () => {
           justifyContent: 'center',
           zIndex: 1000
         }}>
-          <div style={{
+          <div ref={groupDialogRef} style={{
             background: 'var(--surface)',
             borderRadius: '8px',
             padding: '2rem',

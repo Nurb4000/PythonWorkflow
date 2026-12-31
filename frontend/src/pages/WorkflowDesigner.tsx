@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from 'react-router-dom'
 import { produce } from 'immer'
@@ -828,6 +829,10 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
   // Marketplace / My Nodes state
   const [showSaveNodeModal, setShowSaveNodeModal] = useState<'marketplace' | 'my-nodes' | null>(null)
+  const instanceDetailDialogRef = useDialogA11y(() => setSelectedInstance(null))
+  const stepEditDialogRef = useDialogA11y(() => setSelectedStep(null))
+  const startConfigDialogRef = useDialogA11y(() => setShowStartConfig(false))
+  const saveNodeDialogRef = useDialogA11y(() => setShowSaveNodeModal(null))
   const [saveNodeForm, setSaveNodeForm] = useState({
     name: '',
     description: '',
@@ -1275,6 +1280,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         onClick={() => setSelectedInstance(null)}
       >
         <div
+          ref={instanceDetailDialogRef}
           className="card"
           style={{ maxWidth: '700px', width: '92%', maxHeight: '85vh', overflow: 'auto' }}
           onClick={(e) => e.stopPropagation()}
@@ -3133,7 +3139,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         background: 'rgba(0,0,0,0.4)', display: 'flex',
         alignItems: 'center', justifyContent: 'center', zIndex: 1000
       }} onClick={() => setSelectedStep(null)}>
-        <div className="card" style={{
+        <div ref={stepEditDialogRef} className="card" style={{
           maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto',
           border: '2px solid #3498db', padding: '1.5rem'
         }} onClick={(e) => e.stopPropagation()}>
@@ -3239,7 +3245,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         background: 'rgba(0,0,0,0.4)', display: 'flex',
         alignItems: 'center', justifyContent: 'center', zIndex: 1000
       }} onClick={() => setShowStartConfig(false)}>
-        <div className="card" style={{
+        <div ref={startConfigDialogRef} className="card" style={{
           maxWidth: '500px', width: '90%',
           border: '2px solid #27ae60', padding: '1.5rem'
         }} onClick={(e) => e.stopPropagation()}>
@@ -3509,6 +3515,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           onClick={() => setShowSaveNodeModal(null)}
         >
           <div
+            ref={saveNodeDialogRef}
             className="card"
             style={{ maxWidth: '500px', width: '90%', maxHeight: '85vh', overflow: 'auto' }}
             onClick={(e) => e.stopPropagation()}

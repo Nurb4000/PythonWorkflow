@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { workflowApi, authApi } from '../services/api'
@@ -41,6 +42,7 @@ export const WorkflowList: React.FC = () => {
   const [newWorkflow, setNewWorkflow] = useState({ name: '', description: '' })
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([])
   const [deleteConfirm, setDeleteConfirm] = useState<{ workflowId: number; workflowName: string } | null>(null)
+  const deleteDialogRef = useDialogA11y(() => setDeleteConfirm(null))
   const queryClient = useQueryClient()
 
   // Search, filter, sort state
@@ -357,7 +359,7 @@ export const WorkflowList: React.FC = () => {
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 1000
         }} onClick={() => setDeleteConfirm(null)}>
-          <div className="card" style={{ maxWidth: '500px', width: '90%' }} onClick={e => e.stopPropagation()}>
+          <div ref={deleteDialogRef} className="card" style={{ maxWidth: '500px', width: '90%' }} onClick={e => e.stopPropagation()}>
             <h3 className="card-title">{t('workflows.deactivateTitle')}</h3>
             <p>{t('workflows.deactivateConfirmPrefix')} <strong>{deleteConfirm.workflowName}</strong>{t('workflows.deactivateConfirmSuffix')}</p>
 

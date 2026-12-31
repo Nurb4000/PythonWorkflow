@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -33,6 +34,7 @@ export const WorkflowVersions: React.FC<WorkflowVersionsProps> = ({ workflowId, 
   const { t } = useTranslation()
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [confirmRestoreId, setConfirmRestoreId] = useState<number | null>(null)
+  const restoreDialogRef = useDialogA11y(() => setConfirmRestoreId(null))
 
   const { data: versions, isLoading } = useQuery({
     queryKey: ['workflow-versions', workflowId],
@@ -146,6 +148,7 @@ export const WorkflowVersions: React.FC<WorkflowVersionsProps> = ({ workflowId, 
               onClick={() => setConfirmRestoreId(null)}
             >
               <div
+                ref={restoreDialogRef}
                 className="card"
                 style={{ maxWidth: '440px', width: '90%' }}
                 onClick={(e) => e.stopPropagation()}

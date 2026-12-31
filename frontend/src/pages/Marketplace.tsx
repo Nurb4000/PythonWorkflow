@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { marketplaceApi } from '../services/api'
@@ -76,6 +77,7 @@ export const Marketplace: React.FC = () => {
   const [sortOrder, setSortOrder] = useState('desc')
   const [offset, setOffset] = useState(0)
   const [selectedItem, setSelectedItem] = useState<MarketplaceItem | null>(null)
+  const detailDialogRef = useDialogA11y(() => handleCloseDetail())
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null)
   const [installConfirmed, setInstallConfirmed] = useState(false)
   const [installResult, setInstallResult] = useState<any>(null)
@@ -607,6 +609,7 @@ export const Marketplace: React.FC = () => {
           onClick={handleCloseDetail}
         >
           <div
+            ref={detailDialogRef}
             className="card"
             style={{ maxWidth: selectedItem?.item_type === 'workflow' ? '900px' : '700px', width: '100%', maxHeight: '85vh', overflow: 'auto' }}
             onClick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
 import { CustomFieldsEditor } from '../components/CustomFieldsEditor'
@@ -81,6 +82,7 @@ export const UsersPage: React.FC = () => {
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([])
   const [error, setError] = useState('')
   const [showUserModal, setShowUserModal] = useState(false)
+  const editUserDialogRef = useDialogA11y(() => closeEditUser())
   const [tokenUser, setTokenUser] = useState<User | null>(null)
   const [notice, setNotice] = useState('')
   // CSV import state
@@ -520,7 +522,7 @@ export const UsersPage: React.FC = () => {
           justifyContent: 'center',
           zIndex: 1000
         }}>
-          <div style={{
+          <div ref={editUserDialogRef} style={{
             background: 'var(--surface)',
             borderRadius: '8px',
             padding: '2rem',

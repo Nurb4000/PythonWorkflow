@@ -2,6 +2,7 @@
  * T3.3: Multi-factor authentication (TOTP) setup and disable modal.
  */
 import React, { useEffect, useState } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import api, { isAxiosError } from '../services/api'
 import { useTranslation } from '../i18n'
 
@@ -33,6 +34,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const dialogRef = useDialogA11y(onClose)
 
   useEffect(() => {
     let active = true
@@ -107,7 +109,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       background: 'rgba(0,0,0,0.5)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 1000,
     }} onClick={onClose}>
-      <div className="card modal-card" style={{ maxWidth: '520px', width: '90%' }} onClick={e => e.stopPropagation()}>
+      <div ref={dialogRef} className="card modal-card" style={{ maxWidth: '520px', width: '90%' }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h3 className="card-title" style={{ margin: 0 }}>{t('mfa.title')}</h3>
           <button type="button" className="btn btn-sm btn-secondary" onClick={onClose}>

@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { runApi, aiApi, dateTargetsApi } from '../services/api'
@@ -116,6 +117,7 @@ export const RunMonitor: React.FC = () => {
     },
   })
   const [forceStep, setForceStep] = useState<any>(null)
+  const forceCompleteDialogRef = useDialogA11y(() => setForceStep(null))
   const [forceOutput, setForceOutput] = useState('{}')
   const [forceError, setForceError] = useState('')
   const interventionErrorText = (m: any) =>
@@ -476,6 +478,7 @@ export const RunMonitor: React.FC = () => {
           onClick={() => setForceStep(null)}
         >
           <div
+            ref={forceCompleteDialogRef}
             className="card"
             style={{ maxWidth: '480px', width: '90%', padding: '1.25rem' }}
             onClick={(e) => e.stopPropagation()}

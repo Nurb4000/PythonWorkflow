@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useNavigate } from 'react-router-dom'
 import { servicesApi, portalApi, priorityApi, kbApi } from '../services/api'
 import { FormRenderer } from '../components/FormRenderer'
@@ -69,6 +70,8 @@ export const ServiceCatalog: React.FC = () => {
   const [priorityLevels, setPriorityLevels] = useState<any[]>([])
   const [selectedPriority, setSelectedPriority] = useState<number | null>(null)
   const [showPriorityModal, setShowPriorityModal] = useState<CatalogWorkflow | null>(null)
+  const entryFormDialogRef = useDialogA11y(() => setEntryFormWorkflow(null))
+  const priorityDialogRef = useDialogA11y(() => setShowPriorityModal(null))
 
   // KB search results (Phase 6)
   const [kbSearchResults, setKbSearchResults] = useState<KbArticle[]>([])
@@ -258,7 +261,7 @@ export const ServiceCatalog: React.FC = () => {
             background: 'rgba(0,0,0,0.5)', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: 1000
           }} onClick={() => setEntryFormWorkflow(null)}>
-            <div className="card" style={{ maxWidth: '1200px', width: '94%', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div ref={entryFormDialogRef} className="card" style={{ maxWidth: '1200px', width: '94%', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
               {entryFormWorkflow.entry_form_id && (
                 <FormRenderer
                   formId={entryFormWorkflow.entry_form_id}
@@ -280,7 +283,7 @@ export const ServiceCatalog: React.FC = () => {
             background: 'rgba(0,0,0,0.5)', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: 1000
           }} onClick={() => setShowPriorityModal(null)}>
-            <div className="card" style={{ maxWidth: '420px', width: '94%' }} onClick={e => e.stopPropagation()}>
+            <div ref={priorityDialogRef} className="card" style={{ maxWidth: '420px', width: '94%' }} onClick={e => e.stopPropagation()}>
               <h3 className="card-title">{t('catalog.selectPriority')}</h3>
               <p style={{ fontSize: '0.9rem', opacity: 0.7, marginBottom: '1rem' }}>
                 {t('catalog.forWorkflow', { name: showPriorityModal.name })}

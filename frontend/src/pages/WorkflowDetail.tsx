@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import api, { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
@@ -61,6 +62,7 @@ export const WorkflowDetail: React.FC = () => {
   const [dryRunResult, setDryRunResult] = useState<any | null>(null)
   const [dryRunError, setDryRunError] = useState('')
   const [showPublishModal, setShowPublishModal] = useState(false)
+  const publishDialogRef = useDialogA11y(() => setShowPublishModal(false))
   const [publishForm, setPublishForm] = useState({
     name: '',
     description: '',
@@ -911,6 +913,7 @@ export const WorkflowDetail: React.FC = () => {
           onClick={() => setShowPublishModal(false)}
         >
           <div
+            ref={publishDialogRef}
             className="card"
             style={{ maxWidth: '550px', width: '90%', maxHeight: '85vh', overflow: 'auto' }}
             onClick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
 import { useTranslation } from '../i18n'
@@ -42,6 +43,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
   const [permissions, setPermissions] = useState<string[]>(['cmdb_read'])
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
+  const dialogRef = useDialogA11y(onClose)
 
   const { data: tokens, isLoading, error: loadError } = useQuery({
     queryKey: ['api-tokens', userId],
@@ -106,7 +108,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
       background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center',
       justifyContent: 'center', zIndex: 1000,
     }}>
-      <div style={{
+      <div ref={dialogRef} style={{
         background: 'var(--surface)', borderRadius: '8px', padding: '2rem',
         maxWidth: '820px', width: '92%', maxHeight: '90vh', overflow: 'auto',
       }}>

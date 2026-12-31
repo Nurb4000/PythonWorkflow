@@ -11,6 +11,8 @@ import { SessionsPanel } from './components/SessionsPanel'
 import { MfaModal } from './components/MfaModal'
 import { SsoCallback } from './components/SsoCallback'
 import { ThemeToggle } from './components/ThemeToggle'
+import { NavDropdown } from './components/NavDropdown'
+import { useDialogA11y } from './hooks/useDialogA11y'
 import { LanguageSelector } from './components/LanguageSelector'
 import { I18nProvider, useTranslation } from './i18n'
 import { WorkflowList } from './pages/WorkflowList'
@@ -149,7 +151,7 @@ const RoleAwareNav: React.FC = () => {
 
       {/* ── Admin dropdown ── */}
       {hasRole(user, 'admin') && (
-        <Dropdown label={t('nav.admin')}>
+        <NavDropdown label={t('nav.admin')}>
           <Link to="/admin/runs" onClick={() => navigate('/admin/runs')}>{t('nav.runs')}</Link>
           <Link to="/admin/uploads" onClick={() => navigate('/admin/uploads')}>{t('nav.uploads')}</Link>
           <Link to="/admin/webhook-logs" onClick={() => navigate('/admin/webhook-logs')}>{t('nav.webhookLogs')}</Link>
@@ -168,92 +170,31 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>{t('nav.reports')}</Link>
           <Link to="/admin/dashboards" onClick={() => navigate('/admin/dashboards')}>{t('nav.dashboards')}</Link>
           <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>{t('nav.dataMaintenance')}</Link>
-        </Dropdown>
+        </NavDropdown>
       )}
 
       {/* ── Develop dropdown ── */}
       {isPowerUser && (
-        <Dropdown label={t('nav.develop')}>
+        <NavDropdown label={t('nav.develop')}>
           <Link to="/workflows" onClick={() => navigate('/workflows')}>{t('nav.workflows')}</Link>
           <a href="/forms" onClick={handleFormsClick} style={{ color: 'inherit', textDecoration: 'none' }}>{t('nav.forms')}</a>
           <Link to="/marketplace" onClick={() => navigate('/marketplace')}>{t('nav.marketplace')}</Link>
           <Link to="/admin/data" onClick={() => navigate('/admin/data')}>{t('nav.dataExplorer')}</Link>
           <Link to="/admin/views" onClick={() => navigate('/admin/views')}>{t('nav.sqlViews')}</Link>
-        </Dropdown>
+        </NavDropdown>
       )}
 
       {/* ── CMDB dropdown ── */}
       {canAccessCmdb && (
-        <Dropdown label={t('nav.cmdb')}>
+        <NavDropdown label={t('nav.cmdb')}>
           <Link to="/cmdb/types" onClick={() => navigate('/cmdb/types')}>{t('nav.types')}</Link>
           <Link to="/cmdb/items" onClick={() => navigate('/cmdb/items')}>{t('nav.items')}</Link>
-        </Dropdown>
+        </NavDropdown>
       )}
 
       {/* ── My Tasks (user role only) ── */}
       {hasRole(user, 'user') && <Link to="/my-tasks">{t('nav.myTasks')}</Link>}
     </>
-  )
-}
-
-// Click-based dropdown component
-const Dropdown: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  const menuId = `nav-dropdown-${label.toLowerCase().replace(/\s+/g, '-')}`
-
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    document.addEventListener('touchstart', handler)
-    return () => {
-      document.removeEventListener('mousedown', handler)
-      document.removeEventListener('touchstart', handler)
-    }
-  }, [open])
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        className="nav-dropdown-trigger"
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
-        style={{ fontWeight: open ? 700 : 500, background: open ? '#3d566e' : 'transparent' }}
-      >
-        {label}
-        <span style={{ fontSize: '0.6rem' }}>{open ? '\u25b2' : '\u25bc'}</span>
-      </button>
-      {open && (
-        <div id={menuId} style={{
-          position: 'absolute', top: '100%', left: 0, marginTop: '0.25rem',
-          background: '#34495e', borderRadius: '6px', padding: '0.25rem 0', minWidth: '160px',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 100,
-        }}>
-          {React.Children.map(children, child => {
-            if (!React.isValidElement(child)) return null
-            return (
-              <div style={{ padding: '0.25rem 0' }}>
-                {React.cloneElement(child, {
-                  style: { display: 'block', padding: '0.4rem 1rem', color: 'white', textDecoration: 'none', fontSize: '0.9rem' },
-                  onMouseEnter: (e: any) => { e.currentTarget.style.background = '#3d566e' },
-                  onMouseLeave: (e: any) => { e.currentTarget.style.background = 'transparent' },
-                })}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
   )
 }
 
@@ -292,6 +233,21 @@ const Navbar: React.FC = () => {
   // treats the German success text as an error. Track the outcome explicitly.
   const [pwdSuccess, setPwdSuccess] = useState(false)
   const [pwdLoading, setPwdLoading] = useState(false)
+  const pwdDialogRef = useDialogA11y(() => setShowPwdModal(false))
+  const sessionsDialogRef = useDialogA11y(() => setShowSessionsModal(false))
+
+  const userMenuTriggerRef = useRef<HTMLButtonElement>(null)
+  const userMenuItems = () =>
+    Array.from(userMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+  const focusUserMenuItem = (index: number) => {
+    const items = userMenuItems()
+    if (items.length === 0) return
+    items[(index + items.length) % items.length].focus()
+  }
+  const openUserMenuAt = (index: number) => {
+    setUserMenuOpen(true)
+    setTimeout(() => focusUserMenuItem(index), 0)
+  }
 
   // Close the user menu on outside click, touch, or Escape.
   useEffect(() => {
@@ -302,7 +258,10 @@ const Navbar: React.FC = () => {
       }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setUserMenuOpen(false)
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false)
+        userMenuTriggerRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', handler)
     document.addEventListener('touchstart', handler)
@@ -397,18 +356,53 @@ const Navbar: React.FC = () => {
           <TenantSwitcher />
           <div className="nav-user-menu" ref={userMenuRef}>
             <button
+              ref={userMenuTriggerRef}
               type="button"
               className="nav-dropdown-trigger"
-              aria-haspopup="true"
+              aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               aria-controls="user-menu"
               onClick={() => setUserMenuOpen((open) => !open)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  if (userMenuOpen) focusUserMenuItem(0)
+                  else openUserMenuAt(0)
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  if (userMenuOpen) focusUserMenuItem(-1)
+                  else openUserMenuAt(-1)
+                }
+              }}
             >
               {user.full_name || user.username} ({userRoles(user).join(', ')})
               <span style={{ fontSize: '0.6rem' }}>{userMenuOpen ? '\u25b2' : '\u25bc'}</span>
             </button>
             {userMenuOpen && (
-              <div id="user-menu" className="nav-user-menu-panel" role="menu">
+              <div
+                id="user-menu"
+                className="nav-user-menu-panel"
+                role="menu"
+                onKeyDown={(e) => {
+                  const items = userMenuItems()
+                  const current = items.indexOf(document.activeElement as HTMLElement)
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    focusUserMenuItem(current + 1)
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    focusUserMenuItem(current - 1)
+                  } else if (e.key === 'Home') {
+                    e.preventDefault()
+                    focusUserMenuItem(0)
+                  } else if (e.key === 'End') {
+                    e.preventDefault()
+                    focusUserMenuItem(-1)
+                  } else if (e.key === 'Tab') {
+                    setUserMenuOpen(false)
+                  }
+                }}
+              >
                 <button
                   type="button"
                   role="menuitem"
@@ -461,7 +455,7 @@ const Navbar: React.FC = () => {
           background: 'rgba(0,0,0,0.5)', display: 'flex',
           alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setShowPwdModal(false)}>
-          <div className="card modal-card" onClick={e => e.stopPropagation()}>
+          <div ref={pwdDialogRef} className="card modal-card" onClick={e => e.stopPropagation()}>
             <h3 className="card-title">{t('password.title')}</h3>
             {pwdMsg && (
               <div style={{ marginBottom: '1rem', padding: '0.5rem', borderRadius: '4px', backgroundColor: pwdSuccess ? '#d4edda' : '#f8d7da', color: pwdSuccess ? '#155724' : '#721c24' }}>
@@ -520,7 +514,7 @@ const Navbar: React.FC = () => {
           background: 'rgba(0,0,0,0.5)', display: 'flex',
           alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setShowSessionsModal(false)}>
-          <div className="card modal-card" style={{ maxWidth: '640px', width: '90%' }} onClick={e => e.stopPropagation()}>
+          <div ref={sessionsDialogRef} className="card modal-card" style={{ maxWidth: '640px', width: '90%' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 className="card-title" style={{ margin: 0 }}>{t('sessions.title')}</h3>
               <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowSessionsModal(false)}>{t('common.close')}</button>

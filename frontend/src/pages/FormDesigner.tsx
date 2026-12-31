@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
@@ -142,6 +143,8 @@ export const FormDesigner: React.FC = () => {
   const [formPromoteEnv, setFormPromoteEnv] = useState('production')
   const [formPromoteMessage, setFormPromoteMessage] = useState('')
   const queryClient = useQueryClient()
+  const saveTemplateDialogRef = useDialogA11y(() => setShowSaveTemplate(false))
+  const libraryPickerDialogRef = useDialogA11y(() => setShowLibraryPicker(false))
 
   const { data: formsData } = useQuery({
     queryKey: ['forms', formStatusFilter],
@@ -1428,7 +1431,7 @@ export const FormDesigner: React.FC = () => {
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setShowSaveTemplate(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div ref={saveTemplateDialogRef} className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h3 className="card-title">{t('formDesigner.saveTemplateTitle')}</h3>
             <form
               onSubmit={(e) => {
@@ -1475,7 +1478,7 @@ export const FormDesigner: React.FC = () => {
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
-          <div style={{ backgroundColor: 'var(--surface)', borderRadius: '8px', padding: '2rem', maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
+          <div ref={libraryPickerDialogRef} style={{ backgroundColor: 'var(--surface)', borderRadius: '8px', padding: '2rem', maxWidth: '600px', width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
             <h3 style={{ marginTop: 0 }}>{t('formDesigner.addFieldFromLibrary')}</h3>
             <input
               type="text"

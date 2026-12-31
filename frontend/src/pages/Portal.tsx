@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { portalApi, kbApi } from '../services/api'
@@ -41,6 +42,7 @@ export const Portal: React.FC = () => {
   const [running, setRunning] = useState<number | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [entryFormWorkflow, setEntryFormWorkflow] = useState<PortalWorkflow | null>(null)
+  const entryFormDialogRef = useDialogA11y(() => setEntryFormWorkflow(null))
   const [banner, setBanner] = useState<PortalBanner>({ enabled: false, title: '', message: '', color: '#f39c12' })
   const [searchTerm, setSearchTerm] = useState('')
   const [kbSearchTerm, setKbSearchTerm] = useState('')
@@ -180,7 +182,7 @@ export const Portal: React.FC = () => {
           background: 'rgba(0,0,0,0.5)', display: 'flex',
           alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }} onClick={() => setEntryFormWorkflow(null)}>
-          <div className="card" style={{ maxWidth: '1200px', width: '94%', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+          <div ref={entryFormDialogRef} className="card" style={{ maxWidth: '1200px', width: '94%', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
             {entryFormWorkflow.entry_form_id && (
               <FormRenderer
                 formId={entryFormWorkflow.entry_form_id}
