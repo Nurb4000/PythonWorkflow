@@ -265,6 +265,16 @@ export const adminApi = {
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
+// Lookup directory APIs (users, CI items and configured lookup)
+export const lookupApi = {
+  searchUsers: (params: { q: string; field: string; limit: number }) =>
+    api.get('/lookup/users', { params }),
+  searchCiItems: (params: { q: string; type_key: string; field: string; limit: number }) =>
+    api.get('/lookup/ci-items', { params }),
+  perform: (lookup_config: Record<string, any>, search_value: string) =>
+    api.post('/lookup/perform', { lookup_config, search_value }),
+}
+
 // Where-used scan APIs (field references, inline-field scans and migration plan)
 export const whereUsedApi = {
   listFields: () => api.get('/field-library/', { params: { page_size: 200 } }),

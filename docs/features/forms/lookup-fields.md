@@ -191,6 +191,12 @@ GET /api/lookup/ci-items?q=web&type_key=server&field=name&limit=10
 }
 ```
 
+### UI Directory Browser
+
+Admins, developers and staff can test all three lookup endpoints on the
+**Lookup Directory** page at `/lookup`. It has tabs for user search, CI item
+search, and a configured lookup form with result-field extraction.
+
 ### Perform Lookup
 
 ```http

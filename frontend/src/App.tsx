@@ -24,6 +24,7 @@ import { AdminDashboard } from './pages/AdminDashboard'
 import { AuditTrailPage } from './pages/AuditTrailPage'
 import { ScheduledReportsPage } from './pages/ScheduledReportsPage'
 import { WhereUsedPage } from './pages/WhereUsedPage'
+import { LookupDirectoryPage } from './pages/LookupDirectoryPage'
 import { WorkflowRunsAdmin } from './pages/WorkflowRunsAdmin'
 import { UploadsAdmin } from './pages/UploadsAdmin'
 import { WebhookLogsAdmin } from './pages/WebhookLogsAdmin'
@@ -148,6 +149,7 @@ const RoleAwareNav: React.FC = () => {
       {/* ── Core links (always visible) ── */}
       {hasRole(user, 'admin') && <Link to="/admin">{t('nav.dashboard')}</Link>}
       {canSeeTasks && <Link to="/tasks">{t('nav.tasks')}</Link>}
+      {canSeeTasks && <Link to="/lookup">{t('nav.lookupDirectory')}</Link>}
       <Link to="/catalog">{t('nav.catalog')}</Link>
       <Link to="/offerings">{t('nav.offerings')}</Link>
       <Link to="/my-submissions">{t('nav.mySubmissions')}</Link>
@@ -632,6 +634,7 @@ const AppContent: React.FC = () => {
           <Route path="/admin/audit" element={<RoleRoute roles={['admin']}><AuditTrailPage /></RoleRoute>} />
           <Route path="/admin/scheduled-reports" element={<RoleRoute roles={['admin']}><ScheduledReportsPage /></RoleRoute>} />
           <Route path="/admin/where-used" element={<RoleRoute roles={['admin']}><WhereUsedPage /></RoleRoute>} />
+          <Route path="/lookup" element={<RoleRoute roles={['admin', 'developer', 'staff']}><LookupDirectoryPage /></RoleRoute>} />
           <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/admin/tasks" element={<RoleRoute roles={['admin']}><AdminTaskDashboard /></RoleRoute>} />
           <Route path="/admin/services" element={<RoleRoute roles={['admin']}><ServiceManager /></RoleRoute>} />
