@@ -14,6 +14,7 @@ from app.models.auth import Group, User, user_groups, workflow_permissions
 from app.models.schemas import Workflow, WorkflowRun
 from app.models.tenancy import Tenant
 from app.services.tenant_scoping import set_active_tenant_id
+from app.services.workflow_engine import WorkflowEngine
 
 
 @pytest_asyncio.fixture
@@ -166,3 +167,35 @@ async def test_bulk_retry_requires_access_and_nonempty_selection(session, monkey
         )
     assert exc.value.status_code == 400
     assert "max 100" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_bulk_retry_uses_real_rerun_path_and_creates_new_run(session, monkeypatch):
+    set_active_tenant_id(None)
+    monkeypatch.setattr(WorkflowEngine, "_spawn_run", lambda self, run_id: None)
+    admin, _user, _other_admin = await _seed(session)
+    original = await session.get(WorkflowRun, 101)
+    original.input_data = {"order_id": 42, "_engine_injected": "drop"}
+    await session.commit()
+
+    result = await portal.retry_failed_runs(
+        portal.FailedRunRetryRequest(run_ids=[101]),
+        current_user=admin,
+        db=session,
+    )
+
+    assert result["retried_count"] == 1
+    assert result["failed_count"] == 0
+    new_run_id = result["retried"][0]["new_run_id"]
+    assert new_run_id != 101
+    new_run = (await session.execute(
+        select(WorkflowRun).where(WorkflowRun.id == new_run_id)
+    )).scalar_one()
+    assert new_run.workflow_id == 5
+    assert new_run.tenant_id == 1
+    assert new_run.triggered_by == "rerun:acme-admin"
+    assert new_run.input_data == {"order_id": 42}
+    assert new_run.custom_data["triggered_by_user_id"] == 1
+
+    await session.refresh(original)
+    assert original.status == "failed"
