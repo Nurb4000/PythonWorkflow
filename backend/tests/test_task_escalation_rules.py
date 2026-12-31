@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api import notifications as notif_api
 from app.models.auth import User
 from app.models.schemas import Notification, Task, Workflow, WorkflowRun
 from app.services import task_escalation_service as svc
@@ -309,3 +310,54 @@ async def test_scheduler_sla_check_applies_escalation_rules(db_session, db_engin
     assert task.custom_data.get("escalation_rule_runs")
     rules = await svc.list_rules(db_session, None)
     assert any(r.name == "Scheduler reminder" for r in rules)
+
+
+@pytest.mark.asyncio
+async def test_due_task_reminder_appears_in_bell_and_inbox(db_session, db_engine):
+    """A due-task reminder creates the same unread bell/inbox notification as failed runs."""
+    owner = await _make_user(db_session)
+    task = await _make_task(
+        db_session, owner, age_hours=3.0, ola_closure_target_hours=4,
+        title="Renew expiring certificate",
+    )
+    await svc.create_rule(
+        db_session,
+        name="Remind before task due",
+        trigger_type="before_due",
+        offset_minutes=120,
+        action="remind",
+        message="Due soon: finish this task.",
+    )
+
+    service = SchedulerService()
+    service.db_session_factory = async_sessionmaker(
+        db_engine, class_=AsyncSession, expire_on_commit=False
+    )
+    await service._check_sla_breaches()
+
+    bell = await notif_api.unread_notification_count(
+        db=db_session, current_user=owner
+    )
+    assert bell["unread"] == 1
+
+    inbox = await notif_api.list_notifications(
+        page=1, page_size=10, unread=True, type=None,
+        db=db_session, current_user=owner,
+    )
+    assert inbox["total"] == 1
+    item = inbox["notifications"][0]
+    assert item["type"] == "task_reminder"
+    assert item["is_read"] is False
+    assert item["related_entity_type"] == "task"
+    assert item["related_entity_id"] == task.id
+    assert "Renew expiring certificate" in item["title"]
+    assert "Due soon: finish this task." in item["message"]
+
+    # The bell count drops after the inbox item is marked read.
+    read = await notif_api.mark_notification_read(
+        notification_id=item["id"], db=db_session, current_user=owner
+    )
+    assert read["is_read"] is True
+    assert (await notif_api.unread_notification_count(
+        db=db_session, current_user=owner
+    ))["unread"] == 0
