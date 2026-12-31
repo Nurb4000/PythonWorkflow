@@ -270,13 +270,16 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   }
 
   const logout = async () => {
+    const token = localStorage.getItem('token')
     const refreshToken = localStorage.getItem('refreshToken')
     // N6: revoke server-side BEFORE clearing local state, so a stolen JWT is
     // blacklisted and the refresh token retired even if the network call is slow or
-    // fails. Best-effort: never block the UI on these calls.
+    // fails. Best-effort: never block the UI on these calls. The access token is
+    // passed explicitly because local storage is cleared synchronously below,
+    // before the shared client's request interceptor would read it.
     Promise.allSettled([
-      hasStoredToken()
-        ? api.post(`/auth/logout`, {})
+      token
+        ? api.post(`/auth/logout`, {}, { headers: { Authorization: `Bearer ${token}` } })
         : Promise.resolve(),
       refreshToken
         ? api.post(`/auth/logout-refresh`, { refresh_token: refreshToken })
