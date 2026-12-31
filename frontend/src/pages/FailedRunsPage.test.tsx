@@ -92,7 +92,7 @@ describe('FailedRunsPage', () => {
     fireEvent.click(screen.getByLabelText('Select run #101'))
     fireEvent.click(screen.getByRole('button', { name: 'Retry selected (1)' }))
 
-    expect(await screen.findByText('Retried 1 run(s).')).toBeTruthy()
+    expect(await screen.findByText('Retried 1 run.')).toBeTruthy()
     expect(screen.getByText('Run #101 -> new run #501')).toBeTruthy()
     await waitFor(() => {
       const retryCall = calls.find(c => c.url === '/portal/failed-runs/retry' && c.method === 'post')

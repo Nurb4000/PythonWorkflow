@@ -7,6 +7,10 @@ import {
   LOCALE_NATIVE_NAMES,
   SUPPORTED_LOCALES,
   detectLocale,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  pluralCategory,
   translate,
   useTranslation,
 } from './index'
@@ -79,6 +83,39 @@ describe('i18n dictionary', () => {
 
   it('exposes a native-name label for every supported locale', () => {
     expect(SUPPORTED_LOCALES.map((l) => l.code)).toEqual(Object.keys(LOCALE_NATIVE_NAMES))
+  })
+
+  it('selects plural keys by count and locale with fallback to the base key', () => {
+    expect(pluralCategory('en', 1)).toBe('one')
+    expect(pluralCategory('en', 2)).toBe('other')
+    expect(pluralCategory('de', 1)).toBe('one')
+    expect(pluralCategory('de', 2)).toBe('other')
+
+    expect(translate('en', 'failedRuns.retried', { count: 1 })).toBe('Retried 1 run.')
+    expect(translate('en', 'failedRuns.retried', { count: 2 })).toBe('Retried 2 runs.')
+    expect(translate('de', 'failedRuns.retried', { count: 1 })).toBe('1 Lauf wiederholt.')
+    expect(translate('de', 'failedRuns.retried', { count: 2 })).toBe('2 Läufe wiederholt.')
+    expect(translate('de', 'failedRuns.failed', { count: 1 })).toBe('1 Lauf konnte nicht wiederholt werden.')
+    expect(translate('de', 'failedRuns.failed', { count: 3 })).toBe('3 Läufe konnten nicht wiederholt werden.')
+    // A key without plural forms keeps the base string.
+    expect(translate('de', 'notifications.unread', { count: 5 })).toBe('Sie haben 5 ungelesene.')
+  })
+
+  it('formats numbers with Intl.NumberFormat for the active locale', () => {
+    expect(formatNumber('en', 1234)).toBe('1,234')
+    expect(formatNumber('de', 1234)).toBe('1.234')
+    expect(formatNumber('de', 1234.5, { minimumFractionDigits: 1 })).toBe('1.234,5')
+    expect(translate('de', 'notifications.unread', { count: 1234 })).toBe('Sie haben 1.234 ungelesene.')
+  })
+
+  it('formats dates and date-times with Intl.DateTimeFormat for the active locale', () => {
+    const options = { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' } as const
+    expect(formatDate('en', '2026-12-31T10:00:00Z', options)).toBe('12/31/2026')
+    expect(formatDate('de', '2026-12-31T10:00:00Z', options)).toBe('31.12.2026')
+    expect(formatDateTime('en', '2026-12-31T10:00:00Z', {
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+    })).toContain('2026')
+    expect(formatDateTime('en', 'not-a-date')).toBe('not-a-date')
   })
 })
 

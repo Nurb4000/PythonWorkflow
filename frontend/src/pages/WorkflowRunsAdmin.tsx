@@ -54,7 +54,7 @@ export const formatDuration = (startedAt: string, completedAt: string) => {
 }
 
 export const WorkflowRunsAdmin: React.FC = () => {
-  const { t } = useTranslation()
+  const { t, formatDateTime } = useTranslation()
   const [tab, setTab] = useState<Tab>('active')
   const [workflowFilter, setWorkflowFilter] = useState<string>('')
   const [aiDiagnosing, setAiDiagnosing] = useState<number | null>(null)
@@ -202,13 +202,13 @@ export const WorkflowRunsAdmin: React.FC = () => {
     {
       key: 'started_at',
       label: t('workflowRuns.columnStarted'),
-      render: r => r.started_at ? new Date(r.started_at).toLocaleString() : '-',
+      render: r => r.started_at ? formatDateTime(r.started_at) : '-',
       csv: r => r.started_at || ''
     },
     {
       key: 'completed_at',
       label: t('workflowRuns.columnCompleted'),
-      render: r => r.completed_at ? new Date(r.completed_at).toLocaleString() : '-',
+      render: r => r.completed_at ? formatDateTime(r.completed_at) : '-',
       csv: r => r.completed_at || ''
     },
     {

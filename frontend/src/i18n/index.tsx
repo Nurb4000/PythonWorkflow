@@ -63,17 +63,103 @@ function readStoredLocale(): string | null {
   }
 }
 
+export type TranslateVars = Record<string, string | number | Date>
+
+export function pluralCategory(locale: Locale, count: number): Intl.LDMLPluralRule {
+  try {
+    return new Intl.PluralRules(locale).select(count)
+  } catch {
+    return count === 1 ? 'one' : 'other'
+  }
+}
+
+export function formatNumber(
+  locale: Locale,
+  value: number,
+  options?: Intl.NumberFormatOptions,
+): string {
+  try {
+    return new Intl.NumberFormat(locale, options).format(value)
+  } catch {
+    return String(value)
+  }
+}
+
+function toDate(value: string | number | Date): Date | null {
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function formatDate(
+  locale: Locale,
+  value: string | number | Date,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = toDate(value)
+  if (!date) return typeof value === 'string' ? value : ''
+  try {
+    return new Intl.DateTimeFormat(locale, options ?? { dateStyle: 'medium' }).format(date)
+  } catch {
+    return date.toLocaleDateString()
+  }
+}
+
+export function formatDateTime(
+  locale: Locale,
+  value: string | number | Date,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = toDate(value)
+  if (!date) return typeof value === 'string' ? value : ''
+  try {
+    return new Intl.DateTimeFormat(
+      locale,
+      options ?? { dateStyle: 'medium', timeStyle: 'short' },
+    ).format(date)
+  } catch {
+    return date.toLocaleString()
+  }
+}
+
+function lookupTemplate(locale: Locale, key: string): string | undefined {
+  return DICTIONARIES[locale]?.[key] ?? DICTIONARIES[DEFAULT_LOCALE][key]
+}
+
+function resolveTemplate(locale: Locale, key: string, vars?: TranslateVars): string {
+  const count = vars && typeof vars.count === 'number' ? vars.count : undefined
+  if (count !== undefined) {
+    const category = pluralCategory(locale, count)
+    // Prefer a full plural form in the active locale, then its generic `_other`
+    // form, then the plain key, and only then fall back to English.
+    const localized =
+      DICTIONARIES[locale]?.[`${key}_${category}`] ??
+      DICTIONARIES[locale]?.[`${key}_other`] ??
+      DICTIONARIES[locale]?.[key]
+    if (localized !== undefined) return localized
+    const fallback =
+      DICTIONARIES[DEFAULT_LOCALE][`${key}_${category}`] ??
+      DICTIONARIES[DEFAULT_LOCALE][`${key}_other`] ??
+      DICTIONARIES[DEFAULT_LOCALE][key]
+    if (fallback !== undefined) return fallback
+    return key
+  }
+  return lookupTemplate(locale, key) ?? key
+}
+
 export function translate(
   locale: Locale,
   key: string,
-  vars?: Record<string, string | number>,
+  vars?: TranslateVars,
 ): string {
-  const template =
-    DICTIONARIES[locale]?.[key] ?? DICTIONARIES[DEFAULT_LOCALE][key] ?? key
+  const template = resolveTemplate(locale, key, vars)
   if (!vars) return template
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match,
-  )
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+    if (!Object.prototype.hasOwnProperty.call(vars, name)) return match
+    const value = vars[name]
+    if (typeof value === 'number') return formatNumber(locale, value)
+    if (value instanceof Date) return formatDate(locale, value)
+    return value
+  })
 }
 
 export function applyDocumentLanguage(locale: Locale): void {
@@ -85,7 +171,10 @@ export function applyDocumentLanguage(locale: Locale): void {
 export interface I18nValue {
   locale: Locale
   setLocale: (locale: Locale) => void
-  t: (key: string, vars?: Record<string, string | number>) => string
+  t: (key: string, vars?: TranslateVars) => string
+  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string
+  formatDate: (value: string | number | Date, options?: Intl.DateTimeFormatOptions) => string
+  formatDateTime: (value: string | number | Date, options?: Intl.DateTimeFormatOptions) => string
 }
 
 const I18nContext = createContext<I18nValue | null>(null)
@@ -129,6 +218,9 @@ export const I18nProvider: React.FC<{
       locale,
       setLocale,
       t: (key, vars) => translate(locale, key, vars),
+      formatNumber: (value, options) => formatNumber(locale, value, options),
+      formatDate: (value, options) => formatDate(locale, value, options),
+      formatDateTime: (value, options) => formatDateTime(locale, value, options),
     }),
     [locale, setLocale],
   )
@@ -145,6 +237,9 @@ export function useTranslation(): I18nValue {
       locale: DEFAULT_LOCALE,
       setLocale: () => undefined,
       t: (key, vars) => translate(DEFAULT_LOCALE, key, vars),
+      formatNumber: (value, options) => formatNumber(DEFAULT_LOCALE, value, options),
+      formatDate: (value, options) => formatDate(DEFAULT_LOCALE, value, options),
+      formatDateTime: (value, options) => formatDateTime(DEFAULT_LOCALE, value, options),
     }
   }
   return ctx

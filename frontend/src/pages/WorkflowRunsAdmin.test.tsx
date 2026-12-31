@@ -133,7 +133,7 @@ describe('WorkflowRunsAdmin', () => {
     fireEvent.click(screen.getByLabelText('Select run #104'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel selected (1)' }))
 
-    expect(await screen.findByText('Cancelled 1 run(s).')).toBeTruthy()
+    expect(await screen.findByText('Cancelled 1 run.')).toBeTruthy()
     await waitFor(() => {
       const call = calls.find(c => c.url === '/bulk/runs/cancel' && c.method === 'post')
       expect(call?.data).toEqual({ run_ids: [104] })
@@ -151,7 +151,7 @@ describe('WorkflowRunsAdmin', () => {
     expect(screen.getByRole('button', { name: 'Retry selected (2)' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Retry selected (2)' }))
 
-    expect(await screen.findByText('Retried 1 run(s).')).toBeTruthy()
+    expect(await screen.findByText('Retried 1 run.')).toBeTruthy()
     expect(screen.getByText('Run #101 -> new run #501')).toBeTruthy()
     expect(screen.getByText('#105: Workflow 8 is not active')).toBeTruthy()
     await waitFor(() => {

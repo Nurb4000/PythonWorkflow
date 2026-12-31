@@ -18,7 +18,7 @@ interface FailedRun {
 }
 
 export const FailedRunsPage: React.FC = () => {
-  const { t } = useTranslation()
+  const { t, formatDateTime } = useTranslation()
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [retryError, setRetryError] = useState('')
@@ -173,7 +173,7 @@ export const FailedRunsPage: React.FC = () => {
                   <td>{run.triggered_by || '-'}</td>
                   <td>
                     {run.completed_at || run.created_at
-                      ? new Date(run.completed_at || run.created_at || '').toLocaleString()
+                      ? formatDateTime(run.completed_at || run.created_at || '')
                       : '-'}
                   </td>
                   <td style={{ maxWidth: '280px' }}>
