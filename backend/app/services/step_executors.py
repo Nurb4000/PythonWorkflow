@@ -7,7 +7,7 @@ import logging
 import multiprocessing as mp
 import re
 import resource
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, NamedTuple
 import httpx
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,6 +70,126 @@ def _is_safe_url(url: str, allow_loopback: bool = False) -> bool:
             continue  # unexpected address format
 
     return True
+
+
+class _PinnedTarget(NamedTuple):
+    """A validated outbound request target pinned to one resolved IP address."""
+    url: str          # URL rewritten to the pinned IP literal
+    host_header: str  # original Host header (hostname[:port])
+    extensions: Dict[str, str]  # httpx extensions (TLS SNI hostname)
+
+
+def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarget:
+    """Resolve *url* once, validate every address, and pin the request to one IP.
+
+    Second review SSRF DNS-rebinding TOCTOU: ``_is_safe_url`` resolved the
+    hostname, then ``httpx`` resolved it again, so a short-TTL DNS answer could
+    pass the check as a public IP and then connect to 127.0.0.1 or 169.254.x.x.
+    This function is the single DNS lookup used by the request paths. It returns
+    a URL with the approved IP literal, plus the original Host header and (for
+    HTTPS) the original hostname as TLS SNI so certificates still verify.
+
+    Raises ValueError when the URL is blocked, invalid or cannot be resolved.
+    """
+    from urllib.parse import urlsplit, urlunsplit
+    import ipaddress
+    import socket
+
+    try:
+        parsed = urlsplit(url)
+    except ValueError as e:
+        raise ValueError(f"invalid URL {url!r}: {e}") from e
+
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme {parsed.scheme!r}; only http and https are allowed")
+
+    host = parsed.hostname
+    if not host:
+        raise ValueError("URL has no host")
+    try:
+        port = parsed.port
+    except ValueError as e:
+        raise ValueError(f"invalid port in URL: {e}") from e
+
+    default_port = 80 if scheme == "http" else 443
+    effective_port = port or default_port
+    host_lower = host.lower()
+    loopback_names = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+    literal_ip = None
+    try:
+        literal_ip = ipaddress.ip_address(host_lower)
+    except ValueError:
+        literal_ip = None
+
+    sni_host: Optional[str] = None
+    if literal_ip is not None:
+        if _is_private_ip(literal_ip) and not allow_loopback:
+            raise ValueError(f"address {host} is private, loopback, reserved or multicast")
+        pinned_ip = str(literal_ip)
+    elif host_lower in loopback_names:
+        if not allow_loopback:
+            raise ValueError(f"host {host!r} is loopback")
+        pinned_ip = "127.0.0.1"
+        sni_host = host
+    else:
+        try:
+            addr_infos = socket.getaddrinfo(
+                host, effective_port, socket.AF_UNSPEC, socket.SOCK_STREAM
+            )
+        except (socket.gaierror, socket.timeout, OSError) as e:
+            raise ValueError(f"host {host!r} failed DNS resolution") from e
+
+        candidates: List[str] = []
+        for info in addr_infos:
+            ip_str = info[4][0]
+            try:
+                ip = ipaddress.ip_address(str(ip_str).split("%")[0])
+            except ValueError:
+                continue
+            if _is_private_ip(ip) and not allow_loopback:
+                raise ValueError(
+                    f"host {host!r} resolves to blocked address {ip_str}"
+                )
+            text_ip = str(ip)
+            if text_ip not in candidates:
+                candidates.append(text_ip)
+        if not candidates:
+            raise ValueError(f"host {host!r} did not resolve to a usable address")
+        pinned_ip = candidates[0]
+        sni_host = host
+
+    ip_part = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    new_netloc = f"{ip_part}:{port}" if port is not None else ip_part
+    pinned_url = urlunsplit(
+        (scheme, new_netloc, parsed.path or "", parsed.query, parsed.fragment)
+    )
+
+    original_host_part = f"[{host}]" if ":" in host else host
+    if port is not None and port != default_port:
+        host_header = f"{original_host_part}:{port}"
+    else:
+        host_header = original_host_part
+
+    extensions = {"sni_hostname": sni_host} if scheme == "https" and sni_host else {}
+    return _PinnedTarget(url=pinned_url, host_header=host_header, extensions=extensions)
+
+
+def _prepare_pinned_request(
+    url: str, headers: Optional[Dict[str, Any]] = None, allow_loopback: bool = False
+) -> tuple:
+    """Pin *url* to its validated IP and apply the original Host header.
+
+    Returns ``(target, headers_copy)`` for ``httpx``. Caller headers are copied;
+    an existing Host header (any case) is replaced by the original URL host.
+    """
+    target = _resolve_safe_target(url, allow_loopback=allow_loopback)
+    clean_headers = {
+        k: v for k, v in (headers or {}).items() if str(k).lower() != "host"
+    }
+    clean_headers["Host"] = target.host_header
+    return target, clean_headers
 
 
 def _is_private_ip(ip) -> bool:
@@ -286,24 +406,30 @@ class APICallExecutor(BaseExecutor):
         # in the step definition to keep the old "always success" behaviour.
         fail_on_error = step_definition.get("fail_on_error", True)
         
-        # P6.1: SSRF protection - block private/loopback URLs
-        if not self._is_safe_url(url):
-            raise ValueError(f"API call to private/loopback URL blocked for security: {url}")
-        
         # Merge input data into request
         if "$input" in headers:
             headers.update(input_data)
         if body is not None and "$input" in body:
             body = input_data
-        
+
+        # P6.1 / SSRF DNS-rebinding: validate and pin to one resolved public IP
+        # (single DNS lookup); Host header + TLS SNI keep the original hostname.
+        try:
+            target, request_headers = _prepare_pinned_request(url, headers)
+        except ValueError as e:
+            raise ValueError(
+                f"API call to private/loopback URL blocked for security: {url} ({e})"
+            ) from e
+
         async with httpx.AsyncClient() as client:
             try:
                 response = await client.request(
                     method=method,
-                    url=url,
-                    headers=headers,
+                    url=target.url,
+                    headers=request_headers,
                     json=body,
-                    timeout=30.0
+                    timeout=30.0,
+                    extensions=target.extensions,
                 )
             except Exception as e:
                 logger.error(f"API call failed: {str(e)}")
@@ -348,13 +474,22 @@ class APICallExecutor(BaseExecutor):
         headers = comp.get("headers", {})
         body = comp.get("body")
 
-        if not self._is_safe_url(url):
-            raise ValueError(f"Compensating call to private/loopback URL blocked: {url}")
+        try:
+            target, request_headers = _prepare_pinned_request(url, headers)
+        except ValueError as e:
+            raise ValueError(
+                f"Compensating call to private/loopback URL blocked: {url} ({e})"
+            ) from e
 
         async with httpx.AsyncClient() as client:
             try:
                 response = await client.request(
-                    method=method, url=url, headers=headers, json=body, timeout=30.0
+                    method=method,
+                    url=target.url,
+                    headers=request_headers,
+                    json=body,
+                    timeout=30.0,
+                    extensions=target.extensions,
                 )
             except Exception as e:
                 raise ValueError(f"Compensating API call failed: {e}")
@@ -801,21 +936,27 @@ class WebhookExecutor(BaseExecutor):
         if not url:
             raise ValueError("Webhook step requires a 'url'")
 
-        # SSRF protection — block private/loopback URLs
-        if not _is_safe_url(url):
-            raise ValueError(f"Webhook to private/loopback URL blocked for security: {url}")
-
         method = step_definition.get("method", "POST").upper()
         headers = step_definition.get("headers", {"Content-Type": "application/json"})
         timeout = step_definition.get("timeout", 30)
-        
+
+        # SSRF protection — validate and pin to one resolved public IP so a
+        # DNS answer cannot change between the check and the connection.
+        try:
+            target, request_headers = _prepare_pinned_request(url, headers)
+        except ValueError as e:
+            raise ValueError(
+                f"Webhook to private/loopback URL blocked for security: {url} ({e})"
+            ) from e
+
         async with httpx.AsyncClient(timeout=timeout) as client:
             try:
                 response = await client.request(
                     method=method,
-                    url=url,
+                    url=target.url,
                     json=input_data,
-                    headers=headers,
+                    headers=request_headers,
+                    extensions=target.extensions,
                 )
                 
                 return {

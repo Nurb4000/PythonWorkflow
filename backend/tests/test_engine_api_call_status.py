@@ -11,7 +11,7 @@ the old behaviour), and headers are merged on a copy.
 """
 import pytest
 
-from app.services.step_executors import APICallExecutor
+from app.services.step_executors import APICallExecutor, _PinnedTarget
 
 
 class _FakeResponse:
@@ -41,7 +41,13 @@ class _FakeClient:
 
 
 def _patch_http(monkeypatch, response, seen):
-    monkeypatch.setattr(APICallExecutor, "_is_safe_url", lambda self, url, allow_loopback=False: True)
+    # SSRF DNS-rebinding fix: executors resolve+pin through _resolve_safe_target.
+    # Patch that DNS/validation boundary; the fake client captures the request.
+    monkeypatch.setattr(
+        "app.services.step_executors._resolve_safe_target",
+        lambda url, allow_loopback=False: _PinnedTarget(
+            url=url, host_header="api.example.com", extensions={}),
+    )
     monkeypatch.setattr(
         "app.services.step_executors.httpx.AsyncClient",
         lambda *a, **k: _FakeClient(response, seen),

@@ -12,7 +12,7 @@ import pytest
 
 import app.services.workflow_engine as we_module
 from app.schemas.workflow import WorkflowCreate, WorkflowRunCreate
-from app.services.step_executors import BaseExecutor, APICallExecutor
+from app.services.step_executors import BaseExecutor, APICallExecutor, _PinnedTarget
 from app.services.workflow_engine import WorkflowEngine
 
 
@@ -121,7 +121,9 @@ class TestStepCompensationHooks:
         mock_client.request = AsyncMock(side_effect=_side_effect)
 
         with patch("app.services.step_executors.httpx.AsyncClient", return_value=mock_client), \
-             patch.object(APICallExecutor, "_is_safe_url", return_value=True):
+             patch("app.services.step_executors._resolve_safe_target",
+                   lambda url, allow_loopback=False: _PinnedTarget(
+                       url=url, host_header="api.example.com", extensions={})):
             ex = APICallExecutor()
             result = await ex.compensate(
                 input_data={},
@@ -280,7 +282,9 @@ class TestAPICallCompensation:
             "app.services.step_executors.httpx.AsyncClient", lambda *a, **k: mock_client
         )
         monkeypatch.setattr(
-            APICallExecutor, "_is_safe_url", lambda self, url, allow_loopback=False: True
+            "app.services.step_executors._resolve_safe_target",
+            lambda url, allow_loopback=False: _PinnedTarget(
+                url=url, host_header="api.example.com", extensions={}),
         )
 
         class _Failing(BaseExecutor):

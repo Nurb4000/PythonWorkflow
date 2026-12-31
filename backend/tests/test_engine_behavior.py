@@ -256,7 +256,12 @@ class TestExecutors:
             json={"received": True},
         )
         
-        with patch("app.services.step_executors.httpx.AsyncClient") as mock_client_cls:
+        from app.services.step_executors import _PinnedTarget
+
+        with patch("app.services.step_executors.httpx.AsyncClient") as mock_client_cls, \
+             patch("app.services.step_executors._resolve_safe_target",
+                   lambda url, allow_loopback=False: _PinnedTarget(
+                       url=url, host_header="example.com", extensions={})):
             mock_client = AsyncMock()
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
@@ -482,8 +487,12 @@ class TestExecutors:
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
                 port = srv.server_address[1]
-                # Patch _is_safe_url to allow loopback for tests
-                with patch.object(APICallExecutor, '_is_safe_url', return_value=True):
+                # Patch the resolve+pin boundary to keep the loopback URL for
+                # the local test server (SSRF DNS-rebinding fix).
+                from app.services.step_executors import _PinnedTarget
+                with patch("app.services.step_executors._resolve_safe_target",
+                           lambda url, allow_loopback=False: _PinnedTarget(
+                               url=url, host_header=f"127.0.0.1:{port}", extensions={})):
                     result = await APICallExecutor().execute(
                         {"token": "abc123"},
                         {"method": "GET", "url": f"http://127.0.0.1:{port}/x", "headers": {"$input": "1"}},
@@ -499,12 +508,16 @@ class TestExecutors:
         """Test API call error handling with SSRF protection."""
         from unittest.mock import patch
         
-        # Use a valid URL that will fail to connect
-        with patch.object(APICallExecutor, '_is_safe_url', return_value=True):
+        # Use a URL that will fail to connect (patch default port or pin to 1).
+        from app.services.step_executors import _PinnedTarget
+        with patch("app.services.step_executors._resolve_safe_target",
+                   lambda url, allow_loopback=False: _PinnedTarget(
+                       url="http://192.0.2.1:1/nonexistent",
+                       host_header="192.0.2.1:1", extensions={})):
             with pytest.raises(ValueError, match="API call failed"):
                 await APICallExecutor().execute(
-                    {}, 
-                    {"method": "GET", "url": "http://192.0.2.1:1/nonexistent"}  # TEST-NET, should fail
+                    {},
+                    {"method": "GET", "url": "http://rebind.invalid/nonexistent"}
                 )
 
     @pytest.mark.asyncio
