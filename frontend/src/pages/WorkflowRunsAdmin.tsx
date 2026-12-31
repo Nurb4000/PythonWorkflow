@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { adminApi, runApi, aiApi } from '../services/api'
+import { adminApi, bulkApi, runApi, aiApi } from '../services/api'
 import { RunsTable, ColumnDef } from '../components/RunsTable'
 import { useTranslation } from '../i18n'
 
@@ -27,6 +27,11 @@ type Tab = 'active' | 'completed' | 'all'
 
 const TERMINAL = ['completed', 'failed', 'cancelled']
 const ACTIVE_STATUSES = ['pending', 'running']
+const CANCELLABLE = ['pending', 'running', 'waiting', 'timeout', 'paused']
+
+type BulkResult =
+  | { kind: 'cancel'; cancelled: number[]; failed: Array<{ run_id: number; error: string }> }
+  | { kind: 'retry'; retried: Array<{ run_id: number; new_run_id: number }>; failed: Array<{ run_id: number; error: string }> }
 
 export const getStatusBadgeClass = (status: string) => {
   switch (status) {
@@ -54,6 +59,9 @@ export const WorkflowRunsAdmin: React.FC = () => {
   const [workflowFilter, setWorkflowFilter] = useState<string>('')
   const [aiDiagnosing, setAiDiagnosing] = useState<number | null>(null)
   const [aiDiagnosis, setAiDiagnosis] = useState<Record<number, any>>({})
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [bulkResult, setBulkResult] = useState<BulkResult | null>(null)
+  const [bulkError, setBulkError] = useState('')
   const queryClient = useQueryClient()
 
   const { data: runs, isLoading } = useQuery({
@@ -67,6 +75,32 @@ export const WorkflowRunsAdmin: React.FC = () => {
   const cancelMutation = useMutation({
     mutationFn: (run: Run) => runApi.cancel(run.workflow_id!, run.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-runs-all'] })
+  })
+
+  const bulkCancelMutation = useMutation({
+    mutationFn: (runIds: number[]) => bulkApi.cancelRuns(runIds),
+    onSuccess: (response) => {
+      const data = response.data || {}
+      setBulkResult({ kind: 'cancel', cancelled: data.cancelled || [], failed: data.failed || [] })
+      setSelectedIds(new Set())
+      queryClient.invalidateQueries({ queryKey: ['admin-runs-all'] })
+    },
+    onError: (err: any) => {
+      setBulkError(err.response?.data?.detail || t('workflowRuns.bulkError'))
+    },
+  })
+
+  const bulkRetryMutation = useMutation({
+    mutationFn: (runIds: number[]) => bulkApi.retryRuns(runIds),
+    onSuccess: (response) => {
+      const data = response.data || {}
+      setBulkResult({ kind: 'retry', retried: data.retried || [], failed: data.failed || [] })
+      setSelectedIds(new Set())
+      queryClient.invalidateQueries({ queryKey: ['admin-runs-all'] })
+    },
+    onError: (err: any) => {
+      setBulkError(err.response?.data?.detail || t('workflowRuns.bulkError'))
+    },
   })
 
   const handleAiDiagnose = async (run: Run) => {
@@ -104,6 +138,35 @@ export const WorkflowRunsAdmin: React.FC = () => {
     if (workflowFilter) list = list.filter(r => r.workflow_id === Number(workflowFilter))
     return list
   }, [runs, tab, workflowFilter])
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+    setBulkResult(null)
+    setBulkError('')
+  }, [tab, workflowFilter])
+
+  const selectedRuns = useMemo(
+    () => (runs || []).filter(r => selectedIds.has(r.id)),
+    [runs, selectedIds]
+  )
+  const cancellableIds = useMemo(
+    () => selectedRuns.filter(r => CANCELLABLE.includes(r.status)).map(r => r.id),
+    [selectedRuns]
+  )
+  const retryableIds = useMemo(
+    () => selectedRuns.filter(r => r.status === 'failed').map(r => r.id),
+    [selectedRuns]
+  )
+  const runBulkCancel = () => {
+    setBulkError('')
+    setBulkResult(null)
+    bulkCancelMutation.mutate(cancellableIds)
+  }
+  const runBulkRetry = () => {
+    setBulkError('')
+    setBulkResult(null)
+    bulkRetryMutation.mutate(retryableIds)
+  }
 
   const columns: ColumnDef[] = useMemo(() => [
     {
@@ -205,7 +268,20 @@ export const WorkflowRunsAdmin: React.FC = () => {
       {run.workflow_id != null && (
         <Link to={`/workflows/${run.workflow_id}/design`} className="btn btn-sm btn-secondary">{t('workflowRuns.edit')}</Link>
       )}
-      {ACTIVE_STATUSES.includes(run.status) && run.workflow_id != null && (
+      {run.status === 'failed' && (
+        <button
+          className="btn btn-sm btn-warning"
+          onClick={() => {
+            setBulkError('')
+            setBulkResult(null)
+            bulkRetryMutation.mutate([run.id])
+          }}
+          disabled={bulkRetryMutation.isPending}
+        >
+          {t('workflowRuns.retry')}
+        </button>
+      )}
+      {CANCELLABLE.includes(run.status) && run.workflow_id != null && (
         <button
           className="btn btn-sm btn-danger"
           onClick={() => cancelMutation.mutate(run)}
@@ -258,6 +334,62 @@ export const WorkflowRunsAdmin: React.FC = () => {
         </div>
       </div>
 
+      <div className="card" style={{ marginBottom: '1rem', padding: '0.75rem 1rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-sm btn-danger"
+            onClick={runBulkCancel}
+            disabled={bulkCancelMutation.isPending || cancellableIds.length === 0}
+          >
+            {bulkCancelMutation.isPending
+              ? t('workflowRuns.cancellingSelected')
+              : t('workflowRuns.cancelSelected', { count: cancellableIds.length })}
+          </button>
+          <button
+            className="btn btn-sm btn-warning"
+            onClick={runBulkRetry}
+            disabled={bulkRetryMutation.isPending || retryableIds.length === 0}
+          >
+            {bulkRetryMutation.isPending
+              ? t('workflowRuns.retryingSelected')
+              : t('workflowRuns.retrySelected', { count: retryableIds.length })}
+          </button>
+          <span style={{ fontSize: '0.85rem', opacity: 0.75 }}>
+            {t('runsTable.recordCount', { filtered: filtered.length, total: (runs || []).length })}
+          </span>
+        </div>
+        {bulkError && (
+          <div role="alert" style={{ marginTop: '0.5rem', color: '#e74c3c' }}>{bulkError}</div>
+        )}
+        {bulkResult && (
+          <div style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
+            {bulkResult.kind === 'cancel' && bulkResult.cancelled.length > 0 && (
+              <div>{t('workflowRuns.bulkCancelled', { count: bulkResult.cancelled.length })}</div>
+            )}
+            {bulkResult.kind === 'retry' && bulkResult.retried.length > 0 && (
+              <div>
+                <div>{t('workflowRuns.bulkRetried', { count: bulkResult.retried.length })}</div>
+                {bulkResult.retried.map(item => (
+                  <div key={item.run_id}>
+                    <Link to={`/runs/${item.new_run_id}`}>
+                      {t('workflowRuns.bulkNewRun', { id: item.run_id, newId: item.new_run_id })}
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+            {bulkResult.failed.length > 0 && (
+              <div style={{ marginTop: '0.25rem' }}>
+                <strong>{t('workflowRuns.bulkFailed', { count: bulkResult.failed.length })}</strong>
+                {bulkResult.failed.map(item => (
+                  <div key={item.run_id}>#{item.run_id}: {item.error}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="card">
         <RunsTable
           rows={filtered}
@@ -265,6 +397,10 @@ export const WorkflowRunsAdmin: React.FC = () => {
           storageKey="admin-runs"
           actions={actions}
           emptyMessage={t('workflowRuns.noRuns')}
+          selectable
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          isRowSelectable={r => CANCELLABLE.includes(r.status) || r.status === 'failed'}
         />
       </div>
     </div>

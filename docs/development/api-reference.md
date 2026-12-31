@@ -246,6 +246,8 @@ POST   /bulk/forms/deprecate          # Batch-deprecate forms
 POST   /bulk/forms/reactivate         # Batch-reactivate forms
 POST   /bulk/ci-types/deprecate       # Batch-deprecate CI-types
 POST   /bulk/ci-types/reactivate      # Batch-reactivate CI-types
+POST   /bulk/runs/cancel              # Batch-cancel active runs (partial results)
+POST   /bulk/runs/retry               # Batch-retry failed runs (partial results)
 ```
 
 ### Branding & Portal Customization

@@ -635,6 +635,8 @@ export const bulkApi = {
   reactivateForms: (ids: number[]) => api.post('/bulk/forms/reactivate', ids),
   deactivateCiTypes: (ids: number[]) => api.post('/bulk/ci-types/deprecate', ids),
   reactivateCiTypes: (ids: number[]) => api.post('/bulk/ci-types/reactivate', ids),
+  cancelRuns: (runIds: number[]) => api.post('/bulk/runs/cancel', { run_ids: runIds }),
+  retryRuns: (runIds: number[]) => api.post('/bulk/runs/retry', { run_ids: runIds }),
 }
 
 // Unified search API (N7)

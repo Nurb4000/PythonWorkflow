@@ -15,6 +15,10 @@ interface RunsTableProps {
   storageKey: string
   actions?: (row: any) => React.ReactNode
   emptyMessage?: string
+  selectable?: boolean
+  selectedIds?: Set<number>
+  onSelectionChange?: (ids: Set<number>) => void
+  isRowSelectable?: (row: any) => boolean
 }
 
 export const RunsTable: React.FC<RunsTableProps> = ({
@@ -22,7 +26,11 @@ export const RunsTable: React.FC<RunsTableProps> = ({
   columns,
   storageKey,
   actions,
-  emptyMessage
+  emptyMessage,
+  selectable = false,
+  selectedIds,
+  onSelectionChange,
+  isRowSelectable
 }) => {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
@@ -104,7 +112,26 @@ export const RunsTable: React.FC<RunsTableProps> = ({
   }
 
   const visibleColumns = columns.filter(c => visible.includes(c.key))
-  const colSpan = visibleColumns.length + (actions ? 1 : 0)
+  const colSpan = visibleColumns.length + (actions ? 1 : 0) + (selectable ? 1 : 0)
+  const rowSelectable = (row: any) => selectable && (isRowSelectable ? isRowSelectable(row) : true)
+  const selectableRows = filtered.filter(rowSelectable)
+  const allSelected = selectableRows.length > 0 && selectableRows.every(row => selectedIds?.has(row.id))
+
+  const toggleRow = (row: any) => {
+    if (!onSelectionChange) return
+    const next = new Set(selectedIds || [])
+    if (next.has(row.id)) next.delete(row.id)
+    else next.add(row.id)
+    onSelectionChange(next)
+  }
+
+  const toggleAll = () => {
+    if (!onSelectionChange) return
+    const next = new Set(selectedIds || [])
+    if (allSelected) selectableRows.forEach(row => next.delete(row.id))
+    else selectableRows.forEach(row => next.add(row.id))
+    onSelectionChange(next)
+  }
 
   return (
     <div>
@@ -154,6 +181,17 @@ export const RunsTable: React.FC<RunsTableProps> = ({
         <table className="table">
           <thead>
             <tr>
+              {selectable && (
+                <th>
+                  <input
+                    type="checkbox"
+                    aria-label={t('runsTable.selectAll')}
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    disabled={selectableRows.length === 0}
+                  />
+                </th>
+              )}
               {visibleColumns.map(c => <th key={c.key}>{c.label}</th>)}
               {actions && <th>{t('runsTable.actions')}</th>}
             </tr>
@@ -168,6 +206,17 @@ export const RunsTable: React.FC<RunsTableProps> = ({
             ) : (
               filtered.map((row, i) => (
                 <tr key={row.id ?? i}>
+                  {selectable && (
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={t('runsTable.selectRow', { id: row.id ?? i })}
+                        checked={!!selectedIds?.has(row.id)}
+                        onChange={() => toggleRow(row)}
+                        disabled={!rowSelectable(row)}
+                      />
+                    </td>
+                  )}
                   {visibleColumns.map(c => (
                     <td key={c.key}>{c.render ? c.render(row) : row[c.key] ?? '-'}</td>
                   ))}

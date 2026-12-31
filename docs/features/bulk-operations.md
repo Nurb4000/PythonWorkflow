@@ -93,6 +93,17 @@ Remove tags from multiple items.
 
 **Result:** Tags removed from `tags` JSON array.
 
+### Cancel or Retry Runs
+
+Admins can cancel or retry several workflow runs from **Admin → Runs**.
+
+**Steps:**
+1. Open **Admin → Runs** (`/admin/runs`) and select a tab and workflow filter.
+2. Tick rows, or use the header checkbox to select all rows in the view.
+3. Click **Cancel selected** or **Retry selected**. A row can only be selected when its status allows that action.
+
+**Result:** The response shows counts and any rows that failed. Retries start new runs with the original input and show links to the new run IDs. The selected run list refreshes after the action. Runs in another tenant, runs in a terminal status, and retries for missing or inactive workflows are reported as failures.
+
 ---
 
 ## API Endpoints
@@ -106,15 +117,27 @@ Remove tags from multiple items.
 | `POST` | `/bulk/forms/reactivate` | Reactivate forms |
 | `POST` | `/bulk/ci-types/deprecate` | Deactivate CI types |
 | `POST` | `/bulk/ci-types/reactivate` | Reactivate CI types |
+| `POST` | `/bulk/runs/cancel` | Cancel selected active runs |
+| `POST` | `/bulk/runs/retry` | Retry selected failed runs |
 
-**Request body:**
+**Request body for run actions:**
 ```json
 {
-  "ids": [1, 2, 3],
-  "new_owner_id": 42,
-  "tags": ["archive", "2026"]
+  "run_ids": [1, 2, 3]
 }
 ```
+
+**Run action response:**
+```json
+{
+  "cancelled": [1, 2],
+  "failed": [{"run_id": 3, "error": "Run cannot be cancelled (status: completed)"}],
+  "cancelled_count": 2,
+  "failed_count": 1
+}
+```
+
+Retry returns `retried` items with `run_id` and `new_run_id`, plus `failed`, `retried_count` and `failed_count`. Both actions accept up to 100 run IDs.
 
 **Response:**
 ```json

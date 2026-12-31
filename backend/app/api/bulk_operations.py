@@ -3,10 +3,12 @@ E2: Bulk operations for workflows, forms, CI types.
 
 Multi-select tag/reassign-owner/move/deactivate in list views.
 """
+from datetime import UTC, datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends
-from sqlalchemy import update
+from fastapi import APIRouter, Body, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
@@ -14,10 +16,16 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.models.cmdb import CIType
 from app.models.forms import Form
-from app.models.schemas import Workflow
-from app.services.tenant_scoping import current_tenant_id
+from app.models.schemas import Workflow, WorkflowRun
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter(prefix="/bulk", tags=["bulk-operations"])
+
+_RUN_CANCELLABLE_STATUSES = ("pending", "running", "waiting", "timeout", "paused")
+
+
+class BulkRunRequest(BaseModel):
+    run_ids: list[int] = Field(default_factory=list)
 
 
 @router.post("/workflows/deprecate")
@@ -164,3 +172,96 @@ async def bulk_reactivate_ci_types(
     await db.commit()
 
     return {"reactivated": len(ci_type_ids), "ci_type_ids": ci_type_ids}
+
+
+@router.post("/runs/cancel")
+async def bulk_cancel_runs(
+    payload: BulkRunRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cancel multiple active runs in the admin's active tenant."""
+    run_ids = list(dict.fromkeys(payload.run_ids))
+    if not run_ids:
+        raise HTTPException(status_code=400, detail="Select at least one run")
+    if len(run_ids) > 100:
+        raise HTTPException(status_code=400, detail="Too many runs selected (max 100)")
+
+    cancelled: list[int] = []
+    failed: list[dict] = []
+    now = datetime.now(UTC)
+    for run_id in run_ids:
+        try:
+            stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+            stmt = scope_current_tenant(db, stmt, current_user)
+            run = (await db.execute(stmt)).scalar_one_or_none()
+            if not run:
+                raise ValueError("Run not found or not in your tenant")
+            if run.status not in _RUN_CANCELLABLE_STATUSES:
+                raise ValueError(f"Run cannot be cancelled (status: {run.status})")
+            run.status = "cancelled"
+            run.completed_at = now
+            cancelled.append(run_id)
+        except ValueError as exc:
+            failed.append({"run_id": run_id, "error": str(exc)})
+
+    if cancelled:
+        await db.commit()
+
+    return {
+        "cancelled": cancelled,
+        "failed": failed,
+        "cancelled_count": len(cancelled),
+        "failed_count": len(failed),
+    }
+
+
+@router.post("/runs/retry")
+async def bulk_retry_runs(
+    payload: BulkRunRequest,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Retry multiple failed runs in the admin's active tenant."""
+    from app.api.workflow_runs import rerun_run
+
+    run_ids = list(dict.fromkeys(payload.run_ids))
+    if not run_ids:
+        raise HTTPException(status_code=400, detail="Select at least one run")
+    if len(run_ids) > 100:
+        raise HTTPException(status_code=400, detail="Too many runs selected (max 100)")
+
+    retried: list[dict] = []
+    failed: list[dict] = []
+    for run_id in run_ids:
+        try:
+            stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+            stmt = scope_current_tenant(db, stmt, current_user)
+            run = (await db.execute(stmt)).scalar_one_or_none()
+            if not run:
+                raise ValueError("Run not found or not in your tenant")
+            if run.status != "failed":
+                raise ValueError(f"Run cannot be retried (status: {run.status})")
+            if run.workflow_id is None:
+                raise ValueError("Cannot re-run: original workflow has been deleted")
+            workflow = (await db.execute(
+                select(Workflow).where(Workflow.id == run.workflow_id)
+            )).scalar_one_or_none()
+            if not workflow:
+                raise ValueError("Cannot re-run: original workflow has been deleted")
+            if not workflow.is_active:
+                raise ValueError(f"Workflow {run.workflow_id} is not active")
+            try:
+                new_run = await rerun_run(run_id, current_user, db)
+            except HTTPException as exc:
+                raise ValueError(str(exc.detail))
+            retried.append({"run_id": run_id, "new_run_id": new_run.id})
+        except ValueError as exc:
+            failed.append({"run_id": run_id, "error": str(exc)})
+
+    return {
+        "retried": retried,
+        "failed": failed,
+        "retried_count": len(retried),
+        "failed_count": len(failed),
+    }

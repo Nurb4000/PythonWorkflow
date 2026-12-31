@@ -147,6 +147,13 @@ could not be retried.
 `POST /portal/failed-runs/retry` with `{"run_ids": [1, 2]}` retries up to 100
 runs and returns `retried` and `failed` results.
 
+Admins can also use **Admin → Runs** (`/admin/runs`) to bulk-cancel active runs
+or bulk-retry failed runs in the active tenant. Tick rows (or the header
+checkbox for all rows in the current view) and use **Cancel selected** or
+**Retry selected**. The page shows partial results and links to new runs. The
+admin APIs are `POST /bulk/runs/cancel` and `POST /bulk/runs/retry`, each with
+`{"run_ids": [...]}` and at most 100 IDs.
+
 ### Run Notifications
 
 Failed and timed-out runs create an unread `workflow_failed` notification in
