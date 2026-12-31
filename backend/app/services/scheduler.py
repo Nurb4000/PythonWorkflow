@@ -470,6 +470,16 @@ class SchedulerService:
                 except Exception:
                     logger.exception("Task escalation check failed")
 
+                # Feature gap: apply admin-configured task escalation rules
+                # (reminder before deadline, auto-reassign, manager escalation,
+                # auto-approve/deny on expiry).
+                try:
+                    from app.services.task_escalation_service import process_escalation_rules
+
+                    await process_escalation_rules(db, now)
+                except Exception:
+                    logger.exception("Task escalation rule check failed")
+
             except Exception as e:
                 logger.error(f"SLA breach check failed: {e}")
 

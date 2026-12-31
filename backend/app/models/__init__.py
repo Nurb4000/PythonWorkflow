@@ -28,6 +28,7 @@ from app.models.schemas import (
 from app.models.services import Category, Service
 from app.models.sql_views import SQLView
 from app.models.system_settings import SystemSetting
+from app.models.task_escalation import TaskEscalationRule
 from app.models.tenancy import Tenant
 from app.models.webhook_log import WebhookLog
 from app.models.workflow_testing import WorkflowDebugSession, WorkflowTestCase
@@ -65,6 +66,7 @@ __all__ = [
     "Service",
     "SQLView",
     "SystemSetting",
+    "TaskEscalationRule",
     "Tenant",
     "WebhookLog",
     "WorkflowDebugSession",

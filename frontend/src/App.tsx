@@ -23,6 +23,7 @@ import { RunMonitor } from './pages/RunMonitor'
 import { AdminDashboard } from './pages/AdminDashboard'
 import { AuditTrailPage } from './pages/AuditTrailPage'
 import { ScheduledReportsPage } from './pages/ScheduledReportsPage'
+import { EscalationRulesPage } from './pages/EscalationRulesPage'
 import { WhereUsedPage } from './pages/WhereUsedPage'
 import { LookupDirectoryPage } from './pages/LookupDirectoryPage'
 import { CredentialsPage } from './pages/CredentialsPage'
@@ -164,6 +165,7 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/webhook-logs" onClick={() => navigate('/admin/webhook-logs')}>{t('nav.webhookLogs')}</Link>
           <Link to="/admin/audit" onClick={() => navigate('/admin/audit')}>{t('nav.auditTrail')}</Link>
           <Link to="/admin/scheduled-reports" onClick={() => navigate('/admin/scheduled-reports')}>{t('nav.scheduledReports')}</Link>
+          <Link to="/admin/escalation-rules" onClick={() => navigate('/admin/escalation-rules')}>{t('nav.escalationRules')}</Link>
           <Link to="/admin/where-used" onClick={() => navigate('/admin/where-used')}>{t('nav.whereUsed')}</Link>
           <Link to="/admin/users" onClick={() => navigate('/admin/users')}>{t('nav.users')}</Link>
           <Link to="/admin/groups" onClick={() => navigate('/admin/groups')}>{t('nav.groups')}</Link>
@@ -635,6 +637,7 @@ const AppContent: React.FC = () => {
           <Route path="/admin/webhook-logs" element={<RoleRoute roles={['admin']}><WebhookLogsAdmin /></RoleRoute>} />
           <Route path="/admin/audit" element={<RoleRoute roles={['admin']}><AuditTrailPage /></RoleRoute>} />
           <Route path="/admin/scheduled-reports" element={<RoleRoute roles={['admin']}><ScheduledReportsPage /></RoleRoute>} />
+          <Route path="/admin/escalation-rules" element={<RoleRoute roles={['admin']}><EscalationRulesPage /></RoleRoute>} />
           <Route path="/admin/where-used" element={<RoleRoute roles={['admin']}><WhereUsedPage /></RoleRoute>} />
           <Route path="/lookup" element={<RoleRoute roles={['admin', 'developer', 'staff']}><LookupDirectoryPage /></RoleRoute>} />
           <Route path="/credentials" element={<RoleRoute roles={['admin', 'developer']}><CredentialsPage /></RoleRoute>} />

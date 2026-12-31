@@ -174,6 +174,14 @@ export const workflowApi = {
     api.post(`/workflows/${workflowId}/versions/${versionId}/restore`)
 }
 
+// Task escalation rules API (admin/developer)
+export const escalationRuleApi = {
+  list: () => api.get('/escalation-rules'),
+  create: (data: any) => api.post('/escalation-rules', data),
+  update: (id: number, data: any) => api.put(`/escalation-rules/${id}`, data),
+  delete: (id: number) => api.delete(`/escalation-rules/${id}`),
+}
+
 // Notification APIs (T1.1: in-app notification center — backend-only, now surfaced)
 export const notificationApi = {
   list: (params?: { page?: number; page_size?: number; unread?: boolean; type?: string }) =>

@@ -154,13 +154,57 @@ Tasks can be paused to halt SLA/OLA timers:
 
 ## Escalation
 
-If a task times out:
+The scheduler checks active human tasks and applies the configured escalation
+rules. Two mechanisms work together:
 
-1. **Notification sent** to admin (configurable)
-2. **Task status** remains unchanged (manual escalation required)
-3. **Workflow continues** only after task completion
+- **OLA breach notification (legacy):** If a task passes its OLA closure target,
+  the scheduler notifies an admin. The task status stays unchanged.
+- **Escalation rules (admin-managed):** Rules run in addition to the OLA check
+  and can remind, reassign, escalate, or auto-decide a task.
 
-**Custom escalation:** Add a parallel branch in the workflow that triggers on timeout.
+### Escalation Rules
+
+Admins manage rules under **Admin → Escalation Rules** (`/admin/escalation-rules`).
+Each rule has a name, optional description, optional workflow scope, trigger,
+action, optional message, and an enabled flag.
+
+| Field | Values |
+|-------|--------|
+| `trigger_type` | `before_due`, `on_due`, `after_due` |
+| `offset_minutes` | Minutes before/after the deadline (0 or more) |
+| `fallback_hours` | Optional deadline used when a task has no OLA closure target and no `expires_at` |
+| `action` | `remind`, `reassign`, `escalate_manager`, `auto_approve`, `auto_deny` |
+| `target_user_id` / `target_group_id` | Target for `reassign`; `escalate_manager` can use a target user |
+
+**Deadline priority:** task OLA closure target (`created_at + ola_closure_target_hours`),
+then `custom_data.expires_at` / `custom_data.due_at` (ISO datetime), then the
+rule's `fallback_hours` from `created_at`. If no deadline exists, the rule does
+not fire.
+
+**Actions:**
+
+- **remind:** Sends a `task_reminder` notification with the rule message to the
+  assignee (or group members).
+- **reassign:** Moves the task to the target user or group, increases
+  `escalation_level`, sets `escalated_at`, records the change in
+  `custom_data.reassignments`, and sends a `task_assigned` notification.
+- **escalate_manager:** Sends a `task_escalated` notification to the rule's
+  target user, otherwise the assignee's `custom_data.manager_id`, otherwise the
+  group's `custom_data.manager_user_id`, otherwise active admins. Increases
+  `escalation_level`.
+- **auto_approve / auto_deny:** Marks the task `completed`, sets `result_data`
+  with `approved` (`true`/`false`), `decision`, `auto_action`, `rule_id`, and
+  `rule_name`, and resumes the workflow run after commit.
+
+**Fire once:** Each rule fires at most once per task. The scheduler stores the
+first-fire timestamp in `custom_data.escalation_rule_runs` keyed by rule ID.
+The rules are evaluated by `process_escalation_rules` inside the scheduler's
+SLA breach check.
+
+**API:** `GET /escalation-rules`, `POST /escalation-rules`,
+`PUT /escalation-rules/{rule_id}`, `DELETE /escalation-rules/{rule_id}`.
+Creating, updating, or deleting a rule requires an admin or developer account;
+rules are scoped to the caller's tenant.
 
 ---
 
@@ -222,6 +266,10 @@ Tasks trigger notifications:
 | `PUT` | `/tasks/{id}` | Update task (admin) |
 | `DELETE` | `/tasks/{id}` | Delete task (admin) |
 | `GET` | `/portal/my-tasks` | Get my tasks (portal users) |
+| `GET` | `/escalation-rules` | List task escalation rules |
+| `POST` | `/escalation-rules` | Create an escalation rule |
+| `PUT` | `/escalation-rules/{rule_id}` | Update an escalation rule |
+| `DELETE` | `/escalation-rules/{rule_id}` | Delete an escalation rule |
 
 ---
 

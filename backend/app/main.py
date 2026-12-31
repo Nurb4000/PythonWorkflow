@@ -50,6 +50,7 @@ from app.api import (
     services,
     sql_views,
     system_settings,
+    task_escalation_rules,
     tasks,
     tenancy,
     webhook_logs,
@@ -462,6 +463,7 @@ app.include_router(portal.router)
 app.include_router(forms.router, tags=["forms"])
 app.include_router(system_settings.router, tags=["system-settings"])
 app.include_router(tasks.router, tags=["tasks"])
+app.include_router(task_escalation_rules.router, tags=["task-escalation-rules"])
 app.include_router(notifications.router, tags=["notifications"])
 app.include_router(tenancy.router, prefix="/tenants", tags=["tenants"])
 app.include_router(webhooks.router, tags=["webhooks"])
