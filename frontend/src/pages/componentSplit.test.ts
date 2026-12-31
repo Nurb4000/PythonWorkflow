@@ -34,6 +34,8 @@ describe('largest page components stay split', () => {
     const page = read('src/pages/SettingsPage.tsx')
     expect(page).toContain("from './settings/GeneralSettingsSections'")
     expect(page).toContain("from './settings/AuthSettingsSections'")
+    expect(page).toContain("from './settings/SettingsSecretsSection'")
+    expect(read('src/pages/settings/SettingsSecretsSection.tsx')).toContain('export const SettingsSecretsSection')
     const general = read('src/pages/settings/GeneralSettingsSections.tsx')
     for (const name of ['SettingsAppearanceSection', 'SettingsEmailSection', 'SettingsBrandingSection', 'SettingsOfferingsBannerSection', 'SettingsMarketplaceCategoriesSection', 'SettingsPriorityMatrixSection', 'SettingsIMAPSection', 'SettingsDemoSection']) {
       expect(general).toContain(`export const ${name}`)

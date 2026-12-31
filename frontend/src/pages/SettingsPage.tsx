@@ -6,6 +6,7 @@ import { LanguageSelector } from '../components/LanguageSelector'
 import { useTranslation } from '../i18n'
 import { SettingsAppearanceSection, SettingsEmailSection, SettingsBrandingSection, SettingsOfferingsBannerSection, SettingsMarketplaceCategoriesSection, SettingsPriorityMatrixSection, SettingsIMAPSection, SettingsDemoSection } from './settings/GeneralSettingsSections'
 import { SettingsLLMSection, SettingsLDAPSection, SettingsOIDCSection, SettingsSAMLSection } from './settings/AuthSettingsSections'
+import { SettingsSecretsSection } from './settings/SettingsSecretsSection'
 
 
 interface Settings {
@@ -766,6 +767,8 @@ export const SettingsPage: React.FC = () => {
 <SettingsPriorityMatrixSection ctx={settingsCtx} />
 
 <SettingsIMAPSection ctx={settingsCtx} />
+
+      <SettingsSecretsSection />
 
       {/* Seed Demo Data */}
 <SettingsDemoSection ctx={settingsCtx} />

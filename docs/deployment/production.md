@@ -148,7 +148,8 @@ key listed while you re-encrypt them:
    docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend \
      python scripts/rotate_secrets.py --reencrypt
    ```
-   Or, as an admin, call `POST /api/settings/secrets/rotate-encryption`. The
+   Or, as an admin, use **Settings -> Secrets & Rotation -> Re-encrypt stored
+   secrets** (or call `POST /api/settings/secrets/rotate-encryption`). The
    result lists key names only: `rotated`, `already_current`, `failed`. A row that
    no configured key can decrypt stays unchanged and is listed under `failed`.
 5. Remove the old key from `SECRET_KEY_PREVIOUS` (leave it empty) and restart
@@ -157,7 +158,8 @@ key listed while you re-encrypt them:
 
 #### Rotate stored credentials
 
-- **Webhook shared secret:** `POST /api/settings/secrets/rotate` with body
+- **Webhook shared secret:** use **Settings -> Secrets & Rotation -> Rotate
+  webhook signing secret** or `POST /api/settings/secrets/rotate` with body
   `{"key": "webhook_secret"}` (admin only). The new secret is returned once and
   applied immediately; update inbound and outbound webhook clients. Stored
   encrypted and applied on startup from then on.

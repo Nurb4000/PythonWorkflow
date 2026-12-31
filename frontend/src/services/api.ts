@@ -263,6 +263,7 @@ export const adminApi = {
   updateWebhookRedaction: (data: any) => api.put('/admin/webhook-logs/redaction', data),
   getSecretsStatus: () => api.get('/settings/secrets'),
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
+  rotateEncryption: () => api.post('/settings/secrets/rotate-encryption'),
 }
 
 // Lookup directory APIs (users, CI items and configured lookup)
