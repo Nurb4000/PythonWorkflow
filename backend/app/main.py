@@ -200,7 +200,10 @@ async def _check_migrations() -> None:
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
     """Initialize database and scheduler on startup; cleanup on shutdown."""
-    await init_db()
+    try:
+        await init_db()
+    except Exception:
+        logger.exception("Database initialization failed at startup; check /readiness")
     await create_default_admin()
     from app.services.email_service import load_smtp_overrides
     await load_smtp_overrides()
@@ -213,8 +216,11 @@ async def lifespan(fastapi_app: FastAPI):
     # so admin edits (Slack/webhook URLs, per-type channel routing) survive restarts.
     from app.services.notification_service import apply_routing, load_channel_overrides
     await load_channel_overrides()
-    async with async_session_factory() as db:
-        await apply_routing(db)
+    try:
+        async with async_session_factory() as db:
+            await apply_routing(db)
+    except Exception:
+        logger.exception("Could not load notification routing at startup; using defaults")
     # N14: re-apply DB-persisted webhook retry policies + payload redaction config.
     from app.services.webhook_ops_service import load_webhook_ops_config
     await load_webhook_ops_config()
@@ -231,11 +237,17 @@ async def lifespan(fastapi_app: FastAPI):
     # T5.1: seed the in-memory maintenance/read-only flag from persisted settings so
     # an operator's read-only window survives restarts.
     from app.services.maintenance_mode import load_maintenance_mode
-    async with async_session_factory() as db:
-        await load_maintenance_mode(db)
+    try:
+        async with async_session_factory() as db:
+            await load_maintenance_mode(db)
+    except Exception:
+        logger.exception("Could not load maintenance mode at startup")
     from app.services.sql_view_service import sql_view_service
-    async with async_session_factory() as db:
-        await sql_view_service.sync_views(db)
+    try:
+        async with async_session_factory() as db:
+            await sql_view_service.sync_views(db)
+    except Exception:
+        logger.exception("Could not sync SQL views at startup")
     # H5: exactly one worker owns the scheduler, scheduled reports, IMAP email
     # monitor and marketplace demo seed. A Postgres advisory lock elects the
     # owner; standbys take over if the owner exits or loses its lock. Before,
