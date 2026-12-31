@@ -13,7 +13,7 @@ from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
-from app.services.marketplace_service import marketplace_service
+from app.services.marketplace_service import marketplace_service, set_categories as set_marketplace_categories
 from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
@@ -411,7 +411,7 @@ async def update_categories(
     if not isinstance(cats, list) or not all(isinstance(c, str) and c for c in cats):
         raise HTTPException(status_code=400, detail="categories must be a non-empty list of strings")
 
-    await marketplace_service.set_categories(db, cats)
+    await set_marketplace_categories(db, cats)
     return {"message": "Categories updated", "categories": cats}
 
 

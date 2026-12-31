@@ -584,6 +584,25 @@ class TestCategories:
             "Integrations", "Schedules & Maintenance", "Onboarding", "General",
         ]
 
+    @pytest.mark.asyncio
+    async def test_update_categories_persists(self, db_session, mock_admin):
+        from app.api.marketplace import update_categories
+        from app.services.marketplace_service import DEFAULT_CATEGORIES, get_categories, reset_categories_cache
+
+        reset_categories_cache()
+        cats = list(DEFAULT_CATEGORIES) + ["Preview Category"]
+        try:
+            result = await update_categories(
+                body={"categories": cats},
+                current_user=mock_admin,
+                db=db_session,
+            )
+            assert result["categories"] == cats
+            reset_categories_cache()
+            assert await get_categories(db_session) == cats
+        finally:
+            reset_categories_cache()
+
 
 # ── Phase 2: Install / Preview / Audit ────────────────────────────────
 
