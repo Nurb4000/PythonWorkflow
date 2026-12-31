@@ -37,6 +37,7 @@ EVENT_WEBHOOK = "webhook"
 EVENT_API_TRIGGER = "api_trigger"
 EVENT_NOTIFICATION_WEBHOOK = "notification_webhook"
 EVENT_NOTIFICATION_SLACK = "notification_slack"
+EVENT_NOTIFICATION_TEAMS = "notification_teams"
 
 STATUS_SUCCESS = "success"
 STATUS_FAILED = "failed"

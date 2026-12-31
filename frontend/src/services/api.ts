@@ -193,6 +193,7 @@ export const notificationApi = {
   channels: () => api.get('/notifications/channels'),
   updateChannels: (data: {
     slack_webhook_url?: string | null
+    teams_webhook_url?: string | null
     webhook_url?: string | null
     webhook_secret?: string | null
     routing?: Record<string, string[]> | null

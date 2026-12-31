@@ -243,6 +243,7 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [slack, setSlack] = useState('')
+  const [teams, setTeams] = useState('')
   const [webhook, setWebhook] = useState('')
   const [secret, setSecret] = useState('')
   const [routingText, setRoutingText] = useState('{}')
@@ -258,6 +259,7 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
       }
       return notificationApi.updateChannels({
         slack_webhook_url: slack || null,
+        teams_webhook_url: teams || null,
         webhook_url: webhook || null,
         webhook_secret: secret || null,
         routing: Object.keys(routing).length ? routing : null,
@@ -315,8 +317,9 @@ const ChannelManagement: React.FC<ChannelMgmtProps> = ({ data, testChannel }) =>
       <div className="card" style={{ maxWidth: '640px' }}>
         <h4>{t('notifications.configuration')}</h4>
         <div style={{ display: 'grid', gap: '0.5rem', marginBottom: '0.75rem' }}>
-          <input className="form-input" placeholder={t('notifications.slackPlaceholder')} value={slack} onChange={(e) => setSlack(e.target.value)} />
-          <input className="form-input" placeholder={t('notifications.webhookPlaceholder')} value={webhook} onChange={(e) => setWebhook(e.target.value)} />
+          <input aria-label={t('notifications.slackPlaceholder')} className="form-input" placeholder={t('notifications.slackPlaceholder')} value={slack} onChange={(e) => setSlack(e.target.value)} />
+          <input aria-label={t('notifications.teamsPlaceholder')} className="form-input" placeholder={t('notifications.teamsPlaceholder')} value={teams} onChange={(e) => setTeams(e.target.value)} />
+          <input aria-label={t('notifications.webhookPlaceholder')} className="form-input" placeholder={t('notifications.webhookPlaceholder')} value={webhook} onChange={(e) => setWebhook(e.target.value)} />
           <input className="form-input" type="password" placeholder={t('notifications.secretPlaceholder')} value={secret} onChange={(e) => setSecret(e.target.value)} />
         </div>
         <label style={{ display: 'block', fontWeight: '600', marginBottom: '0.25rem' }}>

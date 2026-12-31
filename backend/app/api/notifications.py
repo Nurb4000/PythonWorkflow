@@ -161,6 +161,7 @@ class ChannelConfigUpdate(BaseModel):
     """Payload for updating external notification channel config + routing."""
 
     slack_webhook_url: Optional[str] = None
+    teams_webhook_url: Optional[str] = None
     webhook_url: Optional[str] = None  # generic outgoing webhook endpoint
     webhook_secret: Optional[str] = None  # signing secret; omit to leave unchanged
     routing: Optional[dict[str, list[str]]] = None
@@ -212,6 +213,10 @@ async def update_channel_config(
         settings.slack_webhook_url = payload.slack_webhook_url.strip()
         await set_setting(db, "slack_webhook_url", settings.slack_webhook_url)
 
+    if payload.teams_webhook_url is not None:
+        settings.teams_webhook_url = payload.teams_webhook_url.strip()
+        await set_setting(db, "teams_webhook_url", settings.teams_webhook_url)
+
     if payload.webhook_url is not None:
         settings.webhook_url = payload.webhook_url.strip()
         await set_setting(db, "webhook_url", settings.webhook_url)
@@ -237,7 +242,7 @@ async def update_channel_config(
 
 @router.post("/notifications/channels/test", response_model=dict)
 async def test_channel(
-    channel: str = Query(..., description="email | slack | webhook"),
+    channel: str = Query(..., description="email | slack | teams | webhook"),
     current_user: User = Depends(get_current_user),
 ):
     """Send a sample notification through one channel and return diagnostics.

@@ -52,3 +52,9 @@ The portal provides a user-friendly interface for discovering and running workfl
 - **Run Button**: One-click workflow execution
 - **My Runs**: Track recently started workflows
 - **Group-Based Access**: Staff/users can only run workflows their groups have permission to access
+
+---
+
+## Chat notifications
+
+Task assignments, reminders, reassignments, escalations, and auto-decisions create in-app notifications and dispatch through configured external channels. Slack and Microsoft Teams webhooks receive these task events when routing includes them. See [Chat Notifications](../administration/chat-notifications.md).

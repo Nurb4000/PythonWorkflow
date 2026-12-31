@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.auth import Group, User, user_groups
 from app.models.schemas import Task, Workflow, WorkflowRun
 from app.models.task_escalation import TaskEscalationRule
-from app.services.notification_service import create_notification
+from app.services.notification_service import notify_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -279,12 +279,12 @@ async def _notify(
     if not user_id:
         return
     try:
-        await create_notification(
+        await notify_user_id(
             db,
-            user_id=user_id,
-            title=title,
-            message=message,
-            type=type,
+            user_id,
+            type,
+            title,
+            message,
             related_entity_type="task",
             related_entity_id=task.id,
             tenant_id=task.tenant_id,

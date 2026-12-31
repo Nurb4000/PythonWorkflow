@@ -332,6 +332,7 @@ class Settings(BaseSettings):
     # Runtime overrides can be persisted in system_settings and re-applied at
     # startup via load_channel_overrides().
     slack_webhook_url: str = ""
+    teams_webhook_url: str = ""
     webhook_url: str = ""  # generic outgoing G4 webhook endpoint
 
     class Config:

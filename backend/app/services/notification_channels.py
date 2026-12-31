@@ -7,6 +7,7 @@ are also pushed through pluggable channels:
 
 * **Email**   -- reuses ``app.services.email_service`` (SMTP).
 * **Slack**   -- POSTs a message to a Slack incoming-webhook URL.
+* **Teams**   -- POSTs a MessageCard to a Microsoft Teams incoming-webhook URL.
 * **Webhook** -- POSTs a signed JSON payload to an arbitrary endpoint
                  (HMAC-SHA256 signature in the ``X-Signature`` header).
 
@@ -90,6 +91,8 @@ class NotificationType(str, Enum):
     WORKFLOW_FAILED = "workflow_failed"
     FORM_SUBMISSION = "form_submission"
     MENTION = "mention"
+    TASK_REMINDER = "task_reminder"
+    TASK_ESCALATED = "task_escalated"
     # G7: operator-facing data-export events.
     EXPORT_CAP_REACHED = "export_cap_reached"
     EXPORT_RATE_LIMITED = "export_rate_limited"
@@ -98,6 +101,7 @@ class NotificationType(str, Enum):
 class ChannelType(str, Enum):
     EMAIL = "email"
     SLACK = "slack"
+    TEAMS = "teams"
     WEBHOOK = "webhook"
 
 
@@ -138,26 +142,52 @@ DEFAULT_ROUTING: dict[str, list[str]] = {
     NotificationType.WORKFLOW_FAILED.value: [
         ChannelType.EMAIL.value,
         ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
         ChannelType.WEBHOOK.value,
     ],
     NotificationType.SLA_BREACH.value: [
         ChannelType.EMAIL.value,
         ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
         ChannelType.WEBHOOK.value,
     ],
-    NotificationType.OLA_BREACH.value: [ChannelType.EMAIL.value, ChannelType.SLACK.value],
-    NotificationType.TASK_ASSIGNED.value: [ChannelType.EMAIL.value],
+    NotificationType.OLA_BREACH.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+    ],
+    NotificationType.TASK_ASSIGNED.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+    ],
+    NotificationType.TASK_REMINDER.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+    ],
+    NotificationType.TASK_ESCALATED.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+    ],
     NotificationType.FORM_SUBMISSION.value: [ChannelType.EMAIL.value, ChannelType.WEBHOOK.value],
     NotificationType.WORKFLOW_COMPLETED.value: [ChannelType.EMAIL.value],
-    NotificationType.MENTION.value: [ChannelType.EMAIL.value, ChannelType.SLACK.value],
+    NotificationType.MENTION.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+    ],
     NotificationType.EXPORT_CAP_REACHED.value: [
         ChannelType.EMAIL.value,
         ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
         ChannelType.WEBHOOK.value,
     ],
     NotificationType.EXPORT_RATE_LIMITED.value: [
         ChannelType.EMAIL.value,
         ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
         ChannelType.WEBHOOK.value,
     ],
 }
@@ -276,6 +306,84 @@ class SlackChannel(NotificationChannel):
             return [DeliveryResult(self.type.value, "<webhook>", False, detail)]
 
 
+class TeamsChannel(NotificationChannel):
+    """Deliver via a Microsoft Teams incoming webhook (MessageCard)."""
+
+    type = ChannelType.TEAMS
+    name = "Teams"
+
+    def __init__(self, client: Optional[httpx.AsyncClient] = None) -> None:
+        # Injected for tests; production uses a fresh client per send.
+        self._client = client
+
+    async def is_configured(self) -> bool:
+        return bool(settings.teams_webhook_url)
+
+    async def _post(self, url: str, payload: dict, headers: dict) -> tuple[int, str]:
+        async with (self._client or httpx.AsyncClient()) as client:
+            resp = await client.post(
+                url, content=json.dumps(payload).encode(), headers=headers, timeout=10
+            )
+        return resp.status_code, resp.text
+
+    def _payload(self, target: NotificationTarget) -> dict:
+        facts = [{"name": "Type", "value": target.type}]
+        if target.entity_type:
+            facts.append({"name": "Entity", "value": f"{target.entity_type} #{target.entity_id}"})
+        return {
+            "@type": "MessageCard",
+            "@context": "https://schema.org/extensions",
+            "summary": target.title,
+            "title": target.title,
+            "text": target.message or target.title,
+            "sections": [{"facts": facts}],
+        }
+
+    async def send(self, target: NotificationTarget) -> list[DeliveryResult]:
+        url = settings.teams_webhook_url
+        if not url:
+            return [DeliveryResult(self.type.value, "<webhook>", False, "not configured")]
+        payload = self._payload(target)
+        try:
+            status, body = await self._post(url, payload, {"Content-Type": "application/json"})
+            ok = 200 <= status < 300
+            detail = "ok" if ok else f"HTTP {status}: {body[:200]}"
+            await webhook_logs.log_webhook_event(
+                direction=webhook_logs.DIRECTION_OUTGOING,
+                event_type=webhook_logs.EVENT_NOTIFICATION_TEAMS,
+                endpoint=url,
+                success=ok,
+                status=webhook_logs.STATUS_SUCCESS if ok else webhook_logs.STATUS_FAILED,
+                status_code=status,
+                attempt=1,
+                max_attempts=1,
+                detail=detail,
+                response_snippet="" if ok else body[:200],
+                request_payload=payload,
+                workflow_id=_as_int(target.context.get("workflow_id")),
+                run_id=_as_int(target.context.get("run_id")),
+                tenant_id=_as_int(target.context.get("tenant_id")),
+            )
+            return [DeliveryResult(self.type.value, "<webhook>", ok, detail)]
+        except Exception as e:  # best-effort: never raise to the caller
+            detail = f"{type(e).__name__}: {e}"
+            await webhook_logs.log_webhook_event(
+                direction=webhook_logs.DIRECTION_OUTGOING,
+                event_type=webhook_logs.EVENT_NOTIFICATION_TEAMS,
+                endpoint=url,
+                success=False,
+                status=webhook_logs.STATUS_FAILED,
+                attempt=1,
+                max_attempts=1,
+                detail=detail,
+                request_payload=payload,
+                workflow_id=_as_int(target.context.get("workflow_id")),
+                run_id=_as_int(target.context.get("run_id")),
+                tenant_id=_as_int(target.context.get("tenant_id")),
+            )
+            return [DeliveryResult(self.type.value, "<webhook>", False, detail)]
+
+
 class WebhookChannel(NotificationChannel):
     """Deliver a signed JSON payload to an arbitrary HTTP endpoint."""
 
@@ -348,6 +456,7 @@ class NotificationDispatcher:
     def _register_defaults(self) -> None:
         self.register(EmailChannel())
         self.register(SlackChannel())
+        self.register(TeamsChannel())
         self.register(WebhookChannel())
 
     def register(self, channel: NotificationChannel) -> NotificationChannel:

@@ -23,7 +23,7 @@ from app.models.schemas import (
     TaskComment,
     WorkflowRun,
 )
-from app.services.notification_service import create_notification
+from app.services.notification_service import notify_user_id
 from app.services.tenant_scoping import scope_current_tenant
 
 logger = logging.getLogger(__name__)
@@ -92,8 +92,8 @@ async def _notify_task_user(db: AsyncSession, user_id: int, title: str, message:
     if not user_id:
         return
     try:
-        await create_notification(
-            db, user_id=user_id, title=title, message=message, type="task_assigned",
+        await notify_user_id(
+            db, user_id, "task_assigned", title, message,
             related_entity_type="task", related_entity_id=task_id, tenant_id=tenant_id,
         )
     except Exception:

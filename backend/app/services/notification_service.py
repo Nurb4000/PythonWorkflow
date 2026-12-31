@@ -76,7 +76,7 @@ async def load_channel_overrides() -> None:
     from app.core.database import async_session_factory
     from app.models.system_settings import SystemSetting
 
-    keys = ("slack_webhook_url", "webhook_url", "webhook_secret")
+    keys = ("slack_webhook_url", "teams_webhook_url", "webhook_url", "webhook_secret")
     try:
         async with async_session_factory() as db:
             stmt = select(SystemSetting).where(SystemSetting.key.in_(keys))
@@ -90,6 +90,8 @@ async def load_channel_overrides() -> None:
 
     if _db("slack_webhook_url") is not None:
         settings.slack_webhook_url = _db("slack_webhook_url")
+    if _db("teams_webhook_url") is not None:
+        settings.teams_webhook_url = _db("teams_webhook_url")
     if _db("webhook_url") is not None:
         settings.webhook_url = _db("webhook_url")
     from app.utils.secret_encryption import get_external_secret, resolve_secret
@@ -165,6 +167,57 @@ async def notify(
             title=title,
             message=message,
             recipients=[user.email] if getattr(user, "email", None) else [],
+            context=log_context,
+            entity_type=related_entity_type,
+            entity_id=related_entity_id,
+        )
+        results = await notification_dispatcher.dispatch(target)
+    return notification, results
+
+
+
+async def notify_user_id(
+    db: AsyncSession,
+    user_id: int,
+    type: str,
+    title: str,
+    message: str = "",
+    *,
+    related_entity_type: Optional[str] = None,
+    related_entity_id: Optional[int] = None,
+    tenant_id: Optional[int] = None,
+    context: Optional[dict] = None,
+    dispatch: bool = True,
+) -> tuple:
+    """Create an in-app notification for a user id and dispatch external channels.
+
+    Used by task paths that only carry the recipient id. The in-app row is
+    flushed in the caller's transaction; external delivery is best-effort and
+    includes the user's email when the user row exists.
+    """
+    from app.models.auth import User
+
+    notification = await create_notification(
+        db,
+        user_id=user_id,
+        title=title,
+        message=message,
+        type=type,
+        related_entity_type=related_entity_type,
+        related_entity_id=related_entity_id,
+        tenant_id=tenant_id,
+    )
+    results: dict = {}
+    if dispatch:
+        user = await db.get(User, user_id)
+        email = getattr(user, "email", None) if user else None
+        log_context = dict(context or {})
+        log_context.setdefault("tenant_id", tenant_id or getattr(user, "tenant_id", None))
+        target = NotificationTarget(
+            type=type,
+            title=title,
+            message=message,
+            recipients=[email] if email else [],
             context=log_context,
             entity_type=related_entity_type,
             entity_id=related_entity_id,

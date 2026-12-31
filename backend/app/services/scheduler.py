@@ -494,7 +494,6 @@ class SchedulerService:
         Returns the number of tasks escalated.
         """
         from app.models.auth import Group, User
-        from app.services.notification_service import create_notification
 
         stmt = select(Task).where(
             Task.is_active == True,  # noqa: E712
@@ -561,8 +560,10 @@ class SchedulerService:
             recipients.update(admin_rows)
             for uid in recipients:
                 try:
-                    await create_notification(
-                        db, user_id=uid, title=title, message=message, type="task_escalated",
+                    from app.services.notification_service import notify_user_id
+
+                    await notify_user_id(
+                        db, uid, "task_escalated", title, message,
                         related_entity_type="task", related_entity_id=task.id,
                         tenant_id=task.tenant_id,
                     )
