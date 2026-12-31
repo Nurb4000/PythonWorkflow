@@ -74,7 +74,7 @@ Instant Workflow is a FastAPI backend with a React frontend and a PostgreSQL dat
 - **Forms**: form builder, submissions, reusable templates, and file uploads.
 - **Knowledge Base and Email**: articles with search; IMAP monitor, SMTP settings, and email steps.
 - **Field Library, SQL Views, and Data Explorer**: reusable fields with where-used scans, named SQL views, and a visual or raw SQL query tool.
-- **Search, Lookup & Audit**: `GET /search` across workflows, forms, fields, CI types and CI items; lookup APIs; entity and user audit trails.
+- **Search, Lookup & Audit**: `GET /search` across workflows, runs, tasks, forms, fields, CI types and CI items; lookup APIs; entity and user audit trails.
 - **Data Export and Reports**: CSV table/query export with limits and alerts; report builder and saved KPI dashboards.
 - **Branding & Portal Customization**: system name, logo, portal banner, and priority matrix.
 - **Bulk Operations, Admin Diagnostics & Lifecycle**: batch actions; hygiene report, logs, environment promotion, uploads, and webhook logs.

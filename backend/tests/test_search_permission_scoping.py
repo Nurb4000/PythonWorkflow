@@ -88,7 +88,7 @@ async def test_regular_user_workflows_group_scoped():
 async def test_regular_user_forms_published_scoped():
     """A non-power user's form query must filter to published+active."""
     joined = await _run_search(_user("user", group_ids=[42]))
-    assert "is_published = true" in joined
+    assert "is_published IS true" in joined
 
 
 @pytest.mark.asyncio
@@ -97,8 +97,8 @@ async def test_shared_data_active_filtered_for_all_roles():
     admin = await _run_search(_user("admin"))
     regular = await _run_search(_user("user", group_ids=[7]))
     # is_active filtering (WHERE boolean) is applied for both roles.
-    assert "is_active = true" in admin
-    assert "is_active = true" in regular
+    assert "is_active IS true" in admin
+    assert "is_active IS true" in regular
     # Shared reference-data tables are still queried (not dropped by scoping).
     for snippet in (admin, regular):
         assert "field_definitions" in snippet or "fields" in snippet

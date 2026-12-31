@@ -197,7 +197,7 @@ POST   /admin/ldap/authenticate      # Authenticate against LDAP
 
 ### Search, Lookup & Audit
 ```
-GET    /search                       # Unified search (workflows/forms/CI items)
+GET    /search                       # Unified search (workflows/runs/tasks/forms/fields/CMDB)
 GET    /lookup/users                 # Resolve users by field
 GET    /lookup/ci-items              # Resolve CI items by field
 POST   /lookup/perform               # Custom lookup

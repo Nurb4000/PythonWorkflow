@@ -1,6 +1,6 @@
 /**
- * Unified Search — results across workflows, forms, field definitions, CI types
- * and CI items (N7). Backend: GET /search/?q=...
+ * Unified Search — results across workflows, runs, tasks, forms, field
+ * definitions, CI types and CI items. Backend: GET /search/?q=...
  */
 import React, { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -14,6 +14,21 @@ interface SearchResults {
   query: string
   results: {
     workflows: Array<{ id: number; name: string; description?: string }>
+    runs: Array<{
+      id: number
+      workflow_id?: number | null
+      workflow_name?: string
+      status?: string
+      triggered_by?: string
+      error_message?: string
+    }>
+    tasks: Array<{
+      id: number
+      workflow_run_id?: number | null
+      title: string
+      description?: string
+      status?: string
+    }>
     forms: Array<{ id: number; name: string; description?: string }>
     field_definitions: Array<{ id: number; key: string; label: string; field_type: string }>
     ci_types: Array<{ id: number; name: string; description?: string }>
@@ -95,6 +110,38 @@ export const SearchPage: React.FC = () => {
 
       {r && totalCount > 0 && (
         <div style={{ display: 'grid', gap: '1rem' }}>
+          {r.runs?.length > 0 && (
+            <div className="card">
+              <h3>{t('search.runs')} ({data?.totals?.workflow_runs ?? r.runs.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.runs.map((run) => (
+                  <li key={run.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to={`/runs/${run.id}`}>
+                      #{run.id} {run.workflow_name || t('search.unnamedRun')}
+                    </Link>
+                    {run.status && <span style={{ color: 'var(--text-muted)', marginLeft: '0.5rem' }}>({run.status})</span>}
+                    {run.error_message && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{run.error_message}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {r.tasks?.length > 0 && (
+            <div className="card">
+              <h3>{t('search.tasks')} ({data?.totals?.tasks ?? r.tasks.length})</h3>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {r.tasks.map((task) => (
+                  <li key={task.id} style={{ padding: '0.4rem 0', borderBottom: '1px solid var(--border)' }}>
+                    <Link to={`/tasks/${task.id}`}>{task.title}</Link>
+                    {task.status && <span style={{ color: 'var(--text-muted)', marginLeft: '0.5rem' }}>({task.status})</span>}
+                    {task.description && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{task.description}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {r.workflows.length > 0 && (
             <div className="card">
               <h3>{t('search.workflows')} ({data?.totals?.workflows ?? r.workflows.length})</h3>
