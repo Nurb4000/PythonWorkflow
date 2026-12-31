@@ -122,3 +122,30 @@ def test_frontend_waits_for_healthy_backend():
     assert "depends_on:" in frontend
     assert "backend:" in frontend
     assert "condition: service_healthy" in frontend
+
+
+def test_dev_compose_defaults_are_local_only_and_pinned():
+    """Ops #10: dev compose binds Postgres to loopback, defaults DEBUG off,
+    requires SECRET_KEY and pins floating image tags."""
+    compose = _find_repo_file("docker-compose.yml").read_text()
+    assert "image: postgres:15.10-alpine" in compose
+    assert "image: ghcr.io/ggml-org/llama.cpp:server-b7205" in compose
+    assert "ghcr.io/ggerganov/llama.cpp:server" not in compose
+    assert "127.0.0.1:${POSTGRES_PORT:-5432}:5432" in compose
+    assert '"5432:5432"' not in compose
+    assert "DEBUG=True" not in compose
+    assert "DEBUG=${DEBUG:-False}" in compose
+    assert "${SECRET_KEY:?" in compose
+
+    prod = _find_repo_file("docker-compose.prod.yml").read_text()
+    assert "image: redis:7.4-alpine" in prod
+    assert "redis:7-alpine" not in prod
+
+
+def test_dev_compose_docs_explain_local_defaults():
+    doc = _find_repo_file("docs/docker-deployment.md").read_text()
+    readme = _find_repo_file("README.md").read_text()
+    assert "127.0.0.1:5432" in doc
+    assert "DEBUG` defaults to `False`" in doc
+    assert "SECRET_KEY" in readme
+    assert "DEBUG=False" in doc

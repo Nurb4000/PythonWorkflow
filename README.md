@@ -93,6 +93,9 @@ Instant Workflow is a FastAPI backend with a React frontend and a PostgreSQL dat
 git clone <repo>
 cd PythonWorkflow
 
+# docker compose needs SECRET_KEY. Create a local .env with a random value.
+printf 'SECRET_KEY=%s\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > .env
+
 docker compose up -d
 docker compose exec backend alembic upgrade head
 

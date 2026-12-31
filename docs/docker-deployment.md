@@ -6,6 +6,12 @@ This project includes Docker support for easy testing and production deployment.
 ## Quick Start
 
 ### Start all services
+The dev compose file requires `SECRET_KEY` and reads it from `.env` or the shell.
+Create a local `.env` with a random value first:
+```bash
+printf 'SECRET_KEY=%s\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > .env
+```
+
 ```bash
 # Build and start all services
 docker compose up --build
@@ -48,6 +54,14 @@ Do not run it standalone — it has no build contexts; it only overrides the bas
 
 ### Database
 - PostgreSQL 15 (configured via `DATABASE_URL` environment variable)
+- The dev compose file publishes Postgres on `127.0.0.1:5432` only. Other hosts
+  cannot connect. Set `POSTGRES_PORT` to change the host port.
+- The dev default password `workflow_password` is for local use only. Set
+  `POSTGRES_PASSWORD` (and `DATABASE_URL`) for a shared host.
+- `DEBUG` defaults to `False` in the dev compose file. Set `DEBUG=True` in the
+  shell or `.env` only for local debugging.
+- Images are pinned (`postgres:15.10-alpine`,
+  `ghcr.io/ggml-org/llama.cpp:server-b7205`, `redis:7.4-alpine` in prod).
 
 ### AI (Optional)
 - llama.cpp server for AI features
@@ -61,7 +75,7 @@ Do not run it standalone — it has no build contexts; it only overrides the bas
 DATABASE_URL=postgresql://user:pass@postgres:5432/workflow_db
 LLAMA_CPP_URL=http://llama_cpp:8081
 SECRET_KEY=your-secret-key
-DEBUG=True
+DEBUG=False
 CORS_ORIGINS=["http://localhost:9000"]
 ```
 

@@ -27,7 +27,7 @@ services:
   # the number of backend workers. Internal only (no host port). The backend
   # scheduler/IMAP monitor/demo seed have a single Postgres advisory-lock owner.
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     restart: unless-stopped
     volumes:
       - redis_data:/data

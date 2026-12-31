@@ -1,13 +1,15 @@
 services:
   # PostgreSQL Database
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15.10-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-workflow_db}
       POSTGRES_USER: ${POSTGRES_USER:-workflow_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-workflow_password}
     ports:
-      - "5432:5432"
+      # Bind to loopback only: local tools can connect, other hosts cannot.
+      # Set POSTGRES_PORT to change the host port.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +30,9 @@ services:
       - "6000:8000"
     environment:
       - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://workflow_user:workflow_password@postgres:5432/workflow_db}
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
-      - DEBUG=True
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in .env or the shell}
+      # DEBUG defaults to False. Enable debug mode only for local debugging.
+      - DEBUG=${DEBUG:-False}
       - PYTHONPATH=/app
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -95,7 +98,7 @@ services:
 
   # llama.cpp server (optional, for AI features)
   llama_cpp:
-    image: ghcr.io/ggerganov/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server-b7205
     ports:
       - "8081:8080"
     volumes:

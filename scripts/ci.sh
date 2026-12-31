@@ -30,6 +30,8 @@ done
 
 if [ "$RUN_BACKEND" = 1 ]; then
   echo "==> Starting PostgreSQL and backend (Python 3.13)"
+  # The dev compose file requires SECRET_KEY. Use a CI-only value unless set.
+  export SECRET_KEY="${SECRET_KEY:-ci-local-dev-secret-key}"
   # --build picks up pinned dev tools (ruff, bandit) from requirements-dev.txt;
   # compose sets INSTALL_DEV=true so the dev image includes them.
   docker compose up -d --build postgres backend
