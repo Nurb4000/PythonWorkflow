@@ -90,7 +90,8 @@ services:
     ports:
       - "9000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   # llama.cpp server (optional, for AI features)
   llama_cpp:

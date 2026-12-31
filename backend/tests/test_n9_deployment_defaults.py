@@ -103,3 +103,22 @@ def test_frontend_healthcheck_does_not_use_curl():
     dockerfile = _find_repo_file("Dockerfile.frontend").read_text()
     assert "curl -f" not in dockerfile
     assert "wget -q -O /dev/null http://localhost/" in dockerfile
+
+def test_backend_healthcheck_uses_readiness_not_health():
+    """/health always returns 200; /readiness returns 503 when the DB is down."""
+    dockerfile = _find_repo_file("Dockerfile.backend").read_text()
+    health_at = dockerfile.index("HEALTHCHECK")
+    health_block = dockerfile[health_at:]
+    assert "http://localhost:8000/readiness" in health_block
+    assert "/health'" not in health_block
+    assert "/health\"" not in health_block
+    assert "/health)" not in health_block
+
+
+def test_frontend_waits_for_healthy_backend():
+    """Frontend depends_on must wait for the backend healthcheck."""
+    compose = _find_repo_file("docker-compose.yml").read_text()
+    frontend = compose.split("  frontend:", 1)[1].split("  llama_cpp:", 1)[0]
+    assert "depends_on:" in frontend
+    assert "backend:" in frontend
+    assert "condition: service_healthy" in frontend

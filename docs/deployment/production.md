@@ -306,17 +306,30 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
 
 ### Health Checks
 
-The backend exposes `/health`, `/liveness` (process alive), `/readiness` (fails when
-the database is unreachable) and `/metrics` (Prometheus text format). The backend
-container has a built-in health check against `/health`; the compose healthcheck is:
+The backend exposes `/health` (detailed report, always 200), `/liveness` (process
+alive), `/readiness` (returns 503 when the database is unreachable) and `/metrics`
+(Prometheus text format). The backend container has a built-in health check against
+`/readiness`, so Docker marks it unhealthy when the database is down. The frontend
+waits for the backend to become healthy before it starts:
+
+```yaml
+services:
+  frontend:
+    depends_on:
+      backend:
+        condition: service_healthy
+```
+
+The built-in backend check is equivalent to:
 
 ```yaml
 services:
   backend:
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readiness')"]
       interval: 30s
       timeout: 10s
+      start_period: 5s
       retries: 3
 ```
 
