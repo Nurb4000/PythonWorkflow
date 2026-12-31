@@ -14,13 +14,14 @@ The list/export endpoints share ``audit_service.get_audit_trail`` /
 import csv
 import io
 from datetime import datetime
+
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin
-from app.services.audit_service import audit_service, _parse_dt
+from app.services.audit_service import _parse_dt, audit_service
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 

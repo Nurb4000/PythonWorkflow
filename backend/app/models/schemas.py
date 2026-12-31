@@ -1,11 +1,25 @@
 """
 Database models for the workflow system
 """
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Optional
-from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, ForeignKey, Boolean, Table, Index, text as sa_text, text
-from sqlalchemy.orm import relationship, backref
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy import text as sa_text
+from sqlalchemy.orm import backref, relationship
 from sqlalchemy.sql import func
+
 from app.core.database import Base
 
 # Import association table from auth models

@@ -3,17 +3,18 @@ E2: Bulk operations for workflows, forms, CI types.
 
 Multi-select tag/reassign-owner/move/deactivate in list views.
 """
-from fastapi import APIRouter, Depends, HTTPException, Body
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
 from typing import List, Optional
 
+from fastapi import APIRouter, Body, Depends
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin
-from app.models.schemas import Workflow
-from app.models.forms import Form
 from app.models.cmdb import CIType
+from app.models.forms import Form
+from app.models.schemas import Workflow
 
 router = APIRouter(prefix="/bulk", tags=["bulk-operations"])
 
@@ -32,10 +33,10 @@ async def bulk_deprecate_workflows(
     )
     if suggested_replacement_id:
         stmt = stmt.values(suggested_replacement_id=suggested_replacement_id)
-    
+
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"deprecated": len(workflow_ids), "workflow_ids": workflow_ids}
 
 
@@ -54,7 +55,7 @@ async def bulk_reactivate_workflows(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"reactivated": len(workflow_ids), "workflow_ids": workflow_ids}
 
 
@@ -71,7 +72,7 @@ async def bulk_reassign_owner(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"reassigned": len(workflow_ids), "new_owner_id": new_owner_id}
 
 
@@ -88,7 +89,7 @@ async def bulk_deprecate_forms(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"deprecated": len(form_ids), "form_ids": form_ids}
 
 
@@ -106,7 +107,7 @@ async def bulk_reactivate_forms(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"reactivated": len(form_ids), "form_ids": form_ids}
 
 
@@ -122,7 +123,7 @@ async def bulk_deprecate_ci_types(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"deactivated": len(ci_type_ids), "ci_type_ids": ci_type_ids}
 
 
@@ -138,5 +139,5 @@ async def bulk_reactivate_ci_types(
     )
     await db.execute(stmt)
     await db.commit()
-    
+
     return {"reactivated": len(ci_type_ids), "ci_type_ids": ci_type_ids}

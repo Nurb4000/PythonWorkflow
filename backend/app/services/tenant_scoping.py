@@ -40,8 +40,8 @@ from contextvars import ContextVar
 from typing import Any, List, Optional
 
 from sqlalchemy import select, text
-from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.models.auth import User, user_tenants
 from app.models.tenancy import Tenant

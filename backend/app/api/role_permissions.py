@@ -1,14 +1,15 @@
 """
 Role permissions API — manage table/field access per role.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from typing import List, Optional
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin, get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin, get_current_user
 from app.models.role_permissions import RolePermission, role_permission_service
 
 router = APIRouter(prefix="/admin/role-permissions", tags=["role-permissions"])
@@ -25,22 +26,22 @@ async def list_permissions(
 ):
     """List role permissions (admin only)."""
     stmt = select(RolePermission)
-    
+
     if role_id:
         stmt = stmt.where(RolePermission.role_id == role_id)
     if table_name:
         stmt = stmt.where(RolePermission.table_name == table_name)
-    
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
-    
+
     offset = (page - 1) * page_size
     stmt = stmt.offset(offset).limit(page_size).order_by(RolePermission.table_name, RolePermission.role_id)
-    
+
     result = await db.execute(stmt)
     permissions = result.scalars().all()
-    
+
     return {
         "items": [p.to_dict() for p in permissions],
         "total": total,
@@ -59,10 +60,10 @@ async def create_permission(
     """Create a role permission (admin only)."""
     role_id = data.get("role_id")
     table_name = data.get("table_name")
-    
+
     if not role_id or not table_name:
         raise HTTPException(status_code=400, detail="role_id and table_name are required")
-    
+
     # Check if permission already exists
     stmt = select(RolePermission).where(
         RolePermission.role_id == role_id,
@@ -71,7 +72,7 @@ async def create_permission(
     result = await db.execute(stmt)
     if result.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Permission already exists for this role/table")
-    
+
     permission = RolePermission(
         role_id=role_id,
         table_name=table_name,
@@ -82,11 +83,11 @@ async def create_permission(
         editable_fields=data.get("editable_fields", []),
         is_active=data.get("is_active", True)
     )
-    
+
     db.add(permission)
     await db.commit()
     await db.refresh(permission)
-    
+
     return {"id": permission.id, "message": "Permission created"}
 
 
@@ -101,19 +102,19 @@ async def update_permission(
     stmt = select(RolePermission).where(RolePermission.id == permission_id)
     result = await db.execute(stmt)
     permission = result.scalar_one_or_none()
-    
+
     if not permission:
         raise HTTPException(status_code=404, detail="Permission not found")
-    
+
     # Update fields
-    for field in ["role_id", "table_name", "can_view", "can_edit", "can_delete", 
+    for field in ["role_id", "table_name", "can_view", "can_edit", "can_delete",
                   "visible_fields", "editable_fields", "is_active"]:
         if field in data:
             setattr(permission, field, data[field])
-    
+
     await db.commit()
     await db.refresh(permission)
-    
+
     return {"message": "Permission updated", "id": permission.id}
 
 
@@ -127,13 +128,13 @@ async def delete_permission(
     stmt = select(RolePermission).where(RolePermission.id == permission_id)
     result = await db.execute(stmt)
     permission = result.scalar_one_or_none()
-    
+
     if not permission:
         raise HTTPException(status_code=404, detail="Permission not found")
-    
+
     await db.delete(permission)
     await db.commit()
-    
+
     return {"message": "Permission deleted"}
 
 
@@ -148,10 +149,10 @@ async def check_access(
     can_access = await role_permission_service.can_user_access_table(
         db, current_user, table_name, action
     )
-    
+
     if not can_access:
         raise HTTPException(status_code=403, detail=f"Access denied: cannot {action} {table_name}")
-    
+
     return {"access": True, "table": table_name, "action": action}
 
 

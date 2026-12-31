@@ -1,8 +1,8 @@
 """
 Custom roles model for admin role management.
 """
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, JSON, func
+from sqlalchemy import JSON, Boolean, Column, DateTime, Integer, String, Text, func
+
 from app.core.database import Base
 
 

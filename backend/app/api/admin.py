@@ -2,30 +2,30 @@
 Admin API endpoints for monitoring and reporting
 """
 import asyncio
-import io
 import logging
 import re
 import subprocess
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_
-from typing import List, Optional
+import threading
 from datetime import datetime, timedelta
+from typing import List, Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.forms import FormUpload
-from app.models.schemas import Workflow, WorkflowRun, StepInstance, Schedule
-from app.schemas.workflow import RunStatsResponse, AuditLogEntry
-from app.api.auth import get_current_admin
+from app.models.schemas import Schedule, StepInstance, Workflow, WorkflowRun
+from app.schemas.workflow import RunStatsResponse
 from app.services.scheduler import scheduler_service
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
 
 # In-memory log buffer for recent entries (thread-safe)
-import threading
 _log_buffer: List[str] = []
 _log_lock = threading.Lock()
 _MAX_LOG_ENTRIES = 10000
@@ -89,12 +89,12 @@ async def get_system_logs(
     # Filter by level
     if level:
         level_upper = level.upper()
-        log_lines = [l for l in log_lines if f"[{level_upper}]" in l]
+        log_lines = [ln for ln in log_lines if f"[{level_upper}]" in ln]
 
     # Filter by search term
     if search:
         search_lower = search.lower()
-        log_lines = [l for l in log_lines if search_lower in l.lower()]
+        log_lines = [ln for ln in log_lines if search_lower in ln.lower()]
 
     total_count = len(log_lines)
     start = (page - 1) * page_size
@@ -122,11 +122,11 @@ async def export_system_logs(
 
     if level:
         level_upper = level.upper()
-        log_lines = [l for l in log_lines if f"[{level_upper}]" in l]
+        log_lines = [ln for ln in log_lines if f"[{level_upper}]" in ln]
 
     if search:
         search_lower = search.lower()
-        log_lines = [l for l in log_lines if search_lower in l.lower()]
+        log_lines = [ln for ln in log_lines if search_lower in ln.lower()]
 
     content = "\n".join(log_lines[-lines:])
     return Response(
@@ -181,30 +181,30 @@ async def get_run_stats(
     """Get workflow execution statistics"""
     now = datetime.utcnow()
     since = now - timedelta(days=days)
-    
+
     stmt = select(WorkflowRun).where(WorkflowRun.created_at >= since)
-    
+
     if workflow_id:
         stmt = stmt.where(WorkflowRun.workflow_id == workflow_id)
-    
+
     result = await db.execute(stmt)
     runs = result.scalars().all()
-    
+
     total = len(runs)
     completed = sum(1 for r in runs if r.status == "completed")
     failed = sum(1 for r in runs if r.status == "failed")
-    
+
     # Calculate average duration
     durations = []
     for run in runs:
         duration = run.duration_seconds
         if duration is not None:
             durations.append(duration)
-    
+
     avg_duration = sum(durations) / len(durations) if durations else 0.0
-    
+
     last_run = max([r.created_at for r in runs], default=None)
-    
+
     return RunStatsResponse(
         total_runs=total,
         completed_runs=completed,
@@ -232,7 +232,7 @@ async def list_all_runs(
         )
         .outerjoin(Workflow, Workflow.id == WorkflowRun.workflow_id)
     )
-    
+
     if status:
         stmt = stmt.where(WorkflowRun.status == status)
     if workflow_id:
@@ -258,11 +258,11 @@ async def list_all_runs(
                         WorkflowRun.status.contains(q)
                     )
                 )
-    
+
     stmt = stmt.order_by(WorkflowRun.created_at.desc()).limit(limit).offset(offset)
     result = await db.execute(stmt)
     rows = result.all()
-    
+
     # Aggregate step instance statuses per run (the "nodes")
     run_ids = [row.WorkflowRun.id for row in rows]
     step_summary: dict = {}
@@ -275,7 +275,7 @@ async def list_all_runs(
         agg_result = await db.execute(agg_stmt)
         for run_id, status_name, count in agg_result.all():
             step_summary.setdefault(run_id, {})[status_name] = count
-    
+
     return [
         {
             "id": run.id,
@@ -313,7 +313,7 @@ async def get_audit_log(
     )
     result = await db.execute(stmt)
     runs = result.scalars().all()
-    
+
     audit_log = []
     for run in runs:
         audit_log.append({
@@ -327,7 +327,7 @@ async def get_audit_log(
                 "error": run.error_message
             }
         })
-    
+
     return audit_log
 
 
@@ -337,7 +337,7 @@ async def list_schedules(current_user: User = Depends(get_current_admin), db: As
     stmt = scope_current_tenant(db, select(Schedule), current_user).order_by(Schedule.created_at.desc())
     result = await db.execute(stmt)
     schedules = result.scalars().all()
-    
+
     return [
         {
             "id": s.id,
@@ -358,22 +358,22 @@ async def create_schedule(
     db: AsyncSession = Depends(get_db)
 ):
     """Create a new schedule"""
-    
+
     # Validate cron expression
     if not validate_cron_expression(schedule_data["cron_expression"]):
         raise HTTPException(
-            status_code=400, 
+            status_code=400,
             detail="Invalid cron expression. Use 5-part (minute hour day month weekday) or 6-part (second minute hour day month weekday) format"
         )
-    
+
     # Verify workflow exists
     stmt = scope_current_tenant(db, select(Workflow).where(Workflow.id == schedule_data["workflow_id"]), current_user)
     result = await db.execute(stmt)
     workflow = result.scalar_one_or_none()
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail=f"Workflow {schedule_data['workflow_id']} not found")
-    
+
     schedule = Schedule(
         tenant_id=current_tenant_id(current_user) or workflow.tenant_id,
         workflow_id=schedule_data["workflow_id"],
@@ -383,11 +383,11 @@ async def create_schedule(
     db.add(schedule)
     await db.commit()
     await db.refresh(schedule)
-    
+
     # Add to scheduler if enabled
     if schedule.is_enabled:
         await scheduler_service.add_schedule(schedule)
-    
+
     return {
         "id": schedule.id,
         "workflow_id": schedule.workflow_id,
@@ -409,31 +409,31 @@ async def update_schedule(
     stmt = scope_current_tenant(db, select(Schedule).where(Schedule.id == schedule_id), current_user)
     result = await db.execute(stmt)
     schedule = result.scalar_one_or_none()
-    
+
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    
+
     # Validate cron expression if provided
     if "cron_expression" in schedule_data:
         if not validate_cron_expression(schedule_data["cron_expression"]):
             raise HTTPException(
-                status_code=400, 
+                status_code=400,
                 detail="Invalid cron expression. Use 5-part (minute hour day month weekday) or 6-part (second minute hour day month weekday) format"
             )
         schedule.cron_expression = schedule_data["cron_expression"]
-    
+
     if "is_enabled" in schedule_data:
         schedule.is_enabled = schedule_data["is_enabled"]
-    
+
     await db.commit()
     await db.refresh(schedule)
-    
+
     # Update scheduler
     if schedule.is_enabled:
         await scheduler_service.update_schedule(schedule)
     else:
         scheduler_service.remove_schedule(schedule_id)
-    
+
     return {
         "id": schedule.id,
         "workflow_id": schedule.workflow_id,
@@ -477,17 +477,17 @@ async def test_schedule(
     stmt = scope_current_tenant(db, select(Schedule).where(Schedule.id == schedule_id), current_user)
     result = await db.execute(stmt)
     schedule = result.scalar_one_or_none()
-    
+
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    
+
     try:
         # Trigger the workflow immediately
         run = await scheduler_service.trigger_external_api(
             schedule.workflow_id,
             {"test": True, "scheduled_by": "manual_test"}
         )
-        
+
         return {
             "success": True,
             "run_id": run.id,
@@ -545,7 +545,7 @@ async def seed_demo_data(
     db: AsyncSession = Depends(get_db),
 ):
     """Seed all demo data: CMDB types/items, services, KB articles, and forms.
-    
+
     Idempotent — safe to call multiple times; existing records are preserved.
     Admin-only.
     """
@@ -612,10 +612,11 @@ async def regenerate_form_view(
     db: AsyncSession = Depends(get_db)
 ):
     """F1: Regenerate SQL VIEW for a form."""
-    from app.services.sql_view_service import sql_view_service
     # Get form key (use name slugified)
     from sqlalchemy import select as sa_select
+
     from app.models.forms import Form
+    from app.services.sql_view_service import sql_view_service
     result = await db.execute(sa_select(Form).where(Form.id == form_id))
     form = result.scalar_one_or_none()
     if not form:
@@ -631,9 +632,10 @@ async def regenerate_ci_type_view(
     db: AsyncSession = Depends(get_db)
 ):
     """F1: Regenerate SQL VIEW for a CI type."""
-    from app.services.sql_view_service import sql_view_service
     from sqlalchemy import select as sa_select
+
     from app.models.cmdb import CIType
+    from app.services.sql_view_service import sql_view_service
     result = await db.execute(sa_select(CIType).where(CIType.id == ci_type_id))
     ci_type = result.scalar_one_or_none()
     if not ci_type:

@@ -41,10 +41,10 @@ N4 fix (proxy headers + per-process):
   effective limit by worker count; operators of multi-worker deployments should set
   ``RATE_LIMITER_BACKEND=redis`` (and ``REDIS_URL``) so every worker shares one bucket.
 """
-import time
 import ipaddress
-from collections import defaultdict, deque
+import time
 from abc import ABC, abstractmethod
+from collections import defaultdict, deque
 from typing import Optional
 
 from fastapi import HTTPException, Request

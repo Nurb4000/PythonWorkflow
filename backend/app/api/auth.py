@@ -1,50 +1,49 @@
 """
 Authentication API endpoints
 """
-import logging
 import json
+import logging
 import secrets
 import time
-from urllib.parse import urlparse, quote
 from collections import defaultdict
-
-logger = logging.getLogger(__name__)
-
-from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, Body, Form
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, func
-from sqlalchemy.orm import selectinload
-from typing import Optional, List
 from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+from urllib.parse import quote, urlparse
+
+from fastapi import APIRouter, Body, Depends, Form, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pydantic import BaseModel
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.auth import APIToken, User
+from app.models.schemas import Workflow
 from app.services import mfa_service, oidc_service, saml_service
 from app.services.auth_service import (
+    _as_aware,
+    _utcnow,
     auth_service,
     pwd_context,
-    _utcnow,
-    _as_aware,
     refresh_token_index,
 )
 from app.services.password_policy import (
+    PasswordPolicyError,
     load_password_policy,
     validate_password,
-    PasswordPolicyError,
 )
-from app.models.auth import User, Group, APIToken
-from app.models.schemas import Workflow
-from app.schemas.workflow import AuditLogEntry
 from app.services.tenant_scoping import (
     get_active_tenant_id,
     get_requested_tenant_id,
-    member_tenant_ids,
     list_member_tenants,
+    member_tenant_ids,
     set_active_tenant_id,
 )
+
+logger = logging.getLogger(__name__)
 
 BOOTSTRAP_ADMIN_PASSWORD_KEY = "bootstrap_admin_password"
 
@@ -318,7 +317,7 @@ async def check_api_token_cmdb_permission(token: str = Depends(oauth2_scheme), d
     result = await db.execute(
         select(APIToken).where(
             APIToken.token_index == indexed,
-            APIToken.is_active == True,
+            APIToken.is_active.is_(True),
         )
     )
     api_token = result.scalar_one_or_none()
@@ -1424,13 +1423,14 @@ async def get_current_user_info(
 @router.get("/auth/setup-required")
 async def check_setup_required(db: AsyncSession = Depends(get_db)):
     """Check if setup is required (no users exist)"""
+    from sqlalchemy import select
+
     from app.models.auth import User
-    from sqlalchemy import select, update
-    
+
     stmt = select(User)
     result = await db.execute(stmt)
     users = result.scalars().all()
-    
+
     return {
         "setup_required": len(users) == 0,
         "user_count": len(users)
@@ -1446,7 +1446,7 @@ async def list_users(
 ):
     """List all users (admin/developer). By default excludes deactivated users."""
     users = await auth_service.list_users(db, role=role, is_active=None if include_inactive else True)
-    
+
     return [
         {
             "id": u.id,
@@ -1542,7 +1542,7 @@ async def update_user(
         if password is not None and user is not None:
             if await _clear_bootstrap_password(db, user):
                 await db.commit()
-        
+
         return {
             "id": user.id,
             "username": user.username,
@@ -1582,7 +1582,7 @@ async def list_groups(
 ):
     """List all groups (admin/developer only). By default excludes deactivated groups."""
     groups = await auth_service.list_groups(db, include_inactive=include_inactive)
-    
+
     return [
         {
             "id": g.id,

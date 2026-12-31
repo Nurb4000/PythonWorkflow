@@ -5,22 +5,28 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
-from typing import Dict, Any, List, Optional, Set
 from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Set
+
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, func, update, text
 
-from app.core.database import async_session_factory, engine as db_engine
-from app.models.schemas import Workflow, WorkflowStep, WorkflowRun, StepInstance, Task
-from app.schemas.workflow import WorkflowCreate, WorkflowUpdate, WorkflowRunCreate
 from app.core.config import settings
-from app.services.email_service import notify_admin, run_email_in_executor
-from app.services.interpolation import ReferenceContext, interpolate, context_has_templates
-from app.services.retry_backoff import RetryPolicy, extract_retry_after
-from app.services.workflow_version_service import snapshot_workflow
-from app.services.tenant_scoping import resolve_creation_tenant_id
+from app.core.database import async_session_factory
+from app.core.database import engine as db_engine
 from app.models.auth import User
+from app.models.schemas import StepInstance, Task, Workflow, WorkflowRun, WorkflowStep
+from app.schemas.workflow import WorkflowCreate, WorkflowRunCreate, WorkflowUpdate
+from app.services.email_service import notify_admin, run_email_in_executor
+from app.services.interpolation import (
+    ReferenceContext,
+    context_has_templates,
+    interpolate,
+)
+from app.services.retry_backoff import RetryPolicy, extract_retry_after
+from app.services.tenant_scoping import resolve_creation_tenant_id
+from app.services.workflow_version_service import snapshot_workflow
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +124,7 @@ class _RunCtx:
 
 class WorkflowEngine:
     """Main workflow execution engine"""
-    
+
     # =====================================================================
     # Run ownership: background task references, per-run advisory lock and
     # crash recovery (engine findings 1 + 2).
@@ -299,30 +305,30 @@ class WorkflowEngine:
                 finally:
                     await self._release_run_lock(lock_conn, run_id)
         return recovered
-    
+
     def _register_default_executors(self):
         """Register built-in step executors"""
         from app.services.step_executors import (
-            APICallExecutor,
-            DatabaseQueryExecutor,
-            EmailExecutor,
-            ConditionExecutor,
-            DelayExecutor,
-            FormExecutor,
-            WebhookExecutor,
-            CustomCodeExecutor,
-            CalculationExecutor,
-            ReportExecutor,
-            ReadonlyFormExecutor,
             AIConditionExecutor,
-            ProgrammableDelayExecutor,
+            APICallExecutor,
+            CalculationExecutor,
             CmdbLookupExecutor,
             CmdbUpdateExecutor,
-            SubWorkflowExecutor,
+            ConditionExecutor,
+            CustomCodeExecutor,
+            DatabaseQueryExecutor,
+            DelayExecutor,
+            EmailExecutor,
+            FormExecutor,
+            JoinExecutor,
             LoopExecutor,
+            ProgrammableDelayExecutor,
+            ReadonlyFormExecutor,
+            ReportExecutor,
+            SubWorkflowExecutor,
             TransformExecutor,
             TryCatchExecutor,
-            JoinExecutor,
+            WebhookExecutor,
         )
 
         self.step_executors = {
@@ -347,42 +353,42 @@ class WorkflowEngine:
             "try_catch": TryCatchExecutor(),  # M6: try/catch boundary over nested steps
             "join": JoinExecutor(),  # M9: collect/alias fan-in branch outputs
         }
-    
+
     def validate_input_refs(self, steps: List[Dict[str, Any]], entry_form_schema: Optional[Dict] = None) -> List[str]:
         """B1: Validate $input.* references in steps against entry form schema.
-        
+
         Returns list of warning/error messages. Empty list means valid.
         """
         import re
         warnings = []
-        
+
         # Build set of valid input fields from entry form schema
         valid_fields = set()
         if entry_form_schema:
             properties = entry_form_schema.get("properties", {})
             for field_name in properties:
                 valid_fields.add(field_name)
-        
+
         # Extract all $input.* references from steps
         input_pattern = re.compile(r'\$input\.(\w+)')
         referenced_fields = set()
-        
+
         for i, step in enumerate(steps):
             step_def = step.get("definition", {})
             step_json = str(step_def)
-            
+
             # Find all $input.* references
             matches = input_pattern.findall(step_json)
             for field in matches:
                 referenced_fields.add(field)
-                
+
                 # Check if field exists in entry form schema
                 if entry_form_schema and field not in valid_fields:
                     warnings.append(
                         f"Step {i+1} ({step.get('title', step.get('step_type', '?'))}): "
                         f"$input.{field} references a field not in the entry form schema"
                     )
-        
+
         # Warn about unreferenced form fields
         if entry_form_schema and valid_fields:
             unused = valid_fields - referenced_fields
@@ -391,9 +397,9 @@ class WorkflowEngine:
                     f"Entry form has {len(unused)} field(s) not referenced by any step: "
                     f"{', '.join(sorted(unused)[:5])}{'...' if len(unused) > 5 else ''}"
                 )
-        
+
         return warnings
-    
+
     async def create_workflow(self, db: AsyncSession, workflow_data: WorkflowCreate,
                               created_by: Optional[int] = None,
                               allowed_group_ids: Optional[List[int]] = None) -> Workflow:
@@ -413,13 +419,13 @@ class WorkflowEngine:
 
         stmt = select(Workflow.id).where(
             func.lower(Workflow.name) == func.lower(norm_name),
-            Workflow.is_active == True,
+            Workflow.is_active.is_(True),
             Workflow.tenant_id == tenant_id,
         )
         result = await db.execute(stmt)
         if result.scalar() is not None:
             raise ValueError(f"Workflow with name '{norm_name}' already exists (case-insensitive)")
-        
+
         # B1: validate input refs
         entry_form_schema = None
         if workflow_data.entry_form_id:
@@ -430,7 +436,7 @@ class WorkflowEngine:
             if form:
                 import json
                 entry_form_schema = json.loads(form.schema_json) if isinstance(form.schema_json, str) else form.schema_json
-        
+
         validation_warnings = self.validate_input_refs(workflow_data.steps or [], entry_form_schema)
         if validation_warnings:
             logger.warning(f"Workflow '{norm_name}' has input validation warnings: {validation_warnings}")
@@ -471,6 +477,7 @@ class WorkflowEngine:
         # Assign permitted groups (direct association-table insert avoids async lazy-load)
         if allowed_group_ids:
             from sqlalchemy import insert
+
             from app.models.auth import Group, workflow_permissions
             stmt = select(Group).where(Group.id.in_(allowed_group_ids))
             result = await db.execute(stmt)
@@ -479,7 +486,7 @@ class WorkflowEngine:
                 insert(workflow_permissions),
                 [{"workflow_id": workflow.id, "group_id": g.id} for g in groups]
             )
-        
+
         # Create steps
         for i, step_data in enumerate(workflow_data.steps):
             step = WorkflowStep(
@@ -509,10 +516,10 @@ class WorkflowEngine:
         stmt = select(Workflow).where(Workflow.id == workflow_id)
         result = await db.execute(stmt)
         workflow = result.scalar_one_or_none()
-        
+
         if not workflow:
             return None
-        
+
         if workflow_data.name is not None:
             norm_name = workflow_data.name.strip()
             if not norm_name:
@@ -523,7 +530,7 @@ class WorkflowEngine:
             stmt_dup = select(Workflow.id).where(
                 func.lower(Workflow.name) == func.lower(norm_name),
                 Workflow.id != workflow_id,
-                Workflow.is_active == True,
+                Workflow.is_active.is_(True),
                 Workflow.tenant_id == workflow.tenant_id,
             )
             result_dup = await db.execute(stmt_dup)
@@ -553,7 +560,7 @@ class WorkflowEngine:
             else:
                 current.pop("portal_link_url", None)
             workflow.config = current
-        
+
         # P3.3: Entry form — only update if explicitly provided in request
         if "entry_form_id" in workflow_data.model_fields_set:
             workflow.entry_form_id = workflow_data.entry_form_id
@@ -561,17 +568,17 @@ class WorkflowEngine:
         # SERVICE_MANAGEMENT_PLAN Phase 1.4: service association
         if "service_id" in workflow_data.model_fields_set:
             workflow.service_id = workflow_data.service_id
-        
+
         # P7: Manual version increment
         if workflow_data.manual_version_increment:
             workflow.version += 1
-        
+
         # A3: owner and tags
         if workflow_data.owner_user_id is not None:
             workflow.owner_user_id = workflow_data.owner_user_id
         if workflow_data.tags is not None:
             workflow.tags = workflow_data.tags
-        
+
         # E1: deprecation
         if workflow_data.is_deprecated is not None:
             workflow.is_deprecated = workflow_data.is_deprecated
@@ -583,7 +590,7 @@ class WorkflowEngine:
                 workflow.deprecated_by_id = None
         if workflow_data.suggested_replacement_id is not None:
             workflow.suggested_replacement_id = workflow_data.suggested_replacement_id
-        
+
         # M15 fix: validate $input.* references on update (same as create).
         # Previously only create_workflow called validate_input_refs.
         if workflow_data.steps is not None:
@@ -616,10 +623,10 @@ class WorkflowEngine:
             stmt = select(WorkflowStep).where(WorkflowStep.workflow_id == workflow_id)
             result = await db.execute(stmt)
             existing_steps = result.scalars().all()
-            
+
             for step in existing_steps:
                 await db.delete(step)
-            
+
             # Create new steps
             for i, step_data in enumerate(workflow_data.steps):
                 step = WorkflowStep(
@@ -662,7 +669,7 @@ class WorkflowEngine:
         workflow.is_active = False
         await db.commit()
         return True
-    
+
     async def trigger_workflow(self, db: AsyncSession, workflow_id: int, run_data: WorkflowRunCreate) -> WorkflowRun:
         """Trigger a new workflow run"""
         # Get workflow with steps and service
@@ -746,16 +753,16 @@ class WorkflowEngine:
                 tenant_id=workflow.tenant_id,
             )
             db.add(instance)
-        
+
         await db.commit()
         await db.refresh(run)
-        
+
         # Execute workflow asynchronously with its own session (the task
         # reference is retained; the worker claims the run atomically).
         self._spawn_run(run.id)
-        
+
         return run
-    
+
     async def replay_failed_run(
         self, db: AsyncSession, run_id: int, step_id: Optional[int] = None,
         replayed_by: Optional[str] = None,
@@ -1109,7 +1116,7 @@ class WorkflowEngine:
             run.error_message = f"Run timed out after {run.timeout_seconds} seconds (elapsed: {elapsed:.1f}s)"
             run.completed_at = datetime.now(timezone.utc)
             await db.commit()
-            
+
             await run_email_in_executor(
                 notify_admin,
                 f"Workflow run timed out: {run.id}",
@@ -1119,7 +1126,7 @@ class WorkflowEngine:
             )
             return True
         return False
-    
+
     # Engine item 4: while a step or retry backoff is in flight, poll the run
     # row for pause_requested / cancelled / timeout and cancel the step task.
     _INTERRUPT_POLL_SECONDS = 0.2
@@ -1281,30 +1288,29 @@ class WorkflowEngine:
                 stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
                 result = await db.execute(stmt)
                 run = result.scalar_one()
-                
+
                 # Load all workflow steps
                 wf_stmt = select(Workflow).where(Workflow.id == run.workflow_id).options(selectinload(Workflow.steps))
                 wf_result = await db.execute(wf_stmt)
                 workflow = wf_result.scalar_one()
                 step_lookup = {s.id: s for s in workflow.steps}
-                
+
                 # Load instances fresh from DB (not from identity map)
                 instances_stmt = select(StepInstance).where(StepInstance.workflow_run_id == run_id)
                 instances_result = await db.execute(instances_stmt)
                 step_instances = sorted(instances_result.scalars().all(), key=lambda x: x.position)
-                instance_lookup = {inst.step_id: inst for inst in step_instances}
-                
+
                 # Check if the workflow uses an explicit graph (connections / start config)
                 config = workflow.config or {}
                 has_explicit_start = bool(config.get("start_step_ids"))
                 has_connections = any(
-                    s.definition.get("next_step_id") or 
+                    s.definition.get("next_step_id") or
                     s.definition.get("next_step_ids") or
                     any(r.get("target_step_id") for r in s.definition.get("routes", []) if r.get("target_step_id"))
                     for s in workflow.steps
                 )
                 has_branches = has_explicit_start or has_connections
-                
+
                 if not has_branches:
                     # Legacy: simple linear execution with condition skip.
                     # Resume-aware: steps already in a terminal status are not
@@ -1426,7 +1432,7 @@ class WorkflowEngine:
                     # sequentially via _execute_branching_sync; the visited set still
                     # ensures each step runs at most once per run (DAG semantics).
                     await self._execute_branching_sync(db, run, run_id, workflow, step_instances)
-                
+
                 if run.status == "running":
                     run.status = "completed"
 
@@ -1442,10 +1448,10 @@ class WorkflowEngine:
                         run.sla_resolution_met = elapsed_hours <= run.sla_resolution_target_hours
 
                 run.output_data = run.input_data.copy()
-                
+
                 # Only commit the run, not the instances (they were committed by branch sessions)
                 await db.commit()
-                
+
             except Exception as e:
                 logger.error(f"Workflow run {run_id} failed: {str(e)}")
                 try:
@@ -1456,7 +1462,7 @@ class WorkflowEngine:
                     run.error_message = f"Run {run_id}: {str(e)}"
                     run.completed_at = datetime.utcnow()
                     await db.commit()
-                except:
+                except Exception:
                     pass
                 await run_email_in_executor(notify_admin, f"Workflow run {run_id} failed", str(e))
                 # G4: also push the failure through configured external channels
@@ -1472,7 +1478,7 @@ class WorkflowEngine:
                     )
                 except Exception:
                     logger.exception("Failed to dispatch workflow_failed notification channel")
-    
+
     async def _execute_single_step(
         self,
         db,
@@ -1801,24 +1807,24 @@ class WorkflowEngine:
     async def _execute_failure_hooks(self, db, run, instance, step, error_msg):
         """Execute failure hooks configured for the workflow or step."""
         import httpx
-        
+
         # Get failure hooks from run config (workflow-level)
         hooks = run.failure_hooks or []
-        
+
         # Also check step-level failure hook
         if step.failure_hook_url:
             hooks.append({"url": step.failure_hook_url, "type": "step"})
-        
+
         if not hooks:
             return
-        
+
         async with httpx.AsyncClient(timeout=10.0) as client:
             for hook in hooks:
                 try:
                     url = hook.get("url")
                     if not url:
                         continue
-                    
+
                     payload = {
                         "run_id": run.id,
                         "step_id": instance.step_id,
@@ -1827,13 +1833,13 @@ class WorkflowEngine:
                         "error": error_msg,
                         "timestamp": datetime.utcnow().isoformat()
                     }
-                    
+
                     response = await client.post(url, json=payload)
                     logger.info(f"Failure hook {url} responded with status {response.status_code}")
-                    
+
                 except Exception as e:
                     logger.error(f"Failed to execute failure hook {hook.get('url')}: {str(e)}")
-    
+
     async def _prefill_from_run_data(self, db, form_id: int, input_data: Dict[str, Any]) -> Dict[str, Any]:
         """Return the subset of run input data matching the form's field names,
         so a human task form is pre-filled with values entered earlier in the run
@@ -1850,12 +1856,12 @@ class WorkflowEngine:
     async def _handle_human_step(self, db, run, instance, step) -> bool:
         """Handle human_task or approval steps - create task and pause workflow"""
         definition = step.definition or {}
-        
+
         # Extract assignment info
         assigned_to_user_id = definition.get("assigned_to_user_id")
         assigned_group_id = definition.get("assigned_group_id")
         form_id = definition.get("form_id")
-        
+
         # Prefill the task form with data accumulated earlier in the run
         # (e.g. an entry-form submission). Explicit per-step task_data wins.
         task_data = dict(definition.get("task_data", {}) or {})
@@ -1863,7 +1869,7 @@ class WorkflowEngine:
             prefill = await self._prefill_from_run_data(db, form_id, run.input_data)
             for key, value in prefill.items():
                 task_data.setdefault(key, value)
-        
+
         # OLA: populate targets from assigned group's config + run priority
         ola_pickup_target = None
         ola_closure_target = None
@@ -1905,12 +1911,12 @@ class WorkflowEngine:
 
         db.add(task)
         await db.flush()
-        
+
         # Mark step instance as completed (but workflow pauses here)
         instance.status = "completed"
         instance.output_data = {"task_id": task.id, "status": "pending_human_action"}
         instance.completed_at = datetime.utcnow()
-        
+
         run.input_data = {**(run.input_data or {}), **instance.output_data}
         # Mark workflow as waiting on human action (resume continues from here)
         run.status = "waiting"
@@ -1938,37 +1944,37 @@ class WorkflowEngine:
             )
 
         await db.commit()
-        
+
         logger.info(f"Created task {task.id} for step {step.id}, workflow paused at human step")
-        
+
         # Return False to pause workflow execution
         return False
-    
+
     async def resume_workflow(self, run_id: int):
         """Resume a paused workflow after task completion (P3.2)."""
         async with async_session_factory() as db:
             stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
             result = await db.execute(stmt)
             run = result.scalar_one_or_none()
-            
+
             if not run or run.status != "waiting":
                 logger.warning(f"Cannot resume workflow run {run_id}: not in waiting state (status={run.status if run else 'None'})")
                 return
-            
+
             # Find the workflow
             workflow_stmt = select(Workflow).where(Workflow.id == run.workflow_id)
             workflow_result = await db.execute(workflow_stmt)
             workflow = workflow_result.scalar_one_or_none()
-            
+
             if not workflow:
                 logger.error(f"Workflow {run.workflow_id} not found for run {run_id}")
                 return
-            
+
             # Get all step instances for this run
             instances_stmt = select(StepInstance).where(StepInstance.workflow_run_id == run_id)
             instances_result = await db.execute(instances_stmt)
             step_instances = instances_result.scalars().all()
-            
+
             # Find the human_task/approval step that's waiting and update its output with task result
             for instance in step_instances:
                 if instance.status == "completed" and instance.output_data.get("status") == "pending_human_action":
@@ -1980,7 +1986,7 @@ class WorkflowEngine:
                     )
                     task_result = await db.execute(task_stmt)
                     task = task_result.scalar_one_or_none()
-                    
+
                     if task:
                         # Update step instance output with task result
                         instance.output_data = {
@@ -1993,17 +1999,17 @@ class WorkflowEngine:
                         # human-task forms can be pre-filled with it too
                         run.input_data = {**(run.input_data or {}), **(task.result_data or {})}
                         logger.info(f"Updated step instance {instance.id} output with task result")
-            
+
             await db.commit()
-            
+
             logger.info(f"Resuming workflow run {run_id} with {len(step_instances)} step instances")
-            
+
             # Re-execute the workflow in the background (engine finding 5:
             # the remaining steps must not run inline in the caller's HTTP
             # request). The run stays "waiting" until _execute_workflow claims
             # it atomically, so two concurrent resumes cannot both run steps.
             self._spawn_run(run_id)
-    
+
     async def _execute_branching(self, db, run, run_id: int, workflow: Workflow, step_instances):
         """Execute a workflow following explicit connections.
 

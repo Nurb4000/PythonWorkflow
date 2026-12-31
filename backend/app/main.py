@@ -6,23 +6,64 @@ import json
 import logging
 import secrets
 import uuid
-from typing import Optional
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import JSONResponse
+from typing import Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from app.middleware.active_tenant import ActiveTenantMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api import (
+    admin,
+    ai,
+    audit,
+    auth,
+    bulk_operations,
+    cmdb,
+    data_export,
+    data_fields,
+    data_query,
+    date_targets,
+    field_library,
+    forms,
+    knowledge_base,
+    ldap,
+    lookup,
+    marketplace,
+    notifications,
+    oidc,
+    portal,
+    privacy,
+    report_dashboards,
+    reports,
+    role_permissions,
+    roles,
+    saml,
+    scheduled_reports,
+    search,
+    services,
+    sql_views,
+    system_settings,
+    tasks,
+    tenancy,
+    webhook_logs,
+    webhooks,
+    where_used,
+    workflow_import_export,
+    workflow_runs,
+    workflows,
+)
 from app.core.config import settings
-from app.core.database import init_db, close_db, async_session_factory, engine, get_db
-from app.api import workflows, workflow_runs, admin, ai, knowledge_base, auth, portal, forms, system_settings, tasks, webhooks, webhook_logs, data_fields, data_query, data_export, sql_views, workflow_import_export, marketplace, cmdb, services, date_targets, field_library, search, bulk_operations, reports, report_dashboards, scheduled_reports, ldap, oidc, saml, lookup, roles, where_used, audit, role_permissions, notifications, tenancy
-from app.api import privacy
-from app.services.scheduler import scheduler_service
+from app.core.database import async_session_factory, close_db, engine, get_db, init_db
+from app.middleware.active_tenant import ActiveTenantMiddleware
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
+from app.services.scheduler import scheduler_service
+
 
 # E2 / N11: Configure logging — stdout with a configurable level (LOG_LEVEL) and
 # JSON format for production (LOG_FORMAT=json), text for development.
@@ -260,7 +301,7 @@ app = FastAPI(
 # `/openapi.json` return 500 and breaks Swagger UI. Tolerate callable schemas here so
 # the spec still generates, then drop the resulting placeholder parameters (they carry
 # no request data worth documenting). Workaround added during the Docker e2e pass.
-from pydantic.json_schema import GenerateJsonSchema as _GenerateJsonSchema
+from pydantic.json_schema import GenerateJsonSchema as _GenerateJsonSchema  # noqa: E402
 
 _app_openapi = app.openapi
 _CALLABLE_MARKER = {"type": "string", "x-openapi-callable": True}
@@ -435,6 +476,7 @@ async def create_default_admin():
     try:
         async with async_session_factory() as db:
             from sqlalchemy import select
+
             from app.models.auth import User
 
             stmt = select(User)
@@ -444,8 +486,9 @@ async def create_default_admin():
             if not users:
                 # No users exist, create default admin
                 import secrets
-                from app.services.auth_service import pwd_context, AuthService
+
                 from app.api.system_settings import set_setting
+                from app.services.auth_service import AuthService, pwd_context
 
                 # Multi-tenancy (§3.1): the first user must belong to a tenant.
                 tenant_id = await AuthService._resolve_default_tenant_id(db)

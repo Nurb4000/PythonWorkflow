@@ -4,25 +4,32 @@ CMDB API endpoints — CI Types, Configuration Items, Relationships.
 import json
 import logging
 import re
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_, update
-from sqlalchemy.orm import selectinload
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.auth import (
+    get_current_admin,
+    get_current_cmdb_manager,
+    get_current_developer,
+)
 from app.core.database import get_db
 from app.models.auth import User
-from app.models.cmdb import CIType, ConfigurationItem, CIRelationship, CIHistory
-from app.api.auth import get_current_developer, get_current_admin, get_current_cmdb_manager
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.models.cmdb import CIHistory, CIRelationship, CIType, ConfigurationItem
 from app.schemas.cmdb import (
-    CITypeCreate, CITypeUpdate, CITypeResponse,
-    CICreate, CIUpdate, CIResponse, CITypeDetailResponse,
-    CIRelationshipCreate, CIRelationshipUpdate, CIRelationshipResponse,
-    CIBulkImportRequest, CIBulkImportRecord,
-    CIHistoryEntry, CMDBStatsResponse,
     ALLOWED_FIELD_TYPES,
+    CIBulkImportRequest,
+    CICreate,
+    CIRelationshipCreate,
+    CIRelationshipUpdate,
+    CITypeCreate,
+    CITypeUpdate,
+    CIUpdate,
 )
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -162,7 +169,7 @@ async def list_ci_types(
     stmt = select(CIType)
     stmt = scope_current_tenant(db, stmt, current_user)
     if not include_inactive:
-        stmt = stmt.where(CIType.is_active == True)
+        stmt = stmt.where(CIType.is_active.is_(True))
     if search:
         pattern = f"%{search}%"
         stmt = stmt.where(or_(CIType.name.ilike(pattern), CIType.key.ilike(pattern)))
@@ -353,7 +360,10 @@ async def _visible_ci_fields(db, user) -> list:
     * non-privileged user with NO row for the table (for example a cmdb_manager
       with no custom roles): ["*"], the legacy default for role-gated pages.
     """
-    from app.services.query_security_service import query_security_service, is_builtin_privileged
+    from app.services.query_security_service import (
+        is_builtin_privileged,
+        query_security_service,
+    )
 
     if is_builtin_privileged(user):
         return ["*"]
@@ -401,7 +411,7 @@ async def list_cis(
 
     conditions = []
     if not include_inactive:
-        conditions.append(ConfigurationItem.is_active == True)
+        conditions.append(ConfigurationItem.is_active.is_(True))
     if type_id is not None:
         conditions.append(ConfigurationItem.type_id == type_id)
     if status is not None:
@@ -422,11 +432,11 @@ async def list_cis(
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
-    
+
     stmt = stmt.offset(offset).limit(page_size)
     result = await db.execute(stmt)
     items = result.scalars().all()
-    
+
     # Apply security filtering (H4 follow-up: empty selected fields fail closed)
     visible_fields = await _visible_ci_fields(db, current_user)
 
@@ -435,7 +445,7 @@ async def list_cis(
         ci_dict = _ci_detail_to_dict(ci)
         _trim_ci_fields(ci_dict, visible_fields)
         filtered_items.append(ci_dict)
-    
+
     return {
         "items": filtered_items,
         "total": total,
@@ -456,7 +466,7 @@ async def create_ci(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new configuration item."""
-    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.id == data.type_id, CIType.is_active == True), current_user)
+    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.id == data.type_id, CIType.is_active.is_(True)), current_user)
     type_result = await db.execute(type_stmt)
     ci_type = type_result.scalar_one_or_none()
     if not ci_type:
@@ -519,7 +529,8 @@ async def export_cis(
     items = result.scalars().all()
 
     if format == "csv":
-        import io, csv
+        import csv
+        import io
         if not items:
             return Response(content="", media_type="text/csv")
 
@@ -568,7 +579,7 @@ async def get_ci(
         raise HTTPException(status_code=404, detail="Configuration item not found")
 
     ci_dict = _ci_detail_to_dict(ci)
-    
+
     # Apply security filtering (H4 follow-up: empty selected fields fail closed)
     visible_fields = await _visible_ci_fields(db, current_user)
     _trim_ci_fields(ci_dict, visible_fields)
@@ -577,7 +588,7 @@ async def get_ci(
         "visible_fields": visible_fields,
         "has_access": True
     }
-    
+
     return ci_dict
 
 
@@ -685,7 +696,7 @@ async def get_ci_relationships(
                 CIRelationship.source_ci_id == item_id,
                 CIRelationship.target_ci_id == item_id,
             ),
-            CIRelationship.is_active == True,
+            CIRelationship.is_active.is_(True),
         )
     ), current_user).options(
         selectinload(CIRelationship.source_ci).selectinload(ConfigurationItem.ci_type),
@@ -754,7 +765,7 @@ async def create_relationship(
         CIRelationship.source_ci_id == data.source_ci_id,
         CIRelationship.target_ci_id == data.target_ci_id,
         CIRelationship.relationship_type == data.relationship_type,
-        CIRelationship.is_active == True,
+        CIRelationship.is_active.is_(True),
     ), current_user)
     if (await db.execute(dup_stmt)).scalar_one_or_none():
         raise HTTPException(status_code=409, detail="This relationship already exists")
@@ -793,7 +804,7 @@ async def update_relationship(
         db,
         select(CIRelationship).where(
             CIRelationship.id == rel_id,
-            CIRelationship.is_active == True,
+            CIRelationship.is_active.is_(True),
         ),
         current_user,
     )
@@ -810,7 +821,7 @@ async def update_relationship(
                 CIRelationship.source_ci_id == rel.source_ci_id,
                 CIRelationship.target_ci_id == rel.target_ci_id,
                 CIRelationship.relationship_type == new_type,
-                CIRelationship.is_active == True,
+                CIRelationship.is_active.is_(True),
                 CIRelationship.id != rel.id,
             ), current_user)
             if (await db.execute(dup_stmt)).scalar_one_or_none():
@@ -860,7 +871,7 @@ async def bulk_import_cis(
     db: AsyncSession = Depends(get_db),
 ):
     """Bulk import configuration items. Supports upsert by key field."""
-    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.key == data.type_key, CIType.is_active == True), current_user)
+    type_stmt = scope_current_tenant(db, select(CIType).where(CIType.key == data.type_key, CIType.is_active.is_(True)), current_user)
     type_result = await db.execute(type_stmt)
     ci_type = type_result.scalar_one_or_none()
     if not ci_type:
@@ -1047,7 +1058,7 @@ async def _trigger_cmdb_webhook(db: AsyncSession, event_type: str, ci: Configura
         webhook_workflow_id = int(setting.value)
 
         # Verify workflow exists
-        wf_stmt = select(Workflow).where(Workflow.id == webhook_workflow_id, Workflow.is_active == True)
+        wf_stmt = select(Workflow).where(Workflow.id == webhook_workflow_id, Workflow.is_active.is_(True))
         wf_result = await db.execute(wf_stmt)
         if not wf_result.scalar_one_or_none():
             return
@@ -1154,13 +1165,13 @@ async def get_cmdb_stats(
     from datetime import timedelta
 
     tid = current_tenant_id(current_user)
-    types_q = select(func.count(CIType.id)).where(CIType.is_active == True)
+    types_q = select(func.count(CIType.id)).where(CIType.is_active.is_(True))
     items_q = select(func.count(ConfigurationItem.id))
     status_q = select(ConfigurationItem.status, func.count(ConfigurationItem.id).label("cnt"))
     type_q = select(
         CIType.id, CIType.name, CIType.icon,
         func.count(ConfigurationItem.id).label("cnt")
-    ).outerjoin(ConfigurationItem, ConfigurationItem.type_id == CIType.id).where(CIType.is_active == True)
+    ).outerjoin(ConfigurationItem, ConfigurationItem.type_id == CIType.id).where(CIType.is_active.is_(True))
     history_q = select(func.count(CIHistory.id)).where(CIHistory.changed_at >= func.now() - timedelta(days=days))
     if tid is not None:
         types_q = types_q.where(CIType.tenant_id == tid)

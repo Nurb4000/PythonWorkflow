@@ -74,7 +74,7 @@ async def list_tenants(
     """List all tenants (admin-only provisioning view)."""
     stmt = select(Tenant)
     if not include_inactive:
-        stmt = stmt.where(Tenant.is_active == True)
+        stmt = stmt.where(Tenant.is_active.is_(True))
     stmt = stmt.order_by(Tenant.name.asc()).limit(limit)
     result = await db.execute(stmt)
     tenants = result.scalars().all()

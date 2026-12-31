@@ -4,17 +4,25 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import Column, Table, and_, text as sa_text
+from sqlalchemy import and_
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql import select, func
+from sqlalchemy.sql import func, select
 
-from app.models.auth import User, Group, AuditLog
-from app.models.schemas import Workflow, WorkflowStep, WorkflowRun, StepInstance, Task, Schedule
-from app.models.forms import Form, FormSubmission, FormTemplate
+from app.models.auth import AuditLog, Group, User
+from app.models.cmdb import CIHistory, CIRelationship, CIType, ConfigurationItem
 from app.models.custom_fields import CustomFieldDefinition
 from app.models.email_trigger import EmailProcessingLog
+from app.models.forms import Form, FormSubmission, FormTemplate
 from app.models.marketplace import MarketplaceItem, SavedNodeTemplate
-from app.models.cmdb import CIType, ConfigurationItem, CIRelationship, CIHistory
+from app.models.schemas import (
+    Schedule,
+    StepInstance,
+    Task,
+    Workflow,
+    WorkflowRun,
+    WorkflowStep,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +194,7 @@ async def list_tables_with_fields(db: AsyncSession) -> List[Dict[str, Any]]:
         try:
             stmt = select(CustomFieldDefinition).where(
                 CustomFieldDefinition.target_table == table_name,
-                CustomFieldDefinition.is_active == True
+                CustomFieldDefinition.is_active.is_(True)
             )
             cf_result = await db.execute(stmt)
             custom_fields = cf_result.scalars().all()
@@ -389,7 +397,6 @@ def _build_relationship_filter(
     current_model = base_model
 
     for rel in rel_chain[:-1]:
-        target_table = rel["target_table"]
         fk_key = (current_table, rel.get("fk_column"))
         if fk_key not in FK_LOOKUP:
             return None
@@ -402,7 +409,6 @@ def _build_relationship_filter(
 
     # Last hop
     last_rel = rel_chain[-1]
-    target_table = last_rel["target_table"]
     fk_key = (current_table, last_rel.get("fk_column"))
     if fk_key not in FK_LOOKUP:
         return None
@@ -422,7 +428,6 @@ def _build_relationship_filter(
 
     # Walk the chain to build the join path
     sub_stmt = select(getattr(current_model, "id"))
-    join_models = []
 
     # Build joins from base to current
     walk_table = base_table
@@ -572,11 +577,11 @@ async def _install_tenant_views(db: AsyncSession, tenant_id: int) -> None:
     tid = int(tenant_id)
     for table_name, (model, _display) in QUERYABLE_TABLES.items():
         if hasattr(model, "tenant_id"):
-            body = f'SELECT * FROM public."{table_name}" WHERE tenant_id = {tid}'
+            body = f'SELECT * FROM public."{table_name}" WHERE tenant_id = {tid}'  # nosec B608 - static table list and int tenant id
         elif hasattr(model, "user_id"):
             # audit_logs: scope through the owning user's tenant.
             body = (
-                f'SELECT a.* FROM public."{table_name}" a WHERE a.user_id IN '
+                f'SELECT a.* FROM public."{table_name}" a WHERE a.user_id IN '  # nosec B608 - static table list and int tenant id
                 f'(SELECT id FROM public."users" WHERE tenant_id = {tid})'
             )
         else:

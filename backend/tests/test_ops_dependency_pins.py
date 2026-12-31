@@ -46,6 +46,7 @@ def test_runtime_requirements_have_fixed_security_pins():
     assert "python-jose" not in pins
     assert "python-jose[cryptography]" not in pins
     assert pins["ldap3"] == ("==", "2.9.1")
+    assert pins["defusedxml"] == ("==", "0.7.1")
     assert pins["redis"] == ("==", "5.3.1")
 
 

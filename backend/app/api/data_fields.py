@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
-from typing import Optional, List
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_developer
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.custom_fields import CustomFieldDefinition
-from app.api.auth import get_current_developer
 from app.services.data_query_service import ALLOWED_FIELD_TYPES, QUERYABLE_TABLES
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -188,7 +189,7 @@ async def update_field(
                 raise HTTPException(status_code=400, detail="Select fields must have at least one option")
         elif cf.field_type == "relationship":
             if config.get("target_table") and config["target_table"] not in QUERYABLE_TABLES:
-                raise HTTPException(status_code=400, detail=f"Invalid relationship target table")
+                raise HTTPException(status_code=400, detail="Invalid relationship target table")
         cf.config = config
 
     for attr in ["label", "field_key", "target_table", "scope", "scope_id", "is_required", "is_active"]:

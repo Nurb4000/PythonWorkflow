@@ -1,47 +1,43 @@
 """
 Settings API endpoints for system configuration
 """
-import logging
-import os
 import email
 import json
+import json as _json
+import logging
+import os
+from typing import Optional
 
-logger = logging.getLogger(__name__)
-
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File as FileParam, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import File as FileParam
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
+
+from app.api.auth import get_current_admin, get_current_user, has_role
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.system_settings import SystemSetting
-from app.api.auth import get_current_user, get_current_admin, has_role
-from app.services.upload_validation import validate_upload, UploadValidationError
+from app.services.password_policy import (
+    default_password_policy,
+    save_password_policy,
+)
+from app.services.upload_validation import UploadValidationError, validate_upload
+from app.utils.secret_encryption import (
+    EXTERNAL_SECRET_KEYS,
+    SECRET_SETTING_KEYS,
+    encrypt_secret,
+    get_external_secret,
+    resolve_secret,
+)
+
+logger = logging.getLogger(__name__)
 
 # Maximum size of an uploaded branding logo (second review security item: the
 # upload had no size or content check and accepted SVG, which can carry script).
 MAX_BRANDING_LOGO_BYTES = 2 * 1024 * 1024
 _BRANDING_LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
-from app.utils.secret_encryption import (
-    EXTERNAL_SECRET_KEYS,
-    SECRET_SETTING_KEYS,
-    decrypt_secret,
-    encrypt_secret,
-    get_external_secret,
-    resolve_secret,
-)
-from app.services.password_policy import (
-    default_password_policy,
-    normalize_policy,
-    load_password_policy,
-    save_password_policy,
-    POLICY_STORAGE_KEY,
-)
-# NOTE: use the real application config singleton. This module previously
-# defined its own in-memory Settings class whose values nothing ever read —
-# saving email/LLM settings appeared to work but silently went nowhere.
-from app.core.config import settings
 
 router = APIRouter()
 
@@ -886,8 +882,6 @@ DEFAULT_PRIORITY_MATRIX = {
     "factors": ["urgency", "impact"],
 }
 
-
-import json as _json
 
 
 @router.get("/settings/priority-matrix")

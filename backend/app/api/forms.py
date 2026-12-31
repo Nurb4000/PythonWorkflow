@@ -3,19 +3,20 @@ Form API endpoints
 """
 import os
 import uuid
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File as FileParam
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi import File as FileParam
 from fastapi.responses import FileResponse
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_
-from typing import Optional, List, Dict, Any
+
+from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
-from app.services.form_service import form_service
-from app.services.auth_service import auth_service
 from app.models.auth import User
-from app.models.forms import Form, FormUpload
+from app.models.forms import FormUpload
 from app.models.schemas import Task, WorkflowRun
-from app.api.auth import get_current_user, get_current_developer, has_role
+from app.services.form_service import form_service
 from app.services.tenant_scoping import resolve_creation_tenant_id
 
 router = APIRouter()
@@ -94,7 +95,10 @@ async def upload_form_file(
                 detail=f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit",
             )
         # M1 fix: enforce extension allowlist + magic-byte verification.
-        from app.services.upload_validation import validate_upload, UploadValidationError
+        from app.services.upload_validation import (
+            UploadValidationError,
+            validate_upload,
+        )
         try:
             filename = os.path.basename(file.filename or "")
             validate_upload(filename, content)
@@ -162,11 +166,11 @@ async def create_form(
     try:
         import json
         schema_data = json.loads(schema) if schema else {}
-        
+
         form = await form_service.create_form(
             db, name, description, schema_data, current_user.id, environment
         )
-        
+
         return {
             "id": form.id,
             "name": form.name,
@@ -193,12 +197,12 @@ async def list_forms(
     """List forms accessible to user with security filtering."""
     try:
         from app.services.query_security_service import query_security_service
-        
+
         # Check if user has access to forms table
         has_access = await query_security_service.validate_query_access(
             db, current_user, "forms", "view"
         )
-        
+
         if not has_access:
             return {
                 "items": [],
@@ -208,9 +212,9 @@ async def list_forms(
                 "pages": 0,
                 "_security": {"access_denied": True}
             }
-        
+
         result = await form_service.list_forms(db, current_user, environment, include_inactive, page, page_size)
-        
+
         return {
             "items": [
                 {
@@ -244,7 +248,7 @@ async def list_templates(
     """List form templates"""
     try:
         templates = await form_service.list_templates(db, category)
-        
+
         return [
             {
                 "id": t.id,
@@ -267,19 +271,22 @@ async def get_form(
 ):
     """Get form details with security filtering"""
     try:
-        from app.services.query_security_service import query_security_service, is_builtin_privileged
+        from app.services.query_security_service import (
+            is_builtin_privileged,
+            query_security_service,
+        )
 
         form = await form_service.get_form(db, form_id)
         if not form:
             raise HTTPException(status_code=404, detail="Form not found")
-        
+
         # Check if user can view this form
         has_access = await query_security_service.validate_query_access(
             db, current_user, "forms", "view"
         )
         if not has_access:
             raise HTTPException(status_code=403, detail="Access denied to this form")
-        
+
         # Get visible and editable fields for this user.
         # H4 follow-up: built-in admin/developer see/edit every field. Other users
         # fail closed: an empty selection ([] from a permission row) hides every
@@ -294,13 +301,13 @@ async def get_form(
             editable_fields = await query_security_service.get_editable_fields(
                 db, current_user, "forms"
             )
-        
+
         # Filter schema fields based on permissions
         schema = form.schema_json or {}
         if schema and "properties" in schema:
             properties = schema["properties"]
             filtered_properties = {}
-            
+
             for field_name, field_def in properties.items():
                 # H4 follow-up: fail closed when no fields are visible ([] must
                 # not mean "all fields"). ["*"] means all fields.
@@ -314,9 +321,9 @@ async def get_form(
                     "is_editable": editable_fields == ["*"] or field_name in editable_fields
                 }
                 filtered_properties[field_name] = field_copy
-            
+
             schema["properties"] = filtered_properties
-        
+
         return {
             "id": form.id,
             "name": form.name,
@@ -350,8 +357,9 @@ async def get_form_reference_options(
     referenced column are returned; unknown tables or columns are skipped.
     """
     from sqlalchemy import Integer, String, Text
-    from app.services.data_query_service import QUERYABLE_TABLES
+
     from app.models.services import Service
+    from app.services.data_query_service import QUERYABLE_TABLES
     from app.services.tenant_scoping import current_tenant_id
 
     # Services are not in the Data Explorer registry, but demo/entry forms use
@@ -493,9 +501,9 @@ async def update_form(
             kwargs["is_published"] = is_published
         if environment:
             kwargs["environment"] = environment
-        
+
         form = await form_service.update_form(db, form_id, **kwargs)
-        
+
         return {
             "id": form.id,
             "name": form.name,
@@ -531,18 +539,19 @@ async def submit_form(
     """Submit data to a form"""
     try:
         # Process lookup fields before submission
-        from app.models.forms import Form
         from sqlalchemy import select
-        
-        form_stmt = select(Form).where(Form.id == form_id, Form.is_active == True)
+
+        from app.models.forms import Form
+
+        form_stmt = select(Form).where(Form.id == form_id, Form.is_active.is_(True))
         form_result = await db.execute(form_stmt)
         form = form_result.scalar_one_or_none()
-        
+
         if form and form.schema_json:
             import json
             schema = json.loads(form.schema_json) if isinstance(form.schema_json, str) else form.schema_json
             properties = schema.get("properties", {})
-            
+
             # Check for lookup fields and resolve them
             from app.services.lookup_service import lookup_service
             for field_name, field_def in properties.items():
@@ -550,14 +559,14 @@ async def submit_form(
                     lookup_value = data.get(field_name)
                     if lookup_value:
                         lookup_result = await lookup_service.perform_lookup(
-                            db, 
-                            field_def["lookup_config"], 
+                            db,
+                            field_def["lookup_config"],
                             lookup_value
                         )
                         if lookup_result:
                             # Replace lookup field value with selected item ID
                             data[field_name] = str(lookup_result.get('id', lookup_value))
-                            
+
                             # Auto-fill related fields if configured
                             if field_def["lookup_config"].get("auto_fill"):
                                 result_fields = field_def["lookup_config"].get("result_fields", [])
@@ -567,9 +576,9 @@ async def submit_form(
                                     # by the form renderer (all fields start as "").
                                     if rf in extracted and not data.get(rf):
                                         data[rf] = extracted[rf]
-        
+
         submission = await form_service.submit_form(db, form_id, data, current_user.id)
-        
+
         return {
             "id": submission.id,
             "form_id": submission.form_id,
@@ -594,9 +603,9 @@ async def get_form_submissions(
     try:
         # Users can only see their own submissions unless admin
         user_id = current_user.id if not has_role(current_user, "admin") else None
-        
+
         submissions = await form_service.get_submissions(db, form_id, user_id, limit)
-        
+
         return [
             {
                 "id": s.id,
@@ -622,10 +631,10 @@ async def update_submission_status(
     """Update submission status (admin/staff only)"""
     if current_user.role not in ["admin", "staff"]:
         raise HTTPException(status_code=403, detail="Admin or staff access required")
-    
+
     try:
         submission = await form_service.update_submission_status(db, submission_id, status)
-        
+
         return {
             "id": submission.id,
             "status": submission.status
@@ -647,7 +656,7 @@ async def save_as_template(
     """Save a form as a template (admin/developer only)"""
     try:
         template = await form_service.save_as_template(db, form_id, template_name, category)
-        
+
         return {
             "id": template.id,
             "name": template.name,

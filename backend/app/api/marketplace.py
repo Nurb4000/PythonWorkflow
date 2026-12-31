@@ -1,20 +1,20 @@
 """
 Marketplace API — browse, publish, and manage workflow packages and node templates.
 """
-import json
+from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select as sa_select
-from typing import List, Optional
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
-from app.api.auth import get_current_user, get_current_developer, get_current_admin, has_role
 from app.services.marketplace_service import marketplace_service
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -425,7 +425,7 @@ async def export_marketplace(
     db: AsyncSession = Depends(get_db),
 ):
     """Export marketplace items as JSON for backup/restore."""
-    stmt = sa_select(MarketplaceItem).where(MarketplaceItem.is_active == True)
+    stmt = sa_select(MarketplaceItem).where(MarketplaceItem.is_active.is_(True))
     stmt = scope_current_tenant(db, stmt, current_user)
     if item_type:
         stmt = stmt.where(MarketplaceItem.item_type == item_type)
@@ -491,7 +491,7 @@ async def restore_marketplace(
             check_stmt = sa_select(MarketplaceItem).where(
                 MarketplaceItem.name == item_data.name,
                 MarketplaceItem.item_type == item_data.item_type,
-                MarketplaceItem.is_active == True,
+                MarketplaceItem.is_active.is_(True),
             )
             check_stmt = scope_current_tenant(db, check_stmt, current_user)
             check_result = await db.execute(check_stmt)

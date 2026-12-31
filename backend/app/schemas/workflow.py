@@ -2,10 +2,11 @@
 Pydantic schemas for request/response validation
 """
 import json
-from enum import Enum
-from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
 from datetime import datetime
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
 
 
 # L4: Centralized status enums to replace hardcoded strings
@@ -152,7 +153,6 @@ class WorkflowRunCreate(BaseModel):
         if self.input_data:
             payload_size = len(json.dumps(self.input_data))
             if payload_size > MAX_RUN_INPUT_BYTES:
-                from pydantic import ValidationError
                 raise ValueError(
                     f"input_data exceeds {MAX_RUN_INPUT_BYTES} bytes "
                     f"(actual: {payload_size})"

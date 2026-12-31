@@ -6,31 +6,29 @@ for {Rule####} tags to determine which workflow to trigger. Saves attachments
 to disk and passes file paths into workflow input data. Moves processed emails
 to the configured trash folder.
 """
-import imaplib
 import email
+import imaplib
 import logging
 import os
 import re
 from email.header import decode_header
-from typing import Dict, Any, Optional, List, Tuple
-from datetime import datetime
+from typing import Any, Dict, Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session_factory
 from app.models.email_trigger import EmailProcessingLog
-from app.models.schemas import Workflow, WorkflowRun
+from app.models.schemas import Workflow
 from app.models.system_settings import SystemSetting
+from app.services.email_service import notify_admin
+from app.services.scheduler import scheduler_service
 from app.utils.secret_encryption import (
     EXTERNAL_SECRET_KEYS,
     SECRET_SETTING_KEYS,
-    decrypt_secret,
     get_external_secret,
     resolve_secret,
 )
-from app.services.scheduler import scheduler_service
-from app.services.email_service import notify_admin
 
 logger = logging.getLogger(__name__)
 
@@ -192,18 +190,15 @@ class EmailMonitorService:
             )
 
             workflow_id = None
-            triggered_by = "email"
             error_msg = ""
 
             if rule_match:
                 workflow_id = int(rule_match)
-                triggered_by = "email_rule"
             else:
                 default_wf = self._get_setting("imap_default_workflow_id", "").strip()
                 if default_wf:
                     try:
                         workflow_id = int(default_wf)
-                        triggered_by = "email_default"
                     except ValueError:
                         error_msg = f"Invalid default workflow ID: {default_wf}"
 
@@ -231,7 +226,7 @@ class EmailMonitorService:
                 # Verify workflow exists and is active
                 if workflow_id:
                     stmt = select(Workflow).where(
-                        Workflow.id == workflow_id, Workflow.is_active == True
+                        Workflow.id == workflow_id, Workflow.is_active.is_(True)
                     )
                     result = await db.execute(stmt)
                     wf = result.scalar_one_or_none()

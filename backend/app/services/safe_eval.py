@@ -17,7 +17,6 @@ from __future__ import annotations
 import ast
 from typing import Any, Dict
 
-
 # ---------------------------------------------------------------------------
 # Re-export the proxy machinery from step_executors so that attribute access
 # on values retrieved from ``data`` is gated.
@@ -25,7 +24,7 @@ from typing import Any, Dict
 
 def _get_proxy_module():
     """Lazy import to avoid circular dependencies."""
-    from app.services.step_executors import _wrap, _unwrap, _RestrictedProxy
+    from app.services.step_executors import _RestrictedProxy, _unwrap, _wrap
     return _wrap, _unwrap, _RestrictedProxy
 
 

@@ -14,9 +14,9 @@ plus a count helper used by the CSV export endpoint to report a correct total.
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from sqlalchemy import func, select
+
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import or_
 
 logger = logging.getLogger(__name__)
 

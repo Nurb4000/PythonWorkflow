@@ -19,8 +19,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user, has_role
+from app.api.system_settings import get_setting, set_setting
 from app.core.database import get_db
-from app.services.tenant_scoping import scope_current_tenant
 from app.models.auth import User
 from app.models.schemas import Notification
 from app.services.notification_channels import (
@@ -32,7 +32,7 @@ from app.services.notification_service import (
     ROUTING_SETTING_KEY,
     unread_count,
 )
-from app.api.system_settings import get_setting, set_setting
+from app.services.tenant_scoping import scope_current_tenant
 
 router = APIRouter()
 

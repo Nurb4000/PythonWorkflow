@@ -5,8 +5,10 @@ Supports llama.cpp (local), OpenAI, and Anthropic Claude (cloud) providers.
 import json
 import logging
 from contextvars import ContextVar
-from typing import Dict, Any, Optional, List
+from typing import Any, Dict, List, Optional
+
 import httpx
+
 from app.api.system_settings import settings as system_settings
 from app.core.config import resolve_project_root
 

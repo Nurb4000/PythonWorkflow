@@ -2,16 +2,17 @@
 Step executors for different workflow step types
 """
 import asyncio
-import functools
 import logging
 import multiprocessing as mp
 import re
 import resource
-from typing import Dict, Any, Optional, List, NamedTuple
-import httpx
 from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, NamedTuple, Optional, Set
+
+import httpx
+from sqlalchemy import func, select
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import text as sa_text, select, func
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ async def _resolve_effective_run_user(db, run):
     if db is None or run is None:
         return None
     from sqlalchemy.orm import selectinload
+
     from app.models.auth import User
     from app.models.schemas import Workflow
 
@@ -87,9 +89,9 @@ def _is_safe_url(url: str, allow_loopback: bool = False) -> bool:
         url: The URL to check
         allow_loopback: If True, allow localhost/loopback URLs (for tests)
     """
-    from urllib.parse import urlparse
     import ipaddress
     import socket
+    from urllib.parse import urlparse
 
     parsed = urlparse(url)
     host = parsed.hostname
@@ -150,9 +152,9 @@ def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarge
 
     Raises ValueError when the URL is blocked, invalid or cannot be resolved.
     """
-    from urllib.parse import urlsplit, urlunsplit
     import ipaddress
     import socket
+    from urllib.parse import urlsplit, urlunsplit
 
     try:
         parsed = urlsplit(url)
@@ -253,7 +255,6 @@ def _prepare_pinned_request(
 
 def _is_private_ip(ip) -> bool:
     """Return True if the IP falls in a private, loopback, link-local, or reserved range."""
-    import ipaddress
     if ip.is_loopback:
         return True
     if ip.is_private:
@@ -374,7 +375,7 @@ def _next_cron_occurrence(expression: str, now: datetime) -> datetime:
     (not ``*``) either may match; otherwise each restricted field must match.
     Raises ValueError for a bad expression or when no match exists within 8 years.
     """
-    from datetime import date, time as dtime
+    from datetime import time as dtime
     parts = (expression or "").split()
     if len(parts) != 5:
         raise ValueError(
@@ -464,7 +465,7 @@ class APICallExecutor(BaseExecutor):
         # on-failure routes and try_catch can handle it. Set fail_on_error=false
         # in the step definition to keep the old "always success" behaviour.
         fail_on_error = step_definition.get("fail_on_error", True)
-        
+
         # Merge input data into request
         if "$input" in headers:
             headers.update(input_data)
@@ -563,12 +564,12 @@ class APICallExecutor(BaseExecutor):
 
 class DatabaseQueryExecutor(BaseExecutor):
     """Execute parameterized database queries safely (P2.2).
-    
+
     Supports: select, insert, update, delete, upsert.
     All user input is parameterized — never string-interpolated into SQL.
     Also supports visual_query format from the QueryBuilder component.
     """
-    
+
     ALLOWED_QUERY_TYPES = {"select", "insert", "update", "delete", "upsert"}
     # Second review engine item 6: cap rows returned by a SELECT step.
     MAX_SELECT_ROWS = 1000
@@ -642,7 +643,7 @@ class DatabaseQueryExecutor(BaseExecutor):
         elif isinstance(value, list):
             return [self._interpolate_value(item, input_data) for item in value]
         return value
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         # Check for visual_query format from QueryBuilder
         visual_query = step_definition.get("visual_query")
@@ -665,12 +666,12 @@ class DatabaseQueryExecutor(BaseExecutor):
                 )
                 result["row_count"] = len(result["rows"])
             return result
-        
+
         query_type = step_definition.get("type", "select").lower()
-        
+
         if query_type not in self.ALLOWED_QUERY_TYPES:
             raise ValueError(f"Unsupported query type: {query_type}. Allowed: {self.ALLOWED_QUERY_TYPES}")
-        
+
         table = step_definition.get("table")
         if not table:
             raise ValueError("Database query requires a 'table' name")
@@ -692,26 +693,26 @@ class DatabaseQueryExecutor(BaseExecutor):
         run_user = await self._run_user_for_query(db, input_data, table, action)
         if action in ("edit", "delete") and data is not None:
             await self._validate_editable_fields(db, run_user, table, data)
-        
+
         # Build parameterized query (simulated for now — real impl would use asyncpg)
         param_idx = 1
-        
+
         def next_param():
             nonlocal param_idx
             p = f"${param_idx}"
             param_idx += 1
             return p
-        
+
         if query_type == "select":
             columns = step_definition.get("columns", "*")
             if columns == "*":
-                sql = f"SELECT * FROM {table}"
+                sql = f"SELECT * FROM {table}"  # nosec B608 - table validated by _validate_identifier
             else:
                 # Validate column names
                 col_list = [c.strip() for c in str(columns).split(",")]
                 for col in col_list:
                     self._validate_identifier(col, "column name")
-                sql = f"SELECT {', '.join(col_list)} FROM {table}"
+                sql = f"SELECT {', '.join(col_list)} FROM {table}"  # nosec B608 - identifiers validated
 
             if conditions:
                 self._validate_keys(conditions, "conditions", "SELECT")
@@ -722,16 +723,16 @@ class DatabaseQueryExecutor(BaseExecutor):
                 params = list(conditions.values())
             else:
                 params = []
-        
+
         elif query_type == "insert":
             if not data or not isinstance(data, dict):
                 raise ValueError("INSERT requires 'data' as a dict")
             self._validate_keys(data, "data", "INSERT")
             columns = list(data.keys())
             placeholders = ", ".join(next_param() for _ in columns)
-            sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
+            sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"  # nosec B608 - identifiers validated, values bound
             params = list(data.values())
-        
+
         elif query_type == "update":
             if not data or not isinstance(data, dict):
                 raise ValueError("UPDATE requires 'data' as a dict")
@@ -746,9 +747,9 @@ class DatabaseQueryExecutor(BaseExecutor):
             where_parts = []
             for k in conditions.keys():
                 where_parts.append(f"{k} = {next_param()}")
-            sql = f"UPDATE {table} SET {', '.join(set_parts)} WHERE {' AND '.join(where_parts)}"
+            sql = f"UPDATE {table} SET {', '.join(set_parts)} WHERE {' AND '.join(where_parts)}"  # nosec B608 - identifiers validated, values bound
             params = list(data.values()) + list(conditions.values())
-        
+
         elif query_type == "delete":
             if not conditions or not isinstance(conditions, dict):
                 raise ValueError("DELETE requires 'conditions' as a dict")
@@ -756,9 +757,9 @@ class DatabaseQueryExecutor(BaseExecutor):
             where_parts = []
             for k in conditions.keys():
                 where_parts.append(f"{k} = {next_param()}")
-            sql = f"DELETE FROM {table} WHERE {' AND '.join(where_parts)}"
+            sql = f"DELETE FROM {table} WHERE {' AND '.join(where_parts)}"  # nosec B608 - identifiers validated, values bound
             params = list(conditions.values())
-        
+
         elif query_type == "upsert":
             # Simplified upsert: try insert, catch unique violation and update
             if not data or not isinstance(data, dict):
@@ -767,7 +768,7 @@ class DatabaseQueryExecutor(BaseExecutor):
             columns = list(data.keys())
             placeholders = ", ".join(next_param() for _ in columns)
             set_clauses = ", ".join(f"{col} = EXCLUDED.{col}" for col in columns)
-            sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders}) ON CONFLICT DO UPDATE SET {set_clauses}"
+            sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders}) ON CONFLICT DO UPDATE SET {set_clauses}"  # nosec B608 - identifiers validated, values bound
             params = list(data.values())
 
         # M14 fix: actually execute the parameterized query instead of returning
@@ -799,7 +800,9 @@ class DatabaseQueryExecutor(BaseExecutor):
                 truncated = len(fetched) > self.MAX_SELECT_ROWS
                 rows = [dict(r) for r in fetched[: self.MAX_SELECT_ROWS]]
                 if run_user is not None:
-                    from app.services.query_security_service import query_security_service
+                    from app.services.query_security_service import (
+                        query_security_service,
+                    )
                     rows = await query_security_service.filter_query_results(
                         db, run_user, table, rows, "view"
                     )
@@ -871,19 +874,19 @@ class DatabaseQueryExecutor(BaseExecutor):
 
 class EmailExecutor(BaseExecutor):
     """Send email notifications via SMTP (P2.1)."""
-    
+
     def _interpolate(self, value: str, input_data: Dict[str, Any]) -> str:
         """Replace $input.field references with actual values from input_data."""
         if not isinstance(value, str) or "$input." not in value:
             return str(value)
-        
+
         import re
         def replace_match(match):
             field = match.group(1)
             return str(input_data.get(field, match.group(0)))
-        
+
         return re.sub(r'\$input\.(\w+)', replace_match, value)
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         to = self._interpolate(step_definition.get("to", ""), input_data)
         subject = self._interpolate(step_definition.get("subject", ""), input_data)
@@ -908,7 +911,7 @@ class EmailExecutor(BaseExecutor):
 
 class ConditionExecutor(BaseExecutor):
     """Evaluate conditions for branching"""
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         routes = step_definition.get("routes")
         expression = "True"
@@ -918,7 +921,7 @@ class ConditionExecutor(BaseExecutor):
             expression = (step_definition.get("expression") or "").strip() or "True"
 
         # C2 fix: use shared AST-based safe evaluator instead of raw eval
-        from app.services.safe_eval import safe_eval, SafeEvalError
+        from app.services.safe_eval import SafeEvalError, safe_eval
         try:
             result = safe_eval(expression, input_data)
             return {
@@ -938,15 +941,15 @@ class ConditionExecutor(BaseExecutor):
 
 class DelayExecutor(BaseExecutor):
     """Add a delay/sleep"""
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         # Engine item 12: numeric strings (templated input) now work, invalid
         # or oversized delays raise ValueError instead of TypeError/sleeping forever.
         seconds = _coerce_delay_seconds(step_definition.get("seconds", 0))
-        
+
         if seconds > 0:
             await asyncio.sleep(seconds)
-        
+
         return {
             "delayed_by": seconds,
             "executed_at": datetime.utcnow().isoformat()
@@ -955,19 +958,19 @@ class DelayExecutor(BaseExecutor):
 
 class FormExecutor(BaseExecutor):
     """Handle form collection steps (P2.3).
-    
+
     Pulls the latest submission data for a form into the step output.
     If no submission exists, creates a new one from input_data.
     """
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         form_id = step_definition.get("form_id")
         if not form_id:
             raise ValueError("Form step requires a 'form_id'")
 
         # Try to get existing submission for this form
-        from app.services.form_service import form_service
         from app.core.database import async_session_factory
+        from app.services.form_service import form_service
 
         # Engine item 7: only reuse a submission created by THIS workflow run.
         # Before, get_submissions(limit=1) picked the newest submission of the
@@ -1054,10 +1057,10 @@ class FormExecutor(BaseExecutor):
 
 class WebhookExecutor(BaseExecutor):
     """Handle webhook callbacks (P2.4).
-    
+
     Makes an HTTP POST request to the configured URL with the input data as JSON.
     """
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         url = step_definition.get("url")
         if not url:
@@ -1085,7 +1088,7 @@ class WebhookExecutor(BaseExecutor):
                     headers=request_headers,
                     extensions=target.extensions,
                 )
-                
+
                 return {
                     "status_code": response.status_code,
                     "headers": dict(response.headers),
@@ -1476,8 +1479,6 @@ def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str,
     runaway step cannot exhaust host resources. See findings/PythonWorkflow-Findings.md #1.
     """
     import os as _os
-    import time as _t
-    import sys as _s
     import pickle as _pickle
 
     def _d(msg):
@@ -1660,7 +1661,7 @@ class CustomCodeExecutor(BaseExecutor):
             "FloatingPointError": FloatingPointError,
         }
 
-        exec(code, {"__builtins__": safe_builtins}, local_vars)
+        exec(code, {"__builtins__": safe_builtins}, local_vars)  # nosec B102 - deliberate sandbox-executed AST-validated user code
 
         # Unwrap output values before returning
         return {k: _unwrap(v) for k, v in (output_dict or {}).items()}
@@ -1678,11 +1679,10 @@ class CustomCodeExecutor(BaseExecutor):
         # blocking Process.join(timeout) runs in a thread-pool worker.
         def _run_blocking():
             import os as _os
-            import sys as _sys
-            import time as _t
-            import uuid as _uuid
             import pickle as _pickle
             import tempfile as _tempfile
+            import time as _t
+            import uuid as _uuid
             # Engine item 10: never fork the multi-threaded parent process.
             ctx = _custom_code_context()
             # Unique temp file for this step's result. The child writes it as soon
@@ -1700,7 +1700,8 @@ class CustomCodeExecutor(BaseExecutor):
 
             def _load_record():
                 with open(result_path, "rb") as _f:
-                    return _pickle.load(_f)
+                    # reads the pickled result written by this process's own child
+                    return _pickle.load(_f)  # nosec B301 - trusted own-child output file
 
             _deadline = _t.monotonic() + timeout + 2.0
             record = None
@@ -1733,9 +1734,9 @@ class CustomCodeExecutor(BaseExecutor):
                     try:
                         with open(f"/proc/{proc.pid}/status") as _sf:
                             _cstate = next(
-                                (l.split(None, 1)[1].strip()
-                                 for l in _sf.read().splitlines()
-                                 if l.startswith("State:")), "?"
+                                (line.split(None, 1)[1].strip()
+                                 for line in _sf.read().splitlines()
+                                 if line.startswith("State:")), "?"
                             )
                     except Exception:
                         pass
@@ -1789,7 +1790,7 @@ class CustomCodeExecutor(BaseExecutor):
 
 class CalculationExecutor(BaseExecutor):
     """Safe calculation executor using condition machinery (P5.1).
-    
+
     Reuses the strict eval from P1 with a safe namespace.
     Expression is evaluated against `data` (step input).
 
@@ -1798,14 +1799,14 @@ class CalculationExecutor(BaseExecutor):
     datetime string and a ``DateTarget`` record is created so that
     calendar-based deadlines can be tracked independently of SLA/OLA.
     """
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         expression = step_definition.get("expression", "")
         if not expression:
             raise ValueError("Calculation step requires an 'expression'")
 
         # C2 fix: use shared AST-based safe evaluator instead of raw eval
-        from app.services.safe_eval import safe_eval, SafeEvalError
+        from app.services.safe_eval import SafeEvalError, safe_eval
         try:
             result = safe_eval(expression, input_data)
         except SafeEvalError as e:
@@ -2363,11 +2364,11 @@ class ReportExecutor(BaseExecutor):
 
 class ReadonlyFormExecutor(BaseExecutor):
     """Render read-only form (P5.3)."""
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         form_id = step_definition.get("form_id")
         title = step_definition.get("title", "Form")
-        
+
         return {
             "form_id": form_id,
             "title": title,
@@ -2378,19 +2379,19 @@ class ReadonlyFormExecutor(BaseExecutor):
 
 class AIConditionExecutor(BaseExecutor):
     """AI-generated condition node (P5.2).
-    
+
     Uses the AI service to generate a condition expression based on user description.
     Falls back to a default expression if AI generation fails.
     """
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         description = step_definition.get("description", "")
         fallback_expression = step_definition.get("fallback_expression", "True")
-        
+
         if not description:
             # No description, use fallback
             return await self._evaluate_expression(fallback_expression, input_data)
-        
+
         try:
             # Try to use AI service to generate expression
             from app.services.ai_service import ai_service
@@ -2400,10 +2401,10 @@ class AIConditionExecutor(BaseExecutor):
             # AI service not available or failed, use fallback
             logger.warning(f"AI condition generation failed, using fallback: {e}")
             return await self._evaluate_expression(fallback_expression, input_data)
-    
+
     async def _evaluate_expression(self, expression: str, input_data: Dict[str, Any]) -> Dict[str, Any]:
         """Evaluate an expression using the shared AST-based safe evaluator (C2 fix)."""
-        from app.services.safe_eval import safe_eval, SafeEvalError
+        from app.services.safe_eval import SafeEvalError, safe_eval
         try:
             result = safe_eval(expression, input_data)
             return {
@@ -2419,17 +2420,17 @@ class AIConditionExecutor(BaseExecutor):
 
 class ProgrammableDelayExecutor(BaseExecutor):
     """Programmable delay with SQL wait support (P5.5).
-    
+
     Supports:
     - Simple seconds-based delay
     - SQL WAITFOR DELAY (SQL Server)
     - SQL SELECT SLEEP() (MySQL/PostgreSQL)
     - Cron-like expressions (basic)
     """
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         delay_type = step_definition.get("delay_type", "seconds")
-        
+
         if delay_type == "seconds":
             # Engine item 12: same validation/limit as DelayExecutor.
             seconds = _coerce_delay_seconds(step_definition.get("seconds", 0))
@@ -2440,7 +2441,7 @@ class ProgrammableDelayExecutor(BaseExecutor):
                 "delay_type": "seconds",
                 "executed_at": datetime.utcnow().isoformat(),
             }
-        
+
         elif delay_type == "sql_wait":
             # SQL WAITFOR DELAY or SELECT SLEEP
             sql_statement = step_definition.get("sql_statement", "SELECT SLEEP(1)")
@@ -2451,7 +2452,7 @@ class ProgrammableDelayExecutor(BaseExecutor):
                 "delay_type": "sql_wait",
                 "executed_at": datetime.utcnow().isoformat(),
             }
-        
+
         elif delay_type == "cron":
             # Engine item 12: wait until the next time the expression matches
             # (day/month/day-of-week fields, steps and ranges are honoured).
@@ -2473,7 +2474,7 @@ class ProgrammableDelayExecutor(BaseExecutor):
                 "next_run_at": target.isoformat(),
                 "executed_at": datetime.utcnow().isoformat(),
             }
-        
+
         else:
             raise ValueError(f"Unknown delay type: {delay_type}")
 
@@ -2546,7 +2547,7 @@ class CmdbLookupExecutor(BaseExecutor):
         output_var = step_definition.get("output_var", "cmdb_result")
         match_mode = step_definition.get("match_mode", "first")
 
-        from app.models.cmdb import ConfigurationItem, CIType
+        from app.models.cmdb import CIType, ConfigurationItem
 
         # Verify type exists
         type_stmt = select(CIType).where(CIType.id == ci_type_id)
@@ -2677,7 +2678,7 @@ class CmdbUpdateExecutor(BaseExecutor):
         if not db:
             raise ValueError("cmdb_update requires a database session")
 
-        from app.models.cmdb import ConfigurationItem, CIType
+        from app.models.cmdb import CIType, ConfigurationItem
 
         ci_id_raw = step_definition.get("ci_id")
         ci_id = self._interpolate_value(ci_id_raw, input_data)
@@ -3233,7 +3234,7 @@ class SubWorkflowExecutor(BaseExecutor):
     try_catch can handle them). In async mode, later child failures do not fail
     the parent — the child run owns its own outcome and error hooks.
     """
-    
+
     def _interpolate_input(self, template: Any, input_data: Dict[str, Any]) -> Any:
         """Recursively interpolate $input.* in a template value."""
         if isinstance(template, str) and "$input." in template:
@@ -3247,7 +3248,7 @@ class SubWorkflowExecutor(BaseExecutor):
         elif isinstance(template, list):
             return [self._interpolate_input(item, input_data) for item in template]
         return template
-    
+
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any],
                      db: Optional[AsyncSession] = None) -> Dict[str, Any]:
         """Execute a sub-workflow synchronously, or launch it in the background."""
@@ -3411,10 +3412,11 @@ class SubWorkflowExecutor(BaseExecutor):
             raise TimeoutError(
                 f"Sub-workflow run {sub_run.id} timed out after {timeout}s"
             ) from None
-        
+
         # Fetch final run state. H8: refresh the identity-map copy, otherwise the
         # object loaded when the child was triggered can be returned stale.
         from sqlalchemy import select as sa_select
+
         from app.models.schemas import WorkflowRun
         run_stmt = (
             sa_select(WorkflowRun)
@@ -3423,7 +3425,7 @@ class SubWorkflowExecutor(BaseExecutor):
         )
         run_result = await db.execute(run_stmt)
         final_run = run_result.scalar_one_or_none()
-        
+
         if final_run.status == "completed":
             return {
                 "success": True,
@@ -3455,7 +3457,7 @@ class SubWorkflowExecutor(BaseExecutor):
             f"Sub-workflow run {final_run.id} failed with status "
             f"{final_run.status}: {detail}"
         )
-    
+
     async def _wait_for_run_completion(self, db: AsyncSession, run_id: int, timeout: int):
         """Poll until run completes, fails, times out, or pauses at a human step.
 
@@ -3467,13 +3469,15 @@ class SubWorkflowExecutor(BaseExecutor):
         timeout.
         """
         import asyncio
-        from app.models.schemas import WorkflowRun
+
         from sqlalchemy import select as sa_select
-        
+
+        from app.models.schemas import WorkflowRun
+
         start = asyncio.get_event_loop().time()
         while True:
             await asyncio.sleep(5)  # Poll every 5 seconds
-            
+
             # H8: populate_existing refreshes the identity-map copy. Without it,
             # expire_on_commit=False meant this query kept returning the stale
             # 'pending'/'running' object loaded when the child was triggered, so a
@@ -3485,13 +3489,13 @@ class SubWorkflowExecutor(BaseExecutor):
             )
             result = await db.execute(stmt)
             run = result.scalar_one_or_none()
-            
+
             if not run:
                 raise ValueError(f"Sub-workflow run {run_id} not found")
-            
+
             if run.status in ("completed", "failed", "cancelled", "timeout", "waiting"):
                 return  # Done
-            
+
             elapsed = asyncio.get_event_loop().time() - start
             if elapsed > timeout:
                 raise asyncio.TimeoutError(f"Timed out after {timeout}s")
@@ -3501,8 +3505,9 @@ class SubWorkflowExecutor(BaseExecutor):
 
         Best effort: a failure here must not hide the parent's timeout error.
         """
-        from app.models.schemas import WorkflowRun
         from sqlalchemy import select as sa_select
+
+        from app.models.schemas import WorkflowRun
 
         try:
             stmt = (

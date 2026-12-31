@@ -3,9 +3,10 @@ Application settings and configuration
 """
 import logging
 from pathlib import Path
-from pydantic_settings import BaseSettings
 from typing import List, Optional
+
 from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
 
@@ -16,20 +17,20 @@ class Settings(BaseSettings):
     # L3 fix: default to False; set DEBUG=True explicitly for development.
     # When False, the JWT secret key validator raises on the default value.
     debug: bool = False
-    
+
     # Database (PostgreSQL only).
     # L3 fix: no shipped credentials. In deployment DATABASE_URL is provided via
     # environment variable / secret manager (docker-compose sets it); this
     # placeholder only serves as a non-sensitive local fallback.
     database_url: str = "postgresql+asyncpg://localhost:5432/workflow_db"
-    
+
     @field_validator('database_url')
     @classmethod
     def check_database_url(cls, v):
         if not v.startswith('postgresql+asyncpg://'):
             raise ValueError('database_url must start with postgresql+asyncpg:// (SQLite not supported)')
         return v
-    
+
     # CORS
     # localhost:3000 = local dev frontend, :8000 = local dev backend-served SPA,
     # :9000 = the bundled Docker frontend (docker-compose maps 9000:80). N5: the
@@ -52,16 +53,16 @@ class Settings(BaseSettings):
     #     user creation through /auth/users is not affected.
     metrics_token: Optional[str] = None
     allow_self_registration: bool = True
-    
+
     # AI / llama.cpp
     llama_cpp_url: str = "http://localhost:8081"
     llama_cpp_model: str = "default"
-    
+
     # AI / OpenAI
     openai_api_key: str = ""
     openai_model: str = "gpt-4o"
     openai_base_url: str = "https://api.openai.com/v1"
-    
+
     # AI / Anthropic Claude (F3)
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
@@ -75,7 +76,7 @@ class Settings(BaseSettings):
     # done in ai_service.ai_provider_chain() so both comma-separated env values
     # and runtime API updates are accepted.
     ai_fallback_providers: str = ""
-    
+
     # M7 fix: per-user AI usage throttle. Caps the number of paid LLM requests
     # a single user may make within a rolling window to prevent unbounded cost
     # from chaining generate/assist calls. Tune via env vars.
@@ -164,7 +165,7 @@ class Settings(BaseSettings):
     # first (clearer error), then the accumulated run context after each merge.
     max_step_output_bytes: int = 1_048_576   # 1 MiB per step output
     max_run_context_bytes: int = 5_242_880  # 5 MiB accumulated run context
-    
+
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389
     ldap_base_dn: str = ""  # e.g., dc=example,dc=com
@@ -261,7 +262,7 @@ class Settings(BaseSettings):
                 raise ValueError(message)
             logger.warning(message)
         return self
-    
+
     # Database echo (separate from debug to avoid SQL spam in prod)
     sql_echo: bool = False
 
@@ -297,7 +298,7 @@ class Settings(BaseSettings):
     # the app data dir (dependency-free); point this at a PostgreSQL/MySQL URL for a
     # multi-host deployment.
     scheduler_job_store_url: str = "sqlite:///" + str(Path("backend_data") / "jobstore.db")
-    
+
     # SMTP / admin notices (leave host empty to disable)
     smtp_host: str = ""
     smtp_port: int = 587
@@ -306,7 +307,7 @@ class Settings(BaseSettings):
     smtp_from: str = "no-reply@pythonworkflow.local"
     smtp_tls: bool = True
     admin_notify_email: str = ""
-    
+
     # Webhook authentication. Verification now fails closed: if this is empty,
     # POST /webhook/{workflow_id} rejects triggers with 401 (findings #30).
     # Reused as the shared secret for signing *outgoing* G4 notification webhooks.

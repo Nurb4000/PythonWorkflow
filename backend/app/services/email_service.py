@@ -17,7 +17,10 @@ from datetime import datetime
 from email.message import EmailMessage
 
 from app.core.config import settings
-from app.utils.secret_encryption import decrypt_secret, get_external_secret, resolve_secret
+from app.utils.secret_encryption import (
+    get_external_secret,
+    resolve_secret,
+)
 
 logger = logging.getLogger(__name__)
 

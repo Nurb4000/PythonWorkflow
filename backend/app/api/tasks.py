@@ -5,22 +5,28 @@ import logging
 import os
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Depends, Query, Body, UploadFile, File
-from fastapi.responses import FileResponse
+from typing import Optional
 
-logger = logging.getLogger(__name__)
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, and_, func
-from typing import List, Optional
 from sqlalchemy.orm import selectinload
 
-from app.core.database import get_db, async_session_factory
-from app.services.tenant_scoping import scope_current_tenant
-from app.models.auth import User, Group, workflow_permissions
-from app.models.schemas import Task, WorkflowRun, WorkflowStep, TaskComment, TaskAttachment
-from app.api.auth import get_current_user, get_current_admin, has_role
+from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.config import settings
+from app.core.database import get_db
+from app.models.auth import Group, User
+from app.models.schemas import (
+    Task,
+    TaskAttachment,
+    TaskComment,
+    WorkflowRun,
+)
 from app.services.notification_service import create_notification
+from app.services.tenant_scoping import scope_current_tenant
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -105,7 +111,7 @@ async def list_tasks(
     db: AsyncSession = Depends(get_db)
 ):
     """List tasks based on user role and permissions"""
-    
+
     # Build base query with relationships
     stmt = (
         select(Task)
@@ -114,20 +120,20 @@ async def list_tasks(
             selectinload(Task.assigned_group),
             selectinload(Task.workflow_run)
         )
-        .where(Task.is_active == True)
+        .where(Task.is_active.is_(True))
     )
 
     # Tenant isolation (§3.1): scope to the caller's tenant.
     stmt = scope_current_tenant(db, stmt, current_user)
-    
+
     # Filter by status if provided
     if status:
         stmt = stmt.where(Task.status == status)
-    
+
     # Filter by workflow run if provided
     if workflow_run_id:
         stmt = stmt.where(Task.workflow_run_id == workflow_run_id)
-    
+
     # Role-based filtering
     if current_user.role == "admin":
         # Admins see all tasks
@@ -161,13 +167,13 @@ async def list_tasks(
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar()
-    
+
     # Apply offset and limit
     stmt = stmt.offset(offset).limit(limit).order_by(Task.created_at.desc())
-    
+
     result = await db.execute(stmt)
     tasks = result.scalars().all()
-    
+
     return {
         "tasks": [
             {
@@ -218,7 +224,7 @@ async def list_assignable_users(
     """T3.7: active users a task can be delegated/reassigned to (any authenticated user)."""
     stmt = (
         select(User)
-        .where(User.is_active == True)
+        .where(User.is_active.is_(True))
         .order_by(User.username)
         .limit(500)
     )
@@ -239,7 +245,7 @@ async def get_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Get a single task with full details"""
-    
+
     stmt = (
         select(Task)
         .options(
@@ -248,17 +254,17 @@ async def get_task(
         )
         .where(Task.id == task_id)
     )
-    
+
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Permission check
     if not _can_access_task(current_user, task):
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     return {
         "id": task.id,
         "workflow_run_id": task.workflow_run_id,
@@ -298,17 +304,17 @@ async def open_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Open a closed task (admin only)"""
-    
+
     if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     task.status = "open"
     task.closed_at = None
     task.updated_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
@@ -336,30 +342,30 @@ async def review_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Move task to review status"""
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Permission check
     user_group_ids = [g.id for g in current_user.groups]
     is_assigned_to_user = task.assigned_to_user_id == current_user.id
     is_assigned_to_group = task.assigned_group_id in user_group_ids if user_group_ids else False
-    
+
     if not (is_assigned_to_user or is_assigned_to_group or current_user.role == "admin"):
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     if task.status != "open":
         raise HTTPException(status_code=400, detail="Task must be in 'open' status to review")
-    
+
     task.status = "review"
     task.updated_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
-    
+
     await db.commit()
-    
+
     return {"message": "Task moved to review", "task_id": task.id}
 
 
@@ -434,25 +440,25 @@ async def complete_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Complete a task"""
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Permission check
     user_group_ids = [g.id for g in current_user.groups]
     is_assigned_to_user = task.assigned_to_user_id == current_user.id
     is_assigned_to_group = task.assigned_group_id in user_group_ids if user_group_ids else False
-    
+
     if not (is_assigned_to_user or is_assigned_to_group or current_user.role == "admin"):
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     if task.status != "owned":
         raise HTTPException(status_code=400, detail="Task must be in 'owned' status to complete")
-    
+
     task.status = "completed"
     task.result_data = result_data
     task.completed_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
@@ -467,7 +473,7 @@ async def complete_task(
         task.ola_closure_met = elapsed_hours <= task.ola_closure_target_hours
 
     await db.commit()
-    
+
     # Resume workflow if this task is associated with a workflow run.
     # Engine finding 5: resume_workflow now schedules the remaining steps in
     # the background and returns, so the HTTP response does not wait for them.
@@ -475,7 +481,7 @@ async def complete_task(
     if task.workflow_run_id:
         from app.services.workflow_engine import workflow_engine
         await workflow_engine.resume_workflow(task.workflow_run_id)
-    
+
     return {"message": "Task completed", "task_id": task.id}
 
 
@@ -486,21 +492,21 @@ async def close_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Close a completed task"""
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Only admin, developer, staff can close tasks
     if current_user.role not in ["admin", "developer", "staff"]:
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     if task.status != "completed":
         raise HTTPException(status_code=400, detail="Task must be completed before closing")
-    
+
     task.status = "closed"
     task.closed_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
     task.updated_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
@@ -514,7 +520,7 @@ async def close_task(
         task.ola_closure_met = elapsed_hours <= task.ola_closure_target_hours
 
     await db.commit()
-    
+
     return {"message": "Task closed", "task_id": task.id}
 
 
@@ -526,31 +532,31 @@ async def reject_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Reject a task (move back to open)"""
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Permission check
     user_group_ids = [g.id for g in current_user.groups]
     is_assigned_to_user = task.assigned_to_user_id == current_user.id
     is_assigned_to_group = task.assigned_group_id in user_group_ids if user_group_ids else False
-    
+
     if not (is_assigned_to_user or is_assigned_to_group or current_user.role == "admin"):
         raise HTTPException(status_code=403, detail="Access denied")
-    
+
     if task.status not in ["owned", "completed"]:
         raise HTTPException(status_code=400, detail="Task must be in 'owned' or 'completed' status to reject")
-    
+
     task.status = "open"
     task.result_data = {**task.result_data, "rejection_reason": reason} if task.result_data else {"rejection_reason": reason}
     task.updated_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
-    
+
     await db.commit()
-    
+
     return {"message": "Task rejected", "task_id": task.id}
 
 
@@ -562,24 +568,24 @@ async def update_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a task (admin only)"""
-    
+
     stmt = select(Task).where(Task.id == task_id)
     result = await db.execute(stmt)
     task = result.scalar_one_or_none()
-    
+
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     # Update fields
     for field in ["title", "description", "status", "assigned_to_user_id", "assigned_group_id", "form_id", "task_data", "pause_state"]:
         if field in task_data:
             setattr(task, field, task_data[field])
-    
+
     task.updated_at = __import__('datetime', fromlist=['datetime']).datetime.now(__import__('datetime', fromlist=['timezone']).timezone.utc)
-    
+
     await db.commit()
     await db.refresh(task)
-    
+
     return {"message": "Task updated", "task_id": task.id}
 
 

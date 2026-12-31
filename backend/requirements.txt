@@ -41,6 +41,8 @@ python-multipart==0.0.37
 PyJWT==2.15.1
 bcrypt==4.1.2
 ldap3==2.9.1
+# Safe XML parsing for workflow import/export and marketplace packages (bandit B314/B318).
+defusedxml==0.7.1
 # T3.4 SAML 2.0 SSO: XML signature verification (signxml) and XML parsing (lxml).
 signxml==5.6.1
 lxml==6.2.1

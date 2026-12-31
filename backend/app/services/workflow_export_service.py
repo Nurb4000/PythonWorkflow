@@ -4,17 +4,17 @@ Workflow export service — generates XML and JSON packages for workflow portabi
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
-from xml.dom import minidom
+from typing import Any, Dict, List, Set, Tuple
 from xml.etree import ElementTree as ET
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from defusedxml import minidom
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.schemas import Workflow, WorkflowStep, Schedule
 from app.models.auth import Group, User
 from app.models.forms import Form
+from app.models.schemas import Schedule, Workflow
 
 logger = logging.getLogger(__name__)
 

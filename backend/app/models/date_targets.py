@@ -6,9 +6,20 @@ absolute calendar deadlines (e.g., change implementation must complete by
 2026-09-01 06:00). Used by change management workflows and any flow that
 needs a hard deadline rather than a relative time window.
 """
-from sqlalchemy import Column, Integer, String, DateTime, JSON, ForeignKey, Boolean, Index, text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    text,
+)
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+
 from app.core.database import Base
 
 

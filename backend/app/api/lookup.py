@@ -1,13 +1,13 @@
 """
 Lookup API endpoints for form fields.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Body
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
 
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_user
 from app.services.lookup_service import lookup_service
 
 router = APIRouter(prefix="/lookup", tags=["lookup"])
@@ -75,11 +75,11 @@ async def perform_lookup(
     result = await lookup_service.perform_lookup(db, lookup_config, search_value)
     if not result:
         raise HTTPException(status_code=404, detail="No results found")
-    
+
     # Extract configured result fields
     result_fields = lookup_config.get('result_fields', [])
     if result_fields:
         extracted = await lookup_service.extract_result_fields(result, result_fields)
         result['extracted_fields'] = extracted
-    
+
     return result

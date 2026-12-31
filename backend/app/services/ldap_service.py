@@ -2,11 +2,13 @@
 LDAP integration service for user synchronization and authentication.
 """
 import logging
-from typing import Dict, Any, Optional, List
-from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 
 from app.core.config import settings
-from app.utils.secret_encryption import decrypt_secret, get_external_secret, resolve_secret
+from app.utils.secret_encryption import (
+    get_external_secret,
+    resolve_secret,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -14,8 +16,8 @@ try:
     # NOTE: BIND_SASL is not exported from the ldap3 package (it lives in
     # ldap3.core.connection) and is unused here. Importing it disabled every LDAP
     # feature by sending the whole block to the except branch.
-    from ldap3 import Server, Connection, ALL, SUBTREE, SIMPLE
-    from ldap3.core.exceptions import LDAPException, LDAPBindError
+    from ldap3 import ALL, SIMPLE, SUBTREE, Connection, Server
+    from ldap3.core.exceptions import LDAPBindError, LDAPException
     from ldap3.utils.conv import escape_filter_chars
     from ldap3.utils.dn import escape_rdn
     HAS_LDAP3 = True
@@ -35,11 +37,11 @@ except ImportError:
 
 class LDAPService:
     """Service for LDAP user synchronization and authentication."""
-    
+
     def __init__(self):
         self.server = None
         self.connection = None
-    
+
     def _get_server(self, server_url: str) -> Optional[Server]:
         """Create LDAP server object."""
         if not HAS_LDAP3 or not server_url:
@@ -49,7 +51,7 @@ class LDAPService:
         except Exception as e:
             logger.error(f"Failed to create LDAP server: {e}")
             return None
-    
+
     def _get_connection(self, server, bind_dn: str, bind_password: str) -> Optional[Connection]:
         """Create authenticated LDAP connection."""
         if not HAS_LDAP3 or not server:
@@ -69,26 +71,26 @@ class LDAPService:
         except LDAPException as e:
             logger.error(f"LDAP connection error: {e}")
             return None
-    
+
     async def test_connection(
-        self, 
-        server_url: str, 
-        base_dn: str, 
-        bind_dn: str, 
+        self,
+        server_url: str,
+        base_dn: str,
+        bind_dn: str,
         bind_password: str
     ) -> Dict[str, Any]:
         """Test LDAP connection and return status."""
         if not HAS_LDAP3:
             return {"success": False, "error": "ldap3 not installed"}
-        
+
         server = self._get_server(server_url)
         if not server:
             return {"success": False, "error": "Invalid server URL"}
-        
+
         conn = self._get_connection(server, bind_dn, bind_password)
         if not conn:
             return {"success": False, "error": "Authentication failed"}
-        
+
         # Try a search to verify connectivity
         try:
             conn.search(
@@ -101,7 +103,7 @@ class LDAPService:
             return {"success": True, "message": "Connection successful"}
         except Exception as e:
             return {"success": False, "error": f"Search failed: {str(e)}"}
-    
+
     async def sync_users(
         self,
         server_url: str,
@@ -117,15 +119,15 @@ class LDAPService:
         """Sync users from LDAP to local database."""
         if not HAS_LDAP3:
             return {"success": False, "error": "ldap3 not installed", "created": 0, "updated": 0}
-        
+
         server = self._get_server(server_url)
         if not server:
             return {"success": False, "error": "Invalid server URL"}
-        
+
         conn = self._get_connection(server, bind_dn, bind_password)
         if not conn:
             return {"success": False, "error": "Authentication failed"}
-        
+
         try:
             # Search for users
             conn.search(
@@ -134,28 +136,29 @@ class LDAPService:
                 search_scope=SUBTREE,
                 attributes=[username_attr, email_attr, fullname_attr, 'memberOf']
             )
-            
+
             created = 0
             updated = 0
             errors = []
-            
+
             for entry in conn.entries:
                 try:
                     username = entry.username_attr.value if hasattr(entry, username_attr) else None
                     email = entry.email_attr.value if hasattr(entry, email_attr) else ""
                     fullname = entry.fullname_attr.value if hasattr(entry, fullname_attr) else ""
-                    
+
                     if not username:
                         continue
-                    
+
                     # Check if user exists locally
-                    from app.models.auth import User
                     from sqlalchemy import select
-                    
+
+                    from app.models.auth import User
+
                     stmt = select(User).where(User.username == username)
                     result = await db.execute(stmt)
                     local_user = result.scalar_one_or_none()
-                    
+
                     if local_user:
                         # Update existing user
                         local_user.email = email or local_user.email
@@ -163,12 +166,13 @@ class LDAPService:
                         updated += 1
                     else:
                         # Create new user
-                        from app.services.auth_service import auth_service
                         # Generate a random password for LDAP users (they auth via LDAP)
                         import secrets
+
+                        from app.services.auth_service import auth_service
                         temp_password = secrets.token_urlsafe(16)
-                        
-                        new_user = await auth_service.create_user(
+
+                        await auth_service.create_user(
                             db,
                             username=username,
                             email=email,
@@ -177,23 +181,23 @@ class LDAPService:
                             role="user"
                         )
                         created += 1
-                    
+
                 except Exception as e:
                     errors.append(f"Error processing entry: {str(e)}")
                     logger.error(f"LDAP sync error: {e}")
-            
+
             conn.unbind()
-            
+
             return {
                 "success": True,
                 "created": created,
                 "updated": updated,
                 "errors": errors
             }
-            
+
         except Exception as e:
             return {"success": False, "error": str(e), "created": 0, "updated": 0}
-    
+
     async def authenticate(
         self,
         server_url: str,
@@ -207,18 +211,18 @@ class LDAPService:
         """Authenticate user against LDAP. Returns user data if successful."""
         if not HAS_LDAP3:
             return None
-        
+
         server = self._get_server(server_url)
         if not server:
             return None
-        
+
         # Try to bind with user credentials. Escape the username for both the DN
         # (RDN value) and the search filter so LDAP filter/DN injection is not
         # possible (second review security item).
         safe_rdn = escape_rdn(username)
         safe_filter = escape_filter_chars(username)
         user_dn = f"{username_attr}={safe_rdn},{base_dn}"
-        
+
         try:
             conn = Connection(
                 server,
@@ -227,7 +231,7 @@ class LDAPService:
                 authentication=SIMPLE,
                 auto_bind=True
             )
-            
+
             # Search for user details
             conn.search(
                 search_base=base_dn,
@@ -235,7 +239,7 @@ class LDAPService:
                 search_scope=SUBTREE,
                 attributes=['mail', 'cn', 'memberOf']
             )
-            
+
             if conn.entries:
                 entry = conn.entries[0]
                 user_data = {
@@ -246,10 +250,10 @@ class LDAPService:
                 }
                 conn.unbind()
                 return user_data
-            
+
             conn.unbind()
             return None
-            
+
         except LDAPBindError:
             return None
         except Exception as e:

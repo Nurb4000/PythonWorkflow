@@ -20,7 +20,7 @@ import logging
 import secrets
 import uuid
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import httpx
 import jwt

@@ -2,6 +2,7 @@
 System settings model (key/value store)
 """
 from sqlalchemy import Column, Integer, String, Text
+
 from app.core.database import Base
 
 

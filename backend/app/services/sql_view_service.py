@@ -7,9 +7,10 @@ Uses jsonb_to_record for JSONB extraction.
 """
 import logging
 import re
-from typing import Dict, Any, List
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any, Dict, List
+
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def is_valid_identifier(name: Any) -> bool:
 
 class SqlViewService:
     """Manage auto-generated SQL VIEWs for forms and CI types."""
-    
+
     async def ensure_form_view(self, db: AsyncSession, form_id: int, form_key: str) -> Dict[str, Any]:
         """Ensure a SQL VIEW exists for a form's submissions."""
         # M10 (residual): form_id is interpolated into the view DDL (identifiers
@@ -38,20 +39,19 @@ class SqlViewService:
         except (TypeError, ValueError):
             return {"success": False, "error": f"Invalid form_id: {form_id!r}"}
         # Get form schema to determine columns
-        from app.models.forms import Form
         stmt = text("SELECT id, name, schema_json FROM forms WHERE id = :id")
         result = await db.execute(stmt, {"id": form_id})
         row = result.fetchone()
-        
+
         if not row:
             return {"success": False, "error": f"Form {form_id} not found"}
-        
+
         schema = row.schema_json or {}
         properties = schema.get("properties", {})
-        
+
         if not properties:
             return {"success": True, "message": "No properties to create view for"}
-        
+
         # M10: form_key is interpolated into the view name (an identifier), so it
         # must be a valid identifier too.
         if not is_valid_identifier(form_key):
@@ -69,35 +69,35 @@ class SqlViewService:
                 field_type = field_def.get("type", "text")
                 sql_type = self._map_json_schema_type(field_type)
                 columns.append(f'"{field_name}" {sql_type}')
-        
+
         if not columns:
             return {"success": True, "message": "No valid columns in schema"}
-        
+
         # Generate CREATE OR REPLACE VIEW SQL
         view_name = f"v_form_{form_key}"
-        cols_sql = ", ".join(columns)
-        
+
         # Extract data from JSONB submissions
         select_cols = []
         for field_name in properties.keys():
             if not is_valid_identifier(field_name):
                 continue
             select_cols.append(f'jsonb_extract_path_text(data, \'{field_name}\') as "{field_name}"')
-        
+
         select_sql = ", ".join(select_cols) if select_cols else "'unknown' as _placeholder"
-        
-        sql = f"""
-        CREATE OR REPLACE VIEW {view_name} AS
-        SELECT 
-            fs.id as submission_id,
-            fs.form_id,
-            fs.submitted_by,
-            fs.submitted_at,
-            {select_sql}
-        FROM form_submissions fs
-        WHERE fs.form_id = {form_id}
-        """
-        
+
+        sql = (
+            f"\n        CREATE OR REPLACE VIEW {view_name} AS\n"  # nosec B608 - identifiers validated, ids are ints
+            "        SELECT\n"
+            "            fs.id as submission_id,\n"
+            "            fs.form_id,\n"
+            "            fs.submitted_by,\n"
+            "            fs.submitted_at,\n"
+            f"            {select_sql}\n"
+            "        FROM form_submissions fs\n"
+            f"        WHERE fs.form_id = {form_id}\n"
+            "        "
+        )
+
         try:
             await db.execute(text(sql))
             await db.commit()
@@ -105,7 +105,7 @@ class SqlViewService:
         except Exception as e:
             await db.rollback()
             return {"success": False, "error": str(e), "sql": sql}
-    
+
     async def ensure_ci_type_view(self, db: AsyncSession, ci_type_id: int, ci_type_key: str) -> Dict[str, Any]:
         """Ensure a SQL VIEW exists for a CI type's items."""
         # M10 (residual): ci_type_id is interpolated into the view DDL. Cast
@@ -114,14 +114,13 @@ class SqlViewService:
             ci_type_id = int(ci_type_id)
         except (TypeError, ValueError):
             return {"success": False, "error": f"Invalid ci_type_id: {ci_type_id!r}"}
-        from app.models.cmdb import CIType
         stmt = text("SELECT id, key, field_schema FROM ci_types WHERE id = :id")
         result = await db.execute(stmt, {"id": ci_type_id})
         row = result.fetchone()
-        
+
         if not row:
             return {"success": False, "error": f"CI type {ci_type_id} not found"}
-        
+
         field_schema = row.field_schema or []
 
         # M10: ci_type_key is interpolated into the view name (an identifier).
@@ -149,20 +148,21 @@ class SqlViewService:
 
         select_sql = ", ".join(select_cols)
         view_name = f"v_ci_{ci_type_key}"
-        
-        sql = f"""
-        CREATE OR REPLACE VIEW {view_name} AS
-        SELECT 
-            ci.id as item_id,
-            ci.type_id,
-            ci.name,
-            ci.status,
-            {select_sql}
-        FROM configuration_items ci
-        WHERE ci.type_id = {ci_type_id}
-          AND ci.is_active = true
-        """
-        
+
+        sql = (
+            f"\n        CREATE OR REPLACE VIEW {view_name} AS\n"  # nosec B608 - identifiers validated, ids are ints
+            "        SELECT\n"
+            "            ci.id as item_id,\n"
+            "            ci.type_id,\n"
+            "            ci.name,\n"
+            "            ci.status,\n"
+            f"            {select_sql}\n"
+            "        FROM configuration_items ci\n"
+            f"        WHERE ci.type_id = {ci_type_id}\n"
+            "          AND ci.is_active = true\n"
+            "        "
+        )
+
         try:
             await db.execute(text(sql))
             await db.commit()
@@ -170,7 +170,7 @@ class SqlViewService:
         except Exception as e:
             await db.rollback()
             return {"success": False, "error": str(e), "sql": sql}
-    
+
     def _map_json_schema_type(self, json_type: str) -> str:
         """Map JSON Schema types to PostgreSQL types."""
         type_map = {
@@ -186,7 +186,7 @@ class SqlViewService:
             "currency": "numeric",
         }
         return type_map.get(json_type, "text")
-    
+
     async def drop_view(self, db: AsyncSession, view_name: str) -> Dict[str, Any]:
         """Drop a generated view."""
         # M10: view_name is interpolated into DDL as an identifier. Generated views
@@ -201,15 +201,15 @@ class SqlViewService:
         except Exception as e:
             await db.rollback()
             return {"success": False, "error": str(e)}
-    
+
     async def list_views(self, db: AsyncSession) -> List[Dict[str, Any]]:
         """List all generated views."""
         stmt = text("""
-            SELECT 
+            SELECT
                 schemaname,
                 viewname,
                 definition
-            FROM pg_views 
+            FROM pg_views
             WHERE schemaname = 'public'
               AND viewname LIKE 'v_form_%'
               OR viewname LIKE 'v_ci_%'
@@ -217,7 +217,7 @@ class SqlViewService:
         """)
         result = await db.execute(stmt)
         rows = result.fetchall()
-        
+
         return [
             {
                 "schema": row.schemaname,
@@ -235,6 +235,7 @@ class SqlViewService:
         the ``definition_sql`` persisted in the ``sql_views`` table.
         """
         from sqlalchemy import select
+
         from app.models.sql_views import SQLView
 
         stmt = select(SQLView).where(SQLView.is_active.is_(True))

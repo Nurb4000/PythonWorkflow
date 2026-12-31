@@ -3,20 +3,23 @@ API endpoints for AI-powered generation and assistance
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Depends, Query
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
+
+from app.api.auth import get_current_developer
+from app.core.config import settings as app_settings
+from app.models.auth import User
 from app.services.ai_service import (
-    ai_service,
     ai_provider_chain,
+    ai_service,
     get_current_ai_provider,
     reset_current_ai_provider,
 )
-from app.services.ai_usage_service import ai_usage, AIUsageLimitError
-from app.core.config import settings as app_settings
-from app.api.auth import get_current_developer
-from app.models.auth import User
+from app.services.ai_usage_service import AIUsageLimitError, ai_usage
+
 
 class AIRoute(APIRoute):
     """Attach the provider that served each AI request (M8), additively.
@@ -681,7 +684,7 @@ async def validate_standards(
 ):
     """Validate content against AI standards (naming, security, etc.)"""
     from app.services.ai_standards_enforcer import ai_standards_enforcer
-    
+
     if request.content_type == "name":
         result = ai_standards_enforcer.validate_name(request.content)
     elif request.content_type == "field_key":
@@ -695,5 +698,5 @@ async def validate_standards(
             raise HTTPException(status_code=400, detail="Invalid JSON for step_config")
     else:
         raise HTTPException(status_code=400, detail=f"Unknown content_type: {request.content_type}")
-    
+
     return result

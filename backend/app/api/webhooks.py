@@ -6,20 +6,22 @@ import hmac
 import time
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, HTTPException, Header, Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text
 from typing import Optional
-from app.core.database import get_db
-from app.core.config import settings
-from app.services.scheduler import scheduler_service
-from app.services.auth_service import auth_service, api_token_has_permission
-from app.services import webhook_log_service as webhook_logs
-from app.services.tenant_scoping import member_tenant_ids
-from app.models.schemas import Workflow
-from app.models.auth import User
-from app.models.webhook_log import WebhookLog
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.auth import get_current_developer
+from app.core.config import settings
+from app.core.database import get_db
+from app.models.auth import User
+from app.models.schemas import Workflow
+from app.models.webhook_log import WebhookLog
+from app.services import webhook_log_service as webhook_logs
+from app.services.auth_service import api_token_has_permission, auth_service
+from app.services.scheduler import scheduler_service
+from app.services.tenant_scoping import member_tenant_ids
 
 router = APIRouter()
 
@@ -325,7 +327,7 @@ async def webhook_trigger(
                 }
 
         # Verify workflow exists and is active
-        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active == True)
+        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active.is_(True))
         result = await db.execute(stmt)
         workflow = result.scalar_one_or_none()
 
@@ -462,7 +464,7 @@ async def external_trigger(
 
     try:
         # Verify workflow exists and is active
-        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active == True)
+        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active.is_(True))
         result = await db.execute(stmt)
         workflow = result.scalar_one_or_none()
 

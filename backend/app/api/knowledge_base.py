@@ -2,16 +2,25 @@
 API endpoints for knowledge base and templates
 """
 import re
-from fastapi import APIRouter, HTTPException, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, delete, insert, func
-from sqlalchemy.orm import selectinload
 from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import delete, func, insert, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.database import get_db
+from app.models.auth import Group, User, kb_article_permissions
+from app.models.services import (
+    KnowledgeBaseArticle,
+    KnowledgeBaseArticleComment,
+    KnowledgeBaseArticleRating,
+    KnowledgeBaseArticleRevision,
+    Service,
+)
 from app.services.template_service import template_service
-from app.models.auth import User, Group, kb_article_permissions
-from app.api.auth import get_current_user, get_current_admin, has_role
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -114,15 +123,6 @@ async def get_step_template(step_type: str):
 # Knowledge Base Articles (SERVICE_MANAGEMENT_PLAN Phase 6)
 # ------------------------------------------------------------------
 
-from app.models.services import (
-    KnowledgeBaseArticle,
-    KnowledgeBaseArticleRevision,
-    KnowledgeBaseArticleComment,
-    KnowledgeBaseArticleRating,
-    Service,
-)
-
-
 def _slugify(text: str) -> str:
     slug = re.sub(r'[^\w\s-]', '', text.lower()).strip().replace(' ', '-').replace('_', '-')
     return slug or 'article'
@@ -183,7 +183,7 @@ async def _load_helpful_counts(db: AsyncSession, article_ids):
         return {}
     stmt = (
         select(KnowledgeBaseArticleRating.article_id, func.count())
-        .where(KnowledgeBaseArticleRating.helpful == True)
+        .where(KnowledgeBaseArticleRating.helpful.is_(True))
         .where(KnowledgeBaseArticleRating.article_id.in_(article_ids))
         .group_by(KnowledgeBaseArticleRating.article_id)
     )
@@ -265,7 +265,7 @@ async def list_kb_articles(
     db: AsyncSession = Depends(get_db)
 ):
     """List published KB articles. Filter by service or search."""
-    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.is_published == True)
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.is_published.is_(True))
     stmt = scope_current_tenant(db, stmt, current_user)
 
     if service_id is not None:
@@ -320,8 +320,8 @@ async def list_featured_kb_articles(
 ):
     """List featured (top) KB articles for the browse page."""
     stmt = select(KnowledgeBaseArticle).where(
-        KnowledgeBaseArticle.is_published == True,
-        KnowledgeBaseArticle.is_featured == True
+        KnowledgeBaseArticle.is_published.is_(True),
+        KnowledgeBaseArticle.is_featured.is_(True)
     )
     stmt = scope_current_tenant(db, stmt, current_user)
 
@@ -801,7 +801,7 @@ async def list_kb_article_comments(
         KnowledgeBaseArticleComment.article_id == article_id
     ), current_user)
     if not has_role(current_user, "admin"):
-        stmt = stmt.where(KnowledgeBaseArticleComment.is_approved == True)
+        stmt = stmt.where(KnowledgeBaseArticleComment.is_approved.is_(True))
     stmt = stmt.order_by(KnowledgeBaseArticleComment.created_at.asc())
     result = await db.execute(stmt)
     comments = result.scalars().all()
@@ -890,5 +890,5 @@ def _load_helpful_counts_stmt(article_id: int):
     """Scalar subquery: count of helpful ratings for one article."""
     return select(func.count(KnowledgeBaseArticleRating.id)).where(
         KnowledgeBaseArticleRating.article_id == article_id,
-        KnowledgeBaseArticleRating.helpful == True,
+        KnowledgeBaseArticleRating.helpful.is_(True),
     )

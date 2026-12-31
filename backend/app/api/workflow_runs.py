@@ -1,20 +1,21 @@
 """
 API endpoints for workflow runs (P6.2: pagination support)
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from typing import Any, Dict, List, Optional
-from sqlalchemy.orm import selectinload
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
-from app.core.database import get_db
-from app.services.tenant_scoping import scope_current_tenant
-from app.models.auth import User
-from app.models.schemas import Workflow, WorkflowRun, StepInstance, WorkflowStep
-from app.api.auth import get_current_user, user_can_access_workflow
-from app.schemas.workflow import WorkflowRunResponse, StepInstanceResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.auth import get_current_user, user_can_access_workflow
+from app.core.database import get_db
+from app.models.auth import User
+from app.models.schemas import StepInstance, Workflow, WorkflowRun
+from app.schemas.workflow import StepInstanceResponse, WorkflowRunResponse
+from app.services.tenant_scoping import scope_current_tenant
 
 router = APIRouter()
 runs_router = APIRouter()
@@ -36,7 +37,7 @@ async def list_runs(
 ) -> Dict[str, Any]:
     """List runs for a workflow with pagination (P6.2)."""
     await _check_workflow_access(db, current_user, workflow_id)
-    
+
     stmt = (
         select(WorkflowRun)
         .where(WorkflowRun.workflow_id == workflow_id)
@@ -44,20 +45,20 @@ async def list_runs(
 
     # Tenant isolation (§3.1): never surface another tenant's runs.
     stmt = scope_current_tenant(db, stmt, current_user)
-    
+
     if status:
         stmt = stmt.where(WorkflowRun.status == status)
-    
+
     # P6.2: Count total for pagination
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar()
-    
+
     # Apply pagination
     stmt = stmt.order_by(WorkflowRun.created_at.desc()).offset(offset).limit(limit)
     result = await db.execute(stmt)
     runs = result.scalars().all()
-    
+
     return {
         "runs": runs,
         "total": total,
@@ -222,8 +223,8 @@ async def rerun_run(
     db: AsyncSession = Depends(get_db)
 ):
     """Re-trigger the same workflow with the original input data."""
-    from app.services.workflow_engine import WorkflowEngine
     from app.schemas.workflow import WorkflowRunCreate
+    from app.services.workflow_engine import WorkflowEngine
 
     stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
     result = await db.execute(stmt)

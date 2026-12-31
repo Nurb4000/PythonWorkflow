@@ -1,9 +1,9 @@
 """
 Pydantic schemas for Service Management (SERVICE_MANAGEMENT_PLAN Phase 1)
 """
-from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
+from typing import Any, Dict, Optional
 
+from pydantic import BaseModel, Field
 
 # --- Category Schemas ---
 

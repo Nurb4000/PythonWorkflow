@@ -1,24 +1,25 @@
 import asyncio
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict
 
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_developer, get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_developer, get_current_user
 from app.services.data_query_service import (
-    list_tables_with_fields,
-    execute_visual_query,
-    execute_sql_query,
-    extract_raw_sql_tables,
-    QueryTimeoutError,
-    update_custom_data,
-    bulk_update_custom_data,
     QUERYABLE_TABLES,
+    QueryTimeoutError,
+    bulk_update_custom_data,
+    execute_sql_query,
+    execute_visual_query,
+    extract_raw_sql_tables,
+    list_tables_with_fields,
+    update_custom_data,
 )
-from app.services.tenant_scoping import current_tenant_id
 from app.services.query_security_service import is_builtin_privileged
+from app.services.tenant_scoping import current_tenant_id
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ async def list_tables(
     """List all queryable tables with security filtering."""
     try:
         from app.services.query_security_service import query_security_service
-        
+
         # Get allowed tables for this user
         allowed_tables = await query_security_service.get_allowed_tables(db, current_user)
 
@@ -87,7 +88,7 @@ async def run_visual_query(
             # Second review H3: scope visual query rows to the caller's tenant.
             tenant_id=current_tenant_id(current_user),
         )
-        
+
         # Filter results based on visible fields. execute_visual_query returns
         # its rows under the "items" key (not "results"), so guard on that to
         # actually apply field-level RBAC (findings #11).
@@ -172,8 +173,8 @@ async def update_record_custom_data(
 
     # Second review H3: require table edit access and the custom_data field, and
     # scope the lookup to the caller's tenant.
-    from app.services.query_security_service import query_security_service
     from app.models.role_permissions import role_permission_service
+    from app.services.query_security_service import query_security_service
     has_edit = await query_security_service.validate_query_access(
         db, current_user, table_name, "edit"
     )
@@ -230,8 +231,8 @@ async def bulk_update_custom_data_endpoint(
         raise HTTPException(status_code=400, detail="field_key is required")
 
     # Second review H3: same edit/field/tenant guards as the single-record route.
-    from app.services.query_security_service import query_security_service
     from app.models.role_permissions import role_permission_service
+    from app.services.query_security_service import query_security_service
     has_edit = await query_security_service.validate_query_access(
         db, current_user, table_name, "edit"
     )

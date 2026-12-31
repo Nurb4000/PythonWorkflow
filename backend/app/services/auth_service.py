@@ -5,22 +5,23 @@ import hashlib
 import hmac
 import logging
 import secrets
-from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta, timezone
-from jwt import InvalidTokenError, decode, encode
+from typing import Any, Dict, List, Optional
+
 import bcrypt
-from sqlalchemy.ext.asyncio import AsyncSession
+from jwt import InvalidTokenError, decode, encode
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.auth import User, Group, APIToken, TokenRevocation, RefreshToken
+from app.core.config import settings
+from app.models.auth import APIToken, Group, RefreshToken, TokenRevocation, User
 from app.models.tenancy import Tenant
-from app.services.tenant_scoping import DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG
 from app.services.password_policy import (
     load_password_policy,
     validate_password,
 )
-from app.core.config import settings
+from app.services.tenant_scoping import DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG
 
 logger = logging.getLogger(__name__)
 
@@ -150,25 +151,25 @@ def reconcile_role_roles(role: Optional[str], roles: Optional[List[str]]) -> tup
 
 class AuthService:
     """Handle user authentication and authorization"""
-    
+
     async def authenticate_user(self, db: AsyncSession, username: str, password: str) -> Optional[User]:
         """Authenticate user with username and password"""
         stmt = select(User).where(User.username == username)
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
-        
+
         if not user:
             return None
-        
+
         if not pwd_context.verify(password, user.password_hash):
             return None
-        
+
         if not user.is_active:
             logger.warning(f"Inactive user attempted login: {username}")
             return None
-        
+
         return user
-    
+
     @staticmethod
     async def _resolve_default_tenant_id(db: AsyncSession) -> int:
         """Return the id of the seeded default tenant, creating it if missing.
@@ -242,14 +243,14 @@ class AuthService:
             custom_data=custom_data or {},
             tenant_id=tenant_id,
         )
-        
+
         db.add(user)
         await db.commit()
         await db.refresh(user)
-        
+
         logger.info(f"Created user: {username} with role: {role}")
         return user
-    
+
     async def update_user(self, db: AsyncSession, user_id: int, **kwargs) -> User:
         """Update user details"""
         stmt = select(User).where(User.id == user_id)
@@ -294,13 +295,13 @@ class AuthService:
             current = user.custom_data or {}
             current.update(kwargs['custom_data'])
             user.custom_data = current
-        
+
         await db.commit()
         await db.refresh(user)
-        
+
         logger.info(f"Updated user: {user.username}")
         return user
-    
+
     async def delete_user(self, db: AsyncSession, user_id: int) -> bool:
         """Deactivate a user (soft-delete)"""
         stmt = select(User).where(User.id == user_id)
@@ -313,7 +314,7 @@ class AuthService:
         user.is_active = False
         await db.commit()
         return True
-    
+
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
         """Create JWT access token.
 
@@ -622,7 +623,7 @@ class AuthService:
         )
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
-    
+
     async def get_user_by_username(self, db: AsyncSession, username: str) -> Optional[User]:
         """Get user by username with groups"""
         stmt = (
@@ -632,86 +633,86 @@ class AuthService:
         )
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
-    
-    async def list_users(self, db: AsyncSession, role: Optional[str] = None, 
+
+    async def list_users(self, db: AsyncSession, role: Optional[str] = None,
                         is_active: Optional[bool] = None) -> List[User]:
         """List users with optional filters"""
         stmt = select(User).options(selectinload(User.groups))
-        
+
         if role:
             stmt = stmt.where(User.role == role)
         if is_active is not None:
             stmt = stmt.where(User.is_active == is_active)
-        
+
         result = await db.execute(stmt)
         return result.scalars().all()
-    
-    async def create_group(self, db: AsyncSession, name: str, description: str = "", 
+
+    async def create_group(self, db: AsyncSession, name: str, description: str = "",
                           group_type: str = "internal") -> Group:
         """Create a new group"""
         stmt = select(Group).where(Group.name == name)
         result = await db.execute(stmt)
         if result.scalar_one_or_none():
             raise ValueError(f"Group '{name}' already exists")
-        
+
         group = Group(
             name=name,
             description=description,
             group_type=group_type,
             is_active=True
         )
-        
+
         db.add(group)
         await db.commit()
         await db.refresh(group)
-        
+
         logger.info(f"Created group: {name}")
         return group
-    
+
     async def add_user_to_group(self, db: AsyncSession, user_id: int, group_id: int) -> bool:
         """Add user to group"""
         stmt = select(User).where(User.id == user_id)
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
-        
+
         if not user:
             raise ValueError(f"User {user_id} not found")
-        
+
         stmt = select(Group).where(Group.id == group_id)
         result = await db.execute(stmt)
         group = result.scalar_one_or_none()
-        
+
         if not group:
             raise ValueError(f"Group {group_id} not found")
-        
+
         if group not in user.groups:
             user.groups.append(group)
             await db.commit()
-        
+
         return True
-    
+
     async def remove_user_from_group(self, db: AsyncSession, user_id: int, group_id: int) -> bool:
         """Remove user from group"""
         stmt = select(User).where(User.id == user_id)
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
-        
+
         if not user:
             raise ValueError(f"User {user_id} not found")
-        
+
         stmt = select(Group).where(Group.id == group_id)
         result = await db.execute(stmt)
         group = result.scalar_one_or_none()
-        
+
         if not group:
             raise ValueError(f"Group {group_id} not found")
-        
+
         if group in user.groups:
             user.groups.remove(group)
             await db.commit()
-        
+
         return True
-    
+
     async def update_group(self, db: AsyncSession, group_id: int, **kwargs) -> Group:
         """Update group details (name, description, group_type, is_active)"""
         stmt = select(Group).where(Group.id == group_id)
@@ -748,6 +749,7 @@ class AuthService:
     async def set_user_groups(self, db: AsyncSession, user_id: int, group_ids: List[int]) -> User:
         """Replace the set of groups a user belongs to"""
         from sqlalchemy import delete, insert
+
         from app.models.auth import user_groups
 
         stmt = select(User).where(User.id == user_id)
@@ -778,11 +780,11 @@ class AuthService:
         """List all groups with users"""
         stmt = select(Group).options(selectinload(Group.users))
         if not include_inactive:
-            stmt = stmt.where(Group.is_active == True)
+            stmt = stmt.where(Group.is_active.is_(True))
         result = await db.execute(stmt)
         return result.scalars().all()
-    
-    async def create_api_token(self, db: AsyncSession, user_id: int, name: str, 
+
+    async def create_api_token(self, db: AsyncSession, user_id: int, name: str,
                               permissions: List[str]) -> APIToken:
         """Create an API token for a user.
 
@@ -806,11 +808,11 @@ class AuthService:
             is_active=True,
             expires_at=datetime.utcnow() + timedelta(days=90)
         )
-        
+
         db.add(api_token)
         await db.commit()
         await db.refresh(api_token)
-        
+
         # Return the raw token (only shown once)
         return {"token": token, "api_token": api_token}
 
@@ -864,7 +866,7 @@ class AuthService:
         indexed = refresh_token_index(token)
         stmt = select(APIToken).where(
             APIToken.token_index == indexed,
-            APIToken.is_active == True,
+            APIToken.is_active.is_(True),
         )
         result = await db.execute(stmt)
         api_token = result.scalar_one_or_none()

@@ -6,14 +6,14 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import select, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.models.marketplace import MarketplaceItem, SavedNodeTemplate
 from app.models.auth import User
+from app.models.marketplace import MarketplaceItem, SavedNodeTemplate
 from app.services.ai_service import AIService
-from app.services.workflow_import_service import workflow_import_service, ImportResult
+from app.services.workflow_import_service import ImportResult, workflow_import_service
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ class MarketplaceService:
             # FG2: Consistent soft-delete — require both published status and active flag
             stmt = stmt.where(
                 MarketplaceItem.status == "published",
-                MarketplaceItem.is_active == True,
+                MarketplaceItem.is_active.is_(True),
             )
 
         if search:
@@ -343,7 +343,7 @@ class MarketplaceService:
     ) -> List[SavedNodeTemplate]:
         stmt = select(SavedNodeTemplate).where(
             SavedNodeTemplate.user_id == user_id,
-            SavedNodeTemplate.is_enabled == True,
+            SavedNodeTemplate.is_enabled.is_(True),
         )
         if tenant_id is not None:
             stmt = stmt.where(SavedNodeTemplate.tenant_id == tenant_id)
@@ -426,7 +426,7 @@ class MarketplaceService:
     async def get_categories_and_tags(self, db: AsyncSession, tenant_id: Optional[int] = None) -> Dict[str, Any]:
         cat_stmt = select(MarketplaceItem.category, func.count(MarketplaceItem.id).label("count")).where(
             MarketplaceItem.status == "published",
-            MarketplaceItem.is_active == True,
+            MarketplaceItem.is_active.is_(True),
         )
         if tenant_id is not None:
             cat_stmt = cat_stmt.where(MarketplaceItem.tenant_id == tenant_id)
@@ -437,7 +437,7 @@ class MarketplaceService:
         tag_counts: Dict[str, int] = {}
         all_stmt = select(MarketplaceItem.tags).where(
             MarketplaceItem.status == "published",
-            MarketplaceItem.is_active == True,
+            MarketplaceItem.is_active.is_(True),
         )
         if tenant_id is not None:
             all_stmt = all_stmt.where(MarketplaceItem.tenant_id == tenant_id)
@@ -711,9 +711,13 @@ class MarketplaceService:
 
     def _parse_xml_for_graph(self, content: str) -> Dict[str, Any]:
         """Parse XML workflow package into structured data for graph rendering."""
-        from xml.etree import ElementTree as ET
+        from defusedxml import ElementTree as ET
+        from defusedxml.common import DefusedXmlException
 
-        root = ET.fromstring(content)
+        try:
+            root = ET.fromstring(content)
+        except (ET.ParseError, DefusedXmlException) as exc:
+            raise ValueError(f"Invalid XML workflow package: {exc}") from exc
         data: Dict[str, Any] = {
             "workflow": {},
             "steps": [],
@@ -899,9 +903,13 @@ class MarketplaceService:
 
     def _parse_xml_for_audit(self, content: str) -> Dict[str, Any]:
         """Minimal XML parser for audit extraction (mirrors import service logic)."""
-        from xml.etree import ElementTree as ET
+        from defusedxml import ElementTree as ET
+        from defusedxml.common import DefusedXmlException
 
-        root = ET.fromstring(content)
+        try:
+            root = ET.fromstring(content)
+        except (ET.ParseError, DefusedXmlException) as exc:
+            raise ValueError(f"Invalid XML workflow package: {exc}") from exc
         data: Dict[str, Any] = {
             "workflow": {},
             "steps": [],

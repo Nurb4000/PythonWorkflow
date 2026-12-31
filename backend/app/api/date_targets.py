@@ -6,17 +6,18 @@ workflow runs, steps, or tasks. Used by change management and any flow
 that needs absolute deadline tracking rather than relative SLA/OLA hours.
 """
 from datetime import datetime
-from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, true
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select, true
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin, get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_user, get_current_admin
 from app.models.date_targets import DateTarget
 from app.models.schemas import WorkflowRun
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -77,7 +78,8 @@ async def get_date_target_stats(
     current_user: User = Depends(get_current_user),
 ):
     """Return compliance stats for date targets over the given period."""
-    from datetime import timezone as tz, timedelta
+    from datetime import timedelta
+    from datetime import timezone as tz
 
     cutoff = datetime.now(tz.utc) - timedelta(days=days)
 

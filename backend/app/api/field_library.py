@@ -1,17 +1,18 @@
 """
 C1: Field Library API — CRUD for shared field definitions.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, and_
-from typing import List, Optional
 from datetime import datetime, timezone
+from typing import Optional
 
-from app.core.database import get_db
-from app.models.field_library import FieldDefinition
-from app.models.auth import User
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.auth import get_current_admin, get_current_developer, get_current_user
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.core.database import get_db
+from app.models.auth import User
+from app.models.field_library import FieldDefinition
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter(prefix="/field-library", tags=["field-library"])
 
@@ -29,7 +30,7 @@ async def list_field_definitions(
     """List field definitions (C1)."""
     stmt = select(FieldDefinition)
     stmt = scope_current_tenant(db, stmt, current_user)
-    
+
     if search:
         pattern = f"%{search}%"
         stmt = stmt.where(or_(
@@ -37,25 +38,25 @@ async def list_field_definitions(
             FieldDefinition.label.ilike(pattern),
             FieldDefinition.description.ilike(pattern)
         ))
-    
+
     if field_type:
         stmt = stmt.where(FieldDefinition.field_type == field_type)
-    
+
     if is_active is not None:
         stmt = stmt.where(FieldDefinition.is_active == is_active)
-    
+
     # Count total
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
-    
+
     # Paginate
     offset = (page - 1) * page_size
     stmt = stmt.offset(offset).limit(page_size).order_by(FieldDefinition.label)
-    
+
     result = await db.execute(stmt)
     fields = result.scalars().all()
-    
+
     return {
         "items": [
             {
@@ -93,10 +94,10 @@ async def get_field_definition(
     stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
-    
+
     if not field:
         raise HTTPException(status_code=404, detail="Field definition not found")
-    
+
     return {
         "id": field.id,
         "key": field.key,
@@ -126,16 +127,16 @@ async def create_field_definition(
     key = data.get("key")
     label = data.get("label")
     field_type = data.get("field_type", "string")
-    
+
     if not key or not label:
         raise HTTPException(status_code=400, detail="key and label are required")
-    
+
     # Check for duplicate key (within the caller's tenant)
     stmt = scope_current_tenant(db, select(FieldDefinition.id).where(FieldDefinition.key == key), current_user)
     result = await db.execute(stmt)
     if result.scalar() is not None:
         raise HTTPException(status_code=409, detail=f"Field definition with key '{key}' already exists")
-    
+
     field = FieldDefinition(
         tenant_id=current_tenant_id(current_user),
         key=key,
@@ -149,11 +150,11 @@ async def create_field_definition(
         tags=data.get("tags", []),
         is_active=data.get("is_active", True)
     )
-    
+
     db.add(field)
     await db.commit()
     await db.refresh(field)
-    
+
     return {
         "id": field.id,
         "key": field.key,
@@ -173,16 +174,16 @@ async def update_field_definition(
     stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
-    
+
     if not field:
         raise HTTPException(status_code=404, detail="Field definition not found")
-    
+
     # Update fields
-    for update_field in ["label", "description", "field_type", "options", "validation_rules", 
+    for update_field in ["label", "description", "field_type", "options", "validation_rules",
                          "help_text", "tags", "is_active"]:
         if update_field in data:
             setattr(field, update_field, data[update_field])
-    
+
     if "key" in data and data["key"] != field.key:
         # Check new key uniqueness
         stmt_check = scope_current_tenant(db, select(FieldDefinition.id).where(
@@ -192,10 +193,10 @@ async def update_field_definition(
         if result_check.scalar() is not None:
             raise HTTPException(status_code=409, detail=f"Field definition with key '{data['key']}' already exists")
         field.key = data["key"]
-    
+
     await db.commit()
     await db.refresh(field)
-    
+
     return {"message": "Field definition updated", "id": field.id}
 
 
@@ -209,10 +210,10 @@ async def deprecate_field_definition(
     stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
-    
+
     if not field:
         raise HTTPException(status_code=404, detail="Field definition not found")
-    
+
     field.is_deprecated = True
     # #35 fix: assign a Python datetime, not func.now(). Assigning the SQL now()
     # expression to the mapped DateTime(timezone=True) column makes asyncpg try to
@@ -220,9 +221,9 @@ async def deprecate_field_definition(
     field.deprecated_at = datetime.now(timezone.utc)
     field.deprecated_by_id = current_user.id
     field.is_active = False
-    
+
     await db.commit()
-    
+
     return {"message": "Field definition deprecated", "id": field.id}
 
 
@@ -236,13 +237,13 @@ async def delete_field_definition(
     stmt = scope_current_tenant(db, select(FieldDefinition).where(FieldDefinition.id == field_id), current_user)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
-    
+
     if not field:
         raise HTTPException(status_code=404, detail="Field definition not found")
-    
+
     await db.delete(field)
     await db.commit()
-    
+
     return {"message": "Field definition deleted"}
 
 
@@ -295,10 +296,10 @@ async def get_migration_plan(
 ):
     """Generate full migration plan (admin only)."""
     from app.services.field_library_migration import field_library_migration_service
-    
+
     forms_candidates = await field_library_migration_service.scan_forms(db, min_uses=2, tenant_id=current_tenant_id(current_user))
     ci_candidates = await field_library_migration_service.scan_ci_types(db, min_uses=2, tenant_id=current_tenant_id(current_user))
-    
+
     plan = await field_library_migration_service.generate_migration_plan(
         db, forms_candidates, ci_candidates
     )

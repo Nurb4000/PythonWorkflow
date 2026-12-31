@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
-from app.core.config import settings
-from app.models.auth import User
 from app.api.auth import get_current_admin
 from app.api.system_settings import set_setting
+from app.core.config import settings
+from app.core.database import get_db
+from app.models.auth import User
 from app.services import saml_service
 from app.services.auth_service import KNOWN_ROLES
 

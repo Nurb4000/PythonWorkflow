@@ -9,17 +9,17 @@ Payloads are redacted/size-capped before storage by ``webhook_log_service`` --
 never write raw headers (secrets, signatures, API keys) to this table.
 """
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
+    text,
 )
-from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 

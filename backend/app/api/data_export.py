@@ -1,17 +1,16 @@
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional, List
 
+from app.api.auth import get_current_developer
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_developer
 from app.services.data_query_service import (
-    export_table_to_csv,
-    export_query_to_csv,
-    execute_visual_query,
     QUERYABLE_TABLES,
+    export_query_to_csv,
+    export_table_to_csv,
 )
 from app.services.export_alert_service import EXPORT_ROW_CAP, alert_export_cap
 from app.services.tenant_scoping import current_tenant_id

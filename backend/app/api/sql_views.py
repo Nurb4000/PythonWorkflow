@@ -1,13 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text
-from typing import Optional, List
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_developer
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.sql_views import SQLView
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
-from app.api.auth import get_current_developer
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -34,7 +35,7 @@ async def list_views(
     """List SQL views for the caller's tenant. By default excludes deactivated views."""
     stmt = select(SQLView)
     if not include_inactive:
-        stmt = stmt.where(SQLView.is_active == True)
+        stmt = stmt.where(SQLView.is_active.is_(True))
     stmt = scope_current_tenant(db, stmt, current_user)
     stmt = stmt.order_by(SQLView.name)
     views = (await db.execute(stmt)).scalars().all()

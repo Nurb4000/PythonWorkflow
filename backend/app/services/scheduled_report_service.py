@@ -19,7 +19,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -100,7 +100,7 @@ def build_report_sql(report: ReportDefinition) -> Tuple[str, Dict[str, Any]]:
     order_sql = f'ORDER BY "{sort_by}" {sort_order.upper()}'
     limit_sql = f"LIMIT {limit}"
 
-    sql = f'SELECT {select_sql} FROM "{view_name}" {where_sql} {order_sql} {limit_sql}'
+    sql = f'SELECT {select_sql} FROM "{view_name}" {where_sql} {order_sql} {limit_sql}'  # nosec B608 - identifiers and operators validated; values bound
     return sql, exec_params
 
 
@@ -283,7 +283,6 @@ async def run_scheduled_report(
     if recipients:
         subject = render_template(scheduled_report.subject_template or "{report_name} - {date}", context)
         body = _email_body(rows, context)
-        html_body = None
         if scheduled_report.include_attachment and content:
             from email.message import EmailMessage
 

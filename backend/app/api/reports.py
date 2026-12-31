@@ -2,16 +2,17 @@
 F2: Report definitions API — CRUD for report definitions, execute reports.
 """
 import re
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text
-from typing import Any, List, Optional
+from typing import Any, Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin, get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin, get_current_user
 from app.models.reports import ReportDefinition
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -48,17 +49,17 @@ async def list_report_definitions(
     stmt = scope_current_tenant(db, stmt, current_user)
     if is_active is not None:
         stmt = stmt.where(ReportDefinition.is_active == is_active)
-    
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
-    
+
     offset = (page - 1) * page_size
     stmt = stmt.offset(offset).limit(page_size).order_by(ReportDefinition.name)
-    
+
     result = await db.execute(stmt)
     reports = result.scalars().all()
-    
+
     return {
         "items": [
             {
@@ -97,10 +98,10 @@ async def get_report_definition(
     stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
-    
+
     if not report:
         raise HTTPException(status_code=404, detail="Report definition not found")
-    
+
     return {
         "id": report.id,
         "name": report.name,
@@ -130,10 +131,10 @@ async def create_report_definition(
     """Create a new report definition (admin only)."""
     name = data.get("name")
     view_name = data.get("view_name")
-    
+
     if not name or not view_name:
         raise HTTPException(status_code=400, detail="name and view_name are required")
-    
+
     report = ReportDefinition(
         tenant_id=current_tenant_id(current_user),
         name=name,
@@ -150,11 +151,11 @@ async def create_report_definition(
         tags=data.get("tags", []),
         is_active=data.get("is_active", True)
     )
-    
+
     db.add(report)
     await db.commit()
     await db.refresh(report)
-    
+
     return {"id": report.id, "name": report.name, "message": "Report definition created"}
 
 
@@ -169,19 +170,19 @@ async def update_report_definition(
     stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
-    
+
     if not report:
         raise HTTPException(status_code=404, detail="Report definition not found")
-    
-    for field in ["name", "description", "view_name", "columns", "filters", 
-                  "sort_by", "sort_order", "limit", "schedule_cron", 
+
+    for field in ["name", "description", "view_name", "columns", "filters",
+                  "sort_by", "sort_order", "limit", "schedule_cron",
                   "export_format", "tags", "is_active"]:
         if field in data:
             setattr(report, field, data[field])
-    
+
     await db.commit()
     await db.refresh(report)
-    
+
     return {"message": "Report definition updated", "id": report.id}
 
 
@@ -196,10 +197,10 @@ async def execute_report(
     stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
-    
+
     if not report:
         raise HTTPException(status_code=404, detail="Report definition not found")
-    
+
     # Build dynamic SQL based on report config. Structural identifiers are
     # validated/allow-listed before interpolation to prevent SQL injection through
     # report-definition fields (findings #25). Filter *values* are bound as params,
@@ -257,19 +258,19 @@ async def execute_report(
     # LIMIT
     limit_sql = f"LIMIT {limit}"
 
-    sql = f'SELECT {select_sql} FROM "{view_name}" {where_sql} {order_sql} {limit_sql}'
+    sql = f'SELECT {select_sql} FROM "{view_name}" {where_sql} {order_sql} {limit_sql}'  # nosec B608 - identifiers and operators validated; values bound
 
     try:
         result_stmt = text(sql)
         result = await db.execute(result_stmt, exec_params)
         rows = result.fetchall()
-        
+
         # Convert to dicts
         if rows and result.keys():
             data = [dict(zip(result.keys(), row)) for row in rows]
         else:
             data = []
-        
+
         return {
             "report_id": report_id,
             "name": report.name,
@@ -291,11 +292,11 @@ async def delete_report_definition(
     stmt = scope_current_tenant(db, select(ReportDefinition).where(ReportDefinition.id == report_id), current_user)
     result = await db.execute(stmt)
     report = result.scalar_one_or_none()
-    
+
     if not report:
         raise HTTPException(status_code=404, detail="Report definition not found")
-    
+
     await db.delete(report)
     await db.commit()
-    
+
     return {"message": "Report definition deleted"}

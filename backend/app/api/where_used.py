@@ -1,12 +1,12 @@
 """
 Where-used API endpoints — scan for field definition references.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin
 from app.services.where_used_service import where_used_service
 
 router = APIRouter(prefix="/admin/where-used", tags=["where-used"])

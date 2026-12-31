@@ -8,7 +8,7 @@ lies about its content type. Client-supplied ``content_type`` is treated as
 untrusted; magic bytes are authoritative.
 """
 import os
-from typing import Iterable, List
+from typing import List
 
 
 class UploadValidationError(ValueError):

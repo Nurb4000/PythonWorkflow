@@ -3,17 +3,15 @@ Workflow import service — parses XML/JSON packages and creates workflows with 
 """
 import json
 import logging
-import re
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.schemas import Workflow, WorkflowStep, Schedule
 from app.models.auth import Group, User
 from app.models.forms import Form
+from app.models.schemas import Schedule, Workflow, WorkflowStep
 from app.services.tenant_scoping import resolve_creation_tenant_id
 
 logger = logging.getLogger(__name__)
@@ -83,7 +81,6 @@ class WorkflowImportService:
             return result
 
         # Extract options
-        target_env = options.get("environment", "preserve")
         on_conflict = options.get("on_conflict", "copy")
         create_forms = options.get("create_forms", True)
         create_groups = options.get("create_groups", True)
@@ -335,8 +332,9 @@ class WorkflowImportService:
         # 8. Set up permissions (workflow-group associations)
         perm_group_refs = data.get("permissions", [])
         if perm_group_refs:
-            from app.models.auth import workflow_permissions
             from sqlalchemy import delete, insert
+
+            from app.models.auth import workflow_permissions
 
             # Clear existing permissions
             await db.execute(delete(workflow_permissions).where(workflow_permissions.c.workflow_id == new_wf.id))
@@ -405,11 +403,12 @@ class WorkflowImportService:
 
     def _parse_xml(self, content: str, result: ImportResult) -> Dict[str, Any]:
         """Parse XML workflow package into structured dict."""
-        from xml.etree import ElementTree as ET
+        from defusedxml import ElementTree as ET
+        from defusedxml.common import DefusedXmlException
 
         try:
             root = ET.fromstring(content)
-        except ET.ParseError as e:
+        except (ET.ParseError, DefusedXmlException) as e:
             result.errors.append(f"Invalid XML: {e}")
             return {}
 
@@ -715,8 +714,9 @@ class WorkflowImportService:
             db.add(new_sched)
 
         # Copy permissions (group associations)
-        from app.models.auth import workflow_permissions
         from sqlalchemy import insert
+
+        from app.models.auth import workflow_permissions
         for group in source.allowed_groups:
             await db.execute(
                 insert(workflow_permissions).values(workflow_id=new_wf.id, group_id=group.id)

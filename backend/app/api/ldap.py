@@ -1,15 +1,15 @@
 """
 LDAP configuration and sync API endpoints.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Body
-from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
-from typing import Optional
 import secrets
 
+from fastapi import APIRouter, Body, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auth import get_current_admin
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_admin
 from app.services.ldap_service import ldap_service
 
 router = APIRouter(prefix="/admin/ldap", tags=["ldap"])
@@ -32,7 +32,7 @@ async def get_ldap_config(
 ):
     """Get LDAP configuration (admin only)."""
     from app.api.system_settings import settings
-    
+
     return {
         "ldap_server_url": settings.ldap_server_url,
         "ldap_base_dn": settings.ldap_base_dn,
@@ -69,7 +69,7 @@ system_settings table so it survives restarts (previously it was written only
 to the in-memory settings singleton and silently reset on restart). The bind
 password is only overwritten when a non-empty value is supplied.
 """
-    from app.api.system_settings import get_setting, set_setting
+    from app.api.system_settings import set_setting
 
     await set_setting(db, "ldap_server_url", ldap_server_url)
     await set_setting(db, "ldap_base_dn", ldap_base_dn)
@@ -123,10 +123,10 @@ async def trigger_ldap_sync(
 ):
     """Trigger manual LDAP user sync (admin only)."""
     from app.api.system_settings import settings
-    
+
     if not settings.ldap_server_url:
         raise HTTPException(status_code=400, detail="LDAP server URL not configured")
-    
+
     result = await ldap_service.sync_users(
         server_url=settings.ldap_server_url,
         base_dn=settings.ldap_base_dn,
@@ -138,7 +138,7 @@ async def trigger_ldap_sync(
         fullname_attr=settings.ldap_fullname_attribute,
         db=db
     )
-    
+
     return result
 
 
@@ -151,7 +151,7 @@ async def ldap_authenticate(
     """Authenticate against LDAP. Falls back to local auth if LDAP fails."""
     from app.api.system_settings import settings
     from app.services.auth_service import auth_service
-    
+
     # Try LDAP first if configured
     if settings.ldap_server_url and settings.ldap_base_dn:
         user_data = await ldap_service.authenticate(
@@ -163,14 +163,14 @@ async def ldap_authenticate(
             password=password,
             username_attr=settings.ldap_username_attribute
         )
-        
+
         if user_data:
             # LDAP auth successful - create or update local user
             from sqlalchemy import select
             stmt = select(User).where(User.username == username)
             result = await db.execute(stmt)
             local_user = result.scalar_one_or_none()
-            
+
             if not local_user:
                 # Create local user with LDAP data
                 local_user = await auth_service.create_user(
@@ -188,11 +188,11 @@ async def ldap_authenticate(
                 local_user.email = user_data.get("email", local_user.email)
                 local_user.full_name = user_data.get("full_name", local_user.full_name)
                 await db.commit()
-            
+
             # Generate JWT token
             from app.api.auth import create_access_token
             token = create_access_token(data={"sub": str(local_user.id), "role": local_user.role})
-            
+
             return {
                 "success": True,
                 "token": token,
@@ -205,6 +205,6 @@ async def ldap_authenticate(
                     "ldap_synced": True
                 }
             }
-    
+
     # Fallback to local authentication
     return await auth_service.login(db, username, password)

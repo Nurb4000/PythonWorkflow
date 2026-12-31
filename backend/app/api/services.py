@@ -2,27 +2,25 @@
 Service Management API — SERVICE_MANAGEMENT_PLAN Phase 1
 """
 import re
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
 from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.database import get_db
-from app.models.auth import User, Group
-from app.models.schemas import Workflow, WorkflowStep, WorkflowRun
-from app.models.services import Service, Category, KnowledgeBaseArticle
-from app.models.schemas import Task
-from app.api.auth import get_current_user, get_current_admin, has_role
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.models.auth import Group, User
+from app.models.schemas import Task, Workflow, WorkflowRun, WorkflowStep
+from app.models.services import Category, Service
 from app.schemas.services import (
     CategoryCreate,
     CategoryUpdate,
-    CategoryResponse,
     ServiceCreate,
     ServiceUpdate,
-    ServiceResponse,
 )
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
 
@@ -87,7 +85,7 @@ async def list_categories(
     db: AsyncSession = Depends(get_db)
 ):
     """List all categories with service counts."""
-    stmt = scope_current_tenant(db, select(Category).where(Category.is_active == True), current_user).order_by(Category.sort_order.asc(), Category.name.asc())
+    stmt = scope_current_tenant(db, select(Category).where(Category.is_active.is_(True)), current_user).order_by(Category.sort_order.asc(), Category.name.asc())
     result = await db.execute(stmt)
     categories = result.scalars().all()
 
@@ -204,9 +202,9 @@ async def list_services(
     stmt = select(Service)
     stmt = scope_current_tenant(db, stmt, current_user)
     if not include_inactive and not has_role(current_user, "admin"):
-        stmt = stmt.where(Service.is_active == True)
+        stmt = stmt.where(Service.is_active.is_(True))
     elif not include_inactive:
-        stmt = stmt.where(Service.is_active == True)
+        stmt = stmt.where(Service.is_active.is_(True))
 
     if search:
         pattern = f"%{search}%"
@@ -217,13 +215,13 @@ async def list_services(
         stmt = stmt.where(Service.category_id == category_id)
 
     stmt = stmt.order_by(Service.sort_order.asc(), Service.name.asc())
-    
+
     # A2: pagination
     offset = (page - 1) * page_size
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
-    
+
     stmt = stmt.offset(offset).limit(page_size)
     stmt = stmt.options(selectinload(Service.owner), selectinload(Service.support_group), selectinload(Service.category))
     result = await db.execute(stmt)
@@ -233,7 +231,7 @@ async def list_services(
     svc_ids = [s.id for s in services]
     if svc_ids:
         count_wf_stmt = select(Workflow.service_id, func.count(Workflow.id)).where(
-            Workflow.service_id.in_(svc_ids), Workflow.is_published == True, Workflow.is_active == True
+            Workflow.service_id.in_(svc_ids), Workflow.is_published.is_(True), Workflow.is_active.is_(True)
         ).group_by(Workflow.service_id)
         count_wf_result = await db.execute(count_wf_stmt)
         counts = {row[0]: row[1] for row in count_wf_result.all()}
@@ -499,7 +497,8 @@ async def get_sla_stats(
     if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
-    from datetime import datetime, timedelta, timezone as tz
+    from datetime import datetime, timedelta
+    from datetime import timezone as tz
     since = datetime.now(tz.utc) - timedelta(days=days)
 
     # Only consider runs that have SLA targets set and are completed/failed
@@ -581,7 +580,8 @@ async def get_ola_stats(
     if not has_role(current_user, "admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
-    from datetime import datetime, timedelta, timezone as tz
+    from datetime import datetime, timedelta
+    from datetime import timezone as tz
     since = datetime.now(tz.utc) - timedelta(days=days)
 
     # Tasks with OLA targets set and in terminal state (completed/closed) or taken (owned/review)

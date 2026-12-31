@@ -15,7 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.schemas import Workflow, WorkflowStep
-from app.services.interpolation import ReferenceContext, interpolate, context_has_templates
+from app.services.interpolation import (
+    ReferenceContext,
+    context_has_templates,
+    interpolate,
+)
 from app.services.workflow_engine import WorkflowEngine
 
 logger = logging.getLogger(__name__)

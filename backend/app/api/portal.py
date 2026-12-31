@@ -1,18 +1,17 @@
 """
 Portal API endpoints for user/staff workflow access
 """
-from fastapi import APIRouter, HTTPException, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, and_
-from typing import List, Optional
 from sqlalchemy.orm import selectinload
 
-from fastapi import Depends
-from app.core.database import get_db
-from app.models.auth import User, Group, workflow_permissions
-from app.models.schemas import Workflow
-from app.services.auth_service import auth_service
 from app.api.auth import get_current_user, has_role
+from app.core.database import get_db
+from app.models.auth import User, workflow_permissions
+from app.models.schemas import Workflow
 
 router = APIRouter()
 
@@ -23,17 +22,17 @@ async def get_available_workflows(
     db: AsyncSession = Depends(get_db)
 ):
     """Get workflows available to the current user based on their role and groups (P3.3)"""
-    
+
     # Published + active + visible + show_in_portal workflows only
-    base = and_(Workflow.is_active == True, Workflow.is_published == True, Workflow.portal_visible == True, Workflow.show_in_portal == True)
-    
+    base = and_(Workflow.is_active.is_(True), Workflow.is_published.is_(True), Workflow.portal_visible.is_(True), Workflow.show_in_portal.is_(True))
+
     # Admins can see all published workflows
     if current_user.role in ("admin", "developer"):
         stmt = select(Workflow).where(base)
     else:
         # Get workflows where user's groups have permission
         user_group_ids = [g.id for g in current_user.groups]
-        
+
         if not user_group_ids:
             # Users without groups can only see published workflows marked for all
             stmt = select(Workflow).where(
@@ -54,11 +53,11 @@ async def get_available_workflows(
                     Workflow.environment == "production"
                 )
             )
-    
+
     stmt = stmt.order_by(Workflow.portal_order.asc(), Workflow.name.asc())
     result = await db.execute(stmt)
     workflows = result.scalars().all()
-    
+
     return [
         {
             "id": w.id,
@@ -150,9 +149,9 @@ async def get_my_runs(
     db: AsyncSession = Depends(get_db)
 ):
     """Get workflows runs initiated by the current user"""
-    
+
     from app.models.schemas import WorkflowRun
-    
+
     stmt = (
         select(WorkflowRun)
         # Exact match, not a LIKE prefix: "user:1%" would also match user:10,
@@ -161,10 +160,10 @@ async def get_my_runs(
         .order_by(WorkflowRun.created_at.desc())
         .limit(100)
     )
-    
+
     result = await db.execute(stmt)
     runs = result.scalars().all()
-    
+
     return [
         {
             "id": r.id,
@@ -187,7 +186,7 @@ async def get_my_tasks(
     db: AsyncSession = Depends(get_db)
 ):
     """Get open tasks assigned to the current user (P3.3)"""
-    
+
     from app.models.schemas import Task
 
     # Tasks individually assigned to this user, plus tasks assigned to groups the
@@ -207,7 +206,7 @@ async def get_my_tasks(
     stmt = stmt.order_by(Task.created_at.desc()).limit(50)
     result = await db.execute(stmt)
     tasks = result.scalars().all()
-    
+
     return [
         {
             "id": t.id,
@@ -230,17 +229,17 @@ async def search_workflows(
     db: AsyncSession = Depends(get_db)
 ):
     """Search workflows (limited to user's permissions)"""
-    
+
     from app.models.schemas import Workflow
-    
+
     stmt = select(Workflow).where(
         or_(
             Workflow.name.contains(query),
             Workflow.description.contains(query)
         ),
-        Workflow.is_active == True
+        Workflow.is_active.is_(True)
     )
-    
+
     # Filter by permissions for non-admins
     if not has_role(current_user, "admin"):
         user_group_ids = [g.id for g in current_user.groups]
@@ -253,11 +252,11 @@ async def search_workflows(
                 )
             )
         else:
-            stmt = stmt.where(Workflow.is_published == True)
-    
+            stmt = stmt.where(Workflow.is_published.is_(True))
+
     result = await db.execute(stmt)
     workflows = result.scalars().all()
-    
+
     return [
         {
             "id": w.id,

@@ -2,21 +2,20 @@
 Enhanced scheduler service with webhook and external trigger support
 """
 import logging
-from typing import Dict, Any, Optional, List
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from apscheduler.triggers.date import DateTrigger
-from datetime import datetime, timedelta, timezone
+from sqlalchemy import create_engine, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
-from app.models.schemas import Workflow, WorkflowRun, Schedule, Task
+from app.models.schemas import Schedule, Task, Workflow, WorkflowRun
 from app.models.services import Service
-from app.services.workflow_engine import WorkflowEngine
 from app.schemas.workflow import WorkflowRunCreate
+from app.services.workflow_engine import WorkflowEngine
 
 logger = logging.getLogger(__name__)
 
@@ -72,13 +71,13 @@ async def _run_scheduled_workflow(schedule_id: int):
 
 class SchedulerService:
     """Manage workflow scheduling and triggers"""
-    
+
     def __init__(self):
         self.scheduler = self._build_scheduler()
         self.engine = WorkflowEngine()
         self._initialized = False
         self.db_session_factory = None
-    
+
     def _build_scheduler(self, job_store_url=None):
         """Create the AsyncIOScheduler backed by a persistent SQLAlchemyJobStore.
 
@@ -171,13 +170,13 @@ class SchedulerService:
 
         # Load existing schedules from database
         async with db_session_factory() as db:
-            stmt = select(Schedule).where(Schedule.is_enabled == True)
+            stmt = select(Schedule).where(Schedule.is_enabled.is_(True))
             result = await db.execute(stmt)
             schedules = result.scalars().all()
-            
+
             for schedule in schedules:
                 await self._add_schedule_job(schedule)
-        
+
         self._initialized = True
         self.scheduler.start()
 
@@ -216,7 +215,7 @@ class SchedulerService:
             coalesce=True,
         )
         logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitor + run-history retention")
-    
+
     async def _add_schedule_job(self, schedule: Schedule):
         """Add a scheduled workflow run job.
 
@@ -290,7 +289,7 @@ class SchedulerService:
 
         except Exception as e:
             logger.error(f"Failed to add schedule job: {str(e)}")
-    
+
     async def add_schedule(self, schedule: Schedule):
         """Add a new schedule"""
         await self._add_schedule_job(schedule)
@@ -301,63 +300,63 @@ class SchedulerService:
         if self.scheduler.get_job(job_id):
             self.scheduler.remove_job(job_id)
             logger.info(f"Removed schedule job {job_id}")
-    
+
     async def update_schedule(self, schedule: Schedule):
         """Update an existing schedule"""
         self.remove_schedule(schedule.id)
         await self._add_schedule_job(schedule)
-    
+
     async def trigger_webhook(self, workflow_id: int, payload: Dict[str, Any], auth_token: Optional[str] = None) -> WorkflowRun:
         """Trigger a workflow via webhook"""
-        
+
         async with self.db_session_factory() as db:
             # Verify workflow exists and is active
             stmt = select(Workflow).where(Workflow.id == workflow_id)
             result = await db.execute(stmt)
             workflow = result.scalar_one_or_none()
-            
+
             if not workflow:
                 raise ValueError(f"Workflow {workflow_id} not found")
-            
+
             if not workflow.is_active:
                 raise ValueError(f"Workflow {workflow_id} is not active")
-            
+
             # Create run with webhook data
             run_data = WorkflowRunCreate(
                 input_data=payload,
                 triggered_by="webhook"
             )
             run = await self.engine.trigger_workflow(db, workflow_id, run_data)
-            
+
             logger.info(f"Webhook triggered workflow {workflow_id} run {run.id}")
             return run
-    
-    async def trigger_external_api(self, workflow_id: int, input_data: Dict[str, Any], 
+
+    async def trigger_external_api(self, workflow_id: int, input_data: Dict[str, Any],
                                     api_key: Optional[str] = None) -> WorkflowRun:
         """Trigger a workflow via external API"""
-        
+
         async with self.db_session_factory() as db:
             # Verify workflow exists and is active
             stmt = select(Workflow).where(Workflow.id == workflow_id)
             result = await db.execute(stmt)
             workflow = result.scalar_one_or_none()
-            
+
             if not workflow:
                 raise ValueError(f"Workflow {workflow_id} not found")
-            
+
             if not workflow.is_active:
                 raise ValueError(f"Workflow {workflow_id} is not active")
-            
+
             # Create run with external data
             run_data = WorkflowRunCreate(
                 input_data=input_data,
                 triggered_by="api"
             )
             run = await self.engine.trigger_workflow(db, workflow_id, run_data)
-            
+
             logger.info(f"External API triggered workflow {workflow_id} run {run.id}")
             return run
-    
+
     def get_active_schedules(self) -> List[Dict[str, Any]]:
         """Get all active schedules with their next run times"""
         schedules = []
@@ -381,7 +380,7 @@ class SchedulerService:
             })
 
         return schedules
-    
+
     async def _check_sla_breaches(self):
         """Periodic job: check for SLA breaches and send notifications."""
         if not self.db_session_factory:
@@ -484,8 +483,8 @@ class SchedulerService:
         ``escalation_group_id``, the task is reassigned to them (auto-escalation).
         Returns the number of tasks escalated.
         """
+        from app.models.auth import Group, User
         from app.services.notification_service import create_notification
-        from app.models.auth import User, Group
 
         stmt = select(Task).where(
             Task.is_active == True,  # noqa: E712
@@ -571,6 +570,7 @@ class SchedulerService:
             return
 
         from datetime import timezone as tz
+
         from app.models.date_targets import DateTarget
         from app.services.email_service import notify_admin, run_email_in_executor
 

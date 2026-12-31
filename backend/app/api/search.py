@@ -4,14 +4,13 @@ D2: Unified search across workflows, forms, field defs, CI types/items.
 Single endpoint returning grouped results. Server-side, uses ILIKE for
 PostgreSQL text search.
 """
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, and_
-from typing import List, Dict, Any
 
+from app.api.auth import get_current_user
 from app.core.database import get_db
 from app.models.auth import User
-from app.api.auth import get_current_user
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -64,9 +63,9 @@ async def unified_search(
 
     # Search forms (name, description). Non-power users only see published+active.
     from app.models.forms import Form
-    form_conditions = [Form.is_active == True]
+    form_conditions = [Form.is_active.is_(True)]
     if not is_power_user:
-        form_conditions.append(Form.is_published == True)
+        form_conditions.append(Form.is_published.is_(True))
     form_conditions.append(or_(Form.name.ilike(pattern), Form.description.ilike(pattern)))
     form_query = select(Form).where(and_(*form_conditions)).limit(page_size)
     form_result = await db.execute(form_query)
@@ -80,7 +79,7 @@ async def unified_search(
     # active rows only for every role.
     from app.models.field_library import FieldDefinition
     field_conditions = [
-        FieldDefinition.is_active == True,
+        FieldDefinition.is_active.is_(True),
         or_(
             FieldDefinition.key.ilike(pattern),
             FieldDefinition.label.ilike(pattern),
@@ -98,7 +97,7 @@ async def unified_search(
     # Search CI types (name, description). Shared reference data: active only.
     from app.models.cmdb import CIType
     ci_type_conditions = [
-        CIType.is_active == True,
+        CIType.is_active.is_(True),
         or_(
             CIType.name.ilike(pattern),
             CIType.description.ilike(pattern)
@@ -115,7 +114,7 @@ async def unified_search(
     # Search CI items (name). Active only.
     from app.models.cmdb import ConfigurationItem
     ci_conditions = [
-        ConfigurationItem.is_active == True,
+        ConfigurationItem.is_active.is_(True),
         ConfigurationItem.name.ilike(pattern),
     ]
     ci_query = select(ConfigurationItem).where(and_(*ci_conditions)).limit(page_size)

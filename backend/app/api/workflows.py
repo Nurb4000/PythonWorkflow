@@ -2,32 +2,40 @@
 API endpoints for workflow management
 """
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Body
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
 from typing import List, Optional
 
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.auth import (
+    get_current_developer,
+    get_current_user,
+    user_can_access_workflow,
+)
 from app.core.database import get_db
-from app.services.tenant_scoping import scope_current_tenant
-from app.models.auth import User, Group, AuditLog, workflow_permissions
-from app.models.schemas import Workflow, WorkflowStep, WorkflowRun, Task
-from app.models.forms import Form, FormSubmission
-from app.api.auth import get_current_user, get_current_developer, user_can_access_workflow
+from app.models.auth import AuditLog, Group, User, workflow_permissions
+from app.models.forms import Form
+from app.models.schemas import (
+    Task,
+    Workflow,
+    WorkflowRun,
+    WorkflowStep,
+)
 from app.schemas.workflow import (
     WorkflowCreate,
-    WorkflowUpdate,
     WorkflowRunCreate,
-    WorkflowRunResponse
+    WorkflowRunResponse,
+    WorkflowUpdate,
 )
+from app.services.tenant_scoping import scope_current_tenant
 from app.services.workflow_engine import WorkflowEngine
 from app.services.workflow_version_service import (
-    snapshot_workflow,
-    list_versions,
     get_version,
+    list_versions,
     restore_version,
 )
-from app.models.schemas import WorkflowVersion
 
 router = APIRouter()
 engine = WorkflowEngine()
@@ -193,16 +201,16 @@ async def list_workflows(
     if status:
         status_lower = status.lower()
         if status_lower == "active":
-            stmt = stmt.where(Workflow.is_active == True)
+            stmt = stmt.where(Workflow.is_active.is_(True))
         elif status_lower == "inactive":
-            stmt = stmt.where(Workflow.is_active == False)
+            stmt = stmt.where(Workflow.is_active.is_(False))
         elif status_lower == "published":
-            stmt = stmt.where(Workflow.is_published == True)
+            stmt = stmt.where(Workflow.is_published.is_(True))
         elif status_lower == "draft":
-            stmt = stmt.where(Workflow.is_published == False)
+            stmt = stmt.where(Workflow.is_published.is_(False))
     elif not include_inactive:
         # Default: only show active workflows
-        stmt = stmt.where(Workflow.is_active == True)
+        stmt = stmt.where(Workflow.is_active.is_(True))
 
     # Non-admin/developer users only see workflows permitted to their groups.
     # N12: filter with a SQL subquery instead of loading every workflow into Python.
@@ -259,7 +267,7 @@ async def list_workflows(
     # Check security permissions
     from app.services.query_security_service import query_security_service
     has_access = await query_security_service.validate_query_access(db, current_user, "workflows", "view")
-    
+
     workflows = []
     for row in rows:
         # Non-managers are already limited to group-permitted workflows in SQL.
@@ -279,7 +287,7 @@ async def list_workflows(
             "created_at": row.created_at,
             "allowed_groups": groups_by_wf.get(row.id, [])
         })
-    
+
     return {
         "items": workflows,
         "total": total,
@@ -514,6 +522,7 @@ async def set_workflow_permissions(
 ):
     """Set which groups may view/run a workflow (admin/developer only)"""
     from sqlalchemy import delete, insert
+
     from app.models.auth import workflow_permissions
 
     stmt = select(Workflow).where(Workflow.id == workflow_id)

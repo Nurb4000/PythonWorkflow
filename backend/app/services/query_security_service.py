@@ -2,9 +2,10 @@
 Query security service — filters queries based on role permissions.
 """
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, List
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, text
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ _is_builtin_privileged = is_builtin_privileged
 
 class QuerySecurityService:
     """Enforce table/field-level security on queries."""
-    
+
     async def filter_query_results(
         self,
         db: AsyncSession,
@@ -71,9 +72,9 @@ class QuerySecurityService:
                 if field in row:
                     filtered_row[field] = row[field]
             filtered.append(filtered_row)
-        
+
         return filtered
-    
+
     async def validate_query_access(
         self,
         db: AsyncSession,
@@ -93,7 +94,7 @@ class QuerySecurityService:
         return await role_permission_service.can_user_access_table(
             db, user, table_name, action
         )
-    
+
     async def get_allowed_tables(
         self,
         db: AsyncSession,
@@ -102,7 +103,6 @@ class QuerySecurityService:
         """Get list of tables user has view access to."""
         from app.models.role_permissions import RolePermission, resolve_role_ids
         from app.services.data_query_service import QUERYABLE_TABLES
-        from sqlalchemy import select
 
         # Built-in admin/developer roles bypass table-level permission rows here
         # too, matching validate_query_access(); otherwise a fresh install with
@@ -117,8 +117,8 @@ class QuerySecurityService:
             return []
         stmt = select(RolePermission.table_name).where(
             RolePermission.role_id.in_(role_ids),
-            RolePermission.can_view == True,
-            RolePermission.is_active == True
+            RolePermission.can_view.is_(True),
+            RolePermission.is_active.is_(True)
         )
         result = await db.execute(stmt)
         tables = result.scalars().all()

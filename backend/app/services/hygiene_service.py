@@ -2,14 +2,15 @@
 D4: Hygiene reports — find duplicates, unreferenced content, broken refs.
 """
 from datetime import datetime, timedelta, timezone
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
 
 
 class HygieneService:
     """Find data quality issues across the platform."""
-    
+
     async def find_near_duplicates(
         self, db: AsyncSession, model=None, name_col="name", threshold: float = 0.8
     ) -> List[Dict]:
@@ -25,7 +26,7 @@ class HygieneService:
         stmt = select(model).order_by(model.name)
         result = await db.execute(stmt)
         items = result.scalars().all()
-        
+
         duplicates = []
         for i, item in enumerate(items):
             for j in range(i + 1, len(items)):
@@ -38,18 +39,18 @@ class HygieneService:
                         "reason": "prefix_match"
                     })
         return duplicates
-    
+
     async def find_unreferenced_forms(self, db: AsyncSession, days_inactive: int = 90) -> List[Dict]:
         """Find forms with no runs in N days."""
         from app.models.forms import Form
-        from app.models.schemas import WorkflowRun, Workflow
-        
+        from app.models.schemas import Workflow, WorkflowRun
+
         cutoff = datetime.now(timezone.utc) - timedelta(days=days_inactive)
-        
-        stmt = select(Form).where(Form.is_active == True)
+
+        stmt = select(Form).where(Form.is_active.is_(True))
         result = await db.execute(stmt)
         forms = result.scalars().all()
-        
+
         unreferenced = []
         for form in forms:
             # Check if any workflow uses this form as entry_form and has runs
@@ -69,23 +70,23 @@ class HygieneService:
                     "days_since_last_use": "unknown",
                     "reason": "no_recent_runs"
                 })
-        
+
         return unreferenced
-    
+
     async def find_broken_references(self, db: AsyncSession) -> List[Dict]:
         """Find workflows with missing entry_form or forms with missing fields."""
-        from app.models.schemas import Workflow
         from app.models.forms import Form
-        
+        from app.models.schemas import Workflow
+
         issues = []
-        
+
         # Workflows referencing non-existent forms
-        stmt = select(Workflow).where(Workflow.entry_form_id != None)
+        stmt = select(Workflow).where(Workflow.entry_form_id.is_not(None))
         result = await db.execute(stmt)
         workflows = result.scalars().all()
-        
+
         for wf in workflows:
-            form_stmt = select(Form).where(Form.id == wf.entry_form_id, Form.is_active == True)
+            form_stmt = select(Form).where(Form.id == wf.entry_form_id, Form.is_active.is_(True))
             form_result = await db.execute(form_stmt)
             if form_result.scalar_one_or_none() is None:
                 issues.append({
@@ -94,9 +95,9 @@ class HygieneService:
                     "name": wf.name,
                     "issue": f"entry_form_id {wf.entry_form_id} references inactive or missing form"
                 })
-        
+
         return issues
-    
+
     async def get_hygiene_report(self, db: AsyncSession) -> Dict[str, Any]:
         """Generate full hygiene report (D4 + E4)."""
         return {
@@ -111,19 +112,19 @@ class HygieneService:
 
     async def find_stale_drafts(self, db: AsyncSession, days_inactive: int = 30) -> List[Dict]:
         """Find workflows/forms with no runs in N days that are still drafts."""
-        from app.models.schemas import Workflow, WorkflowRun
         from app.models.forms import Form
-        
+        from app.models.schemas import Workflow, WorkflowRun
+
         cutoff = datetime.now(timezone.utc) - timedelta(days=days_inactive)
-        
+
         # Stale workflow drafts
         wf_stmt = select(Workflow).where(
-            Workflow.is_published == False,
-            Workflow.is_active == True
+            Workflow.is_published.is_(False),
+            Workflow.is_active.is_(True)
         )
         wf_result = await db.execute(wf_stmt)
         workflows = wf_result.scalars().all()
-        
+
         stale_workflows = []
         for wf in workflows:
             # Check if any runs exist after cutoff
@@ -139,38 +140,38 @@ class HygieneService:
                     "name": wf.name,
                     "reason": f"unpublished draft with no runs in {days_inactive} days"
                 })
-        
+
         # Stale form drafts
         form_stmt = select(Form).where(
-            Form.is_published == False,
-            Form.is_active == True
+            Form.is_published.is_(False),
+            Form.is_active.is_(True)
         )
         form_result = await db.execute(form_stmt)
         forms = form_result.scalars().all()
-        
+
         stale_forms = []
         for form in forms:
             stale_forms.append({
                 "type": "form",
                 "id": form.id,
                 "name": form.name,
-                "reason": f"unpublished draft"
+                "reason": "unpublished draft"
             })
-        
+
         return stale_workflows + stale_forms
-    
+
     async def find_orphaned_content(self, db: AsyncSession) -> List[Dict]:
         """Find content with no owner or owned by inactive users."""
-        from app.models.schemas import Workflow
-        from app.models.forms import Form
         from app.models.auth import User
-        
+        from app.models.forms import Form
+        from app.models.schemas import Workflow
+
         issues = []
-        
+
         # Workflows without owner
         wf_stmt = select(Workflow).where(
-            Workflow.owner_user_id == None,
-            Workflow.is_active == True
+            Workflow.owner_user_id.is_(None),
+            Workflow.is_active.is_(True)
         )
         wf_result = await db.execute(wf_stmt)
         for wf in wf_result.scalars().all():
@@ -180,11 +181,11 @@ class HygieneService:
                 "name": wf.name,
                 "reason": "no owner assigned"
             })
-        
+
         # Forms without owner
         form_stmt = select(Form).where(
-            Form.owner_user_id == None,
-            Form.is_active == True
+            Form.owner_user_id.is_(None),
+            Form.is_active.is_(True)
         )
         form_result = await db.execute(form_stmt)
         for form in form_result.scalars().all():
@@ -194,15 +195,15 @@ class HygieneService:
                 "name": form.name,
                 "reason": "no owner assigned"
             })
-        
+
         # Content owned by inactive users
         wf_stmt2 = select(Workflow).where(
-            Workflow.owner_user_id != None,
-            Workflow.is_active == True
+            Workflow.owner_user_id.is_not(None),
+            Workflow.is_active.is_(True)
         )
         wf_result2 = await db.execute(wf_stmt2)
         for wf in wf_result2.scalars().all():
-            user_stmt = select(User).where(User.id == wf.owner_user_id, User.is_active == False)
+            user_stmt = select(User).where(User.id == wf.owner_user_id, User.is_active.is_(False))
             user_result = await db.execute(user_stmt)
             if user_result.scalar_one_or_none():
                 issues.append({
@@ -211,13 +212,12 @@ class HygieneService:
                     "name": wf.name,
                     "reason": f"owned by inactive user {wf.owner_user_id}"
                 })
-        
+
         return issues
-    
+
     async def find_churn_hotspots(self, db: AsyncSession, threshold: int = 5) -> List[Dict]:
         """Find workflows/forms with high edit churn (many versions in short time)."""
-        from app.models.schemas import Workflow
-        
+
         # This is a simplified version — would need version history tracking
         # For now, return empty list
         return []

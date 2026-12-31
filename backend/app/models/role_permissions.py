@@ -1,8 +1,17 @@
 """
 Role permissions model for table/field-level security.
 """
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, JSON, ForeignKey, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    func,
+)
+
 from app.core.database import Base
 
 
@@ -12,17 +21,17 @@ class RolePermission(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     role_id = Column(Integer, ForeignKey("custom_roles.id"), nullable=False)
-    
+
     # Table-level permissions
     table_name = Column(String(100), nullable=False)  # e.g., "workflows", "configuration_items"
     can_view = Column(Boolean, default=True)
     can_edit = Column(Boolean, default=False)
     can_delete = Column(Boolean, default=False)
-    
+
     # Field-level permissions (JSON array of field names or "*")
     visible_fields = Column(JSON, default=list)  # Fields user can see
     editable_fields = Column(JSON, default=list)  # Fields user can edit
-    
+
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -45,12 +54,12 @@ class RolePermission(Base):
 
 class RolePermissionService:
     """Service for checking role permissions."""
-    
+
     @staticmethod
     async def can_user_access_table(db, user, table_name: str, action: str = "view") -> bool:
         """Check if user has permission to access a table."""
         from sqlalchemy import select
-        
+
         # Get user's roles. Empty roles must not become an empty IN() criterion
         # (SQLAlchemy raises "SQL expression for WHERE/HAVING role expected, got []").
         role_ids = await resolve_role_ids(db, user)
@@ -60,15 +69,15 @@ class RolePermissionService:
         stmt = select(RolePermission).where(
             RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
-            RolePermission.is_active == True
+            RolePermission.is_active.is_(True)
         )
         result = await db.execute(stmt)
         permissions = result.scalars().all()
-        
+
         if not permissions:
             # No explicit permission = deny by default
             return False
-        
+
         # Check if any role grants the action
         for perm in permissions:
             if action == "view" and perm.can_view:
@@ -77,9 +86,9 @@ class RolePermissionService:
                 return True
             elif action == "delete" and perm.can_delete:
                 return True
-        
+
         return False
-    
+
     @staticmethod
     async def get_visible_fields(db, user, table_name: str) -> list:
         """Get fields visible to user for a table."""
@@ -91,14 +100,14 @@ class RolePermissionService:
         stmt = select(RolePermission).where(
             RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
-            RolePermission.is_active == True
+            RolePermission.is_active.is_(True)
         )
         result = await db.execute(stmt)
         permissions = result.scalars().all()
-        
+
         if not permissions:
             return []
-        
+
         # Merge visible fields from all matching permissions
         visible = set()
         for perm in permissions:
@@ -106,9 +115,9 @@ class RolePermissionService:
                 if "*" in perm.visible_fields:
                     return ["*"]  # All fields visible
                 visible.update(perm.visible_fields)
-        
+
         return list(visible) if visible else []
-    
+
     @staticmethod
     async def has_active_permission(db, user, table_name: str) -> bool:
         """True when the user has at least one active role permission row for the table.
@@ -125,7 +134,7 @@ class RolePermissionService:
         stmt = select(RolePermission.id).where(
             RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
-            RolePermission.is_active == True
+            RolePermission.is_active.is_(True)
         )
         result = await db.execute(stmt)
         return result.first() is not None
@@ -141,21 +150,21 @@ class RolePermissionService:
         stmt = select(RolePermission).where(
             RolePermission.role_id.in_(role_ids),
             RolePermission.table_name == table_name,
-            RolePermission.is_active == True
+            RolePermission.is_active.is_(True)
         )
         result = await db.execute(stmt)
         permissions = result.scalars().all()
-        
+
         if not permissions:
             return []
-        
+
         editable = set()
         for perm in permissions:
             if perm.editable_fields:
                 if "*" in perm.editable_fields:
                     return ["*"]  # All fields editable
                 editable.update(perm.editable_fields)
-        
+
         return list(editable) if editable else []
 
 
@@ -167,6 +176,7 @@ async def resolve_role_ids(db, user) -> list:
     attribute; both forms are accepted.
     """
     from sqlalchemy import select
+
     from app.models.roles import CustomRole
 
     roles = list(getattr(user, "roles", None) or [])

@@ -18,13 +18,11 @@ All endpoints are admin-only: schedules can email internal recipients and export
 data. Delivery config is validated; cron expressions must be 5-field.
 """
 import logging
-from datetime import datetime, timezone
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
@@ -32,7 +30,7 @@ from app.models.auth import User
 from app.models.reports import ReportDefinition, ScheduledReport, ScheduledReportRun
 from app.services import scheduled_report_service as srs
 from app.services.scheduler import scheduler_service
-from app.services.tenant_scoping import scope_current_tenant, current_tenant_id
+from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +42,6 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 def _serialize_schedule(s: ScheduledReport) -> dict:
-    stmt = select(ScheduledReportRun).where(
-        ScheduledReportRun.scheduled_report_id == s.id
-    ).order_by(ScheduledReportRun.started_at.desc())
     # next run time comes from the scheduler's job, if registered
     next_run = None
     job_id = f"scheduled_report_{s.id}"
@@ -371,7 +366,7 @@ def _remove_job(scheduled_report_id: int):
 
 async def register_all_schedules(db: AsyncSession):
     """Register every enabled scheduled report (called on startup)."""
-    stmt = select(ScheduledReport).where(ScheduledReport.enabled == True)
+    stmt = select(ScheduledReport).where(ScheduledReport.enabled.is_(True))
     rows = (await db.execute(stmt)).scalars().all()
     for s in rows:
         try:
