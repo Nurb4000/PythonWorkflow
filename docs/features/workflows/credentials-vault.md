@@ -65,7 +65,7 @@ without a workflow run context fails the step. A compensating call can also use
 
 ## Storage
 
-Table `credentials` (migration `a7b8c9d0e1f2`): `tenant_id`, `name`, `description`,
+Table `credentials` (migration `f7a8b9c0d1e2`): `tenant_id`, `name`, `description`,
 `auth_type`, `username`, `header_name`, `secret_encrypted`, `created_by`,
 timestamps and `last_rotated_at`. Rotating the `SECRET_KEY` re-encrypts these rows
 with the same `POST /settings/secrets/rotate-encryption` action as other stored

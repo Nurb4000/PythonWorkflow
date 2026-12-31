@@ -158,6 +158,21 @@ class Settings(BaseSettings):
     # retention. Runs off-peak (02:00 scheduler_timezone) in scheduler.py.
     run_history_retention_days: int = 90
 
+    # Durable run queue / worker model (findings section 6). A background worker
+    # polls pending workflow runs and claims them with FOR UPDATE SKIP LOCKED,
+    # so several API/worker processes can share the queue. Runs update
+    # heartbeat_at while they execute. Concurrency limits are per workflow and
+    # per tenant (0 = unlimited). On shutdown the worker stops claiming new
+    # runs and waits up to shutdown_drain_timeout_seconds for active runs.
+    run_queue_enabled: bool = True
+    run_worker_poll_seconds: float = 2.0
+    run_worker_max_concurrent: int = 4
+    run_worker_heartbeat_seconds: float = 15.0
+    run_heartbeat_stale_seconds: int = 120
+    max_concurrent_runs_per_workflow: int = 0
+    max_concurrent_runs_per_tenant: int = 0
+    shutdown_drain_timeout_seconds: float = 30.0
+
     # T4.3: size caps for run data (T4.3 runs). A runaway step output or an
     # unbounded chain of merges can bloat the run context and the JSON columns in
     # Postgres. Both limits are measured as UTF-8 bytes of the canonical JSON

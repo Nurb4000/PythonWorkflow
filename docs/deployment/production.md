@@ -286,8 +286,13 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   scheduled reports, IMAP monitor and demo seeder have one Postgres advisory-lock
   owner across workers; standbys take over if the owner stops (H5). The
   production override runs Redis and sets `RATE_LIMITER_BACKEND=redis` and
-  `REDIS_URL` so rate limits are shared. If you run several backend hosts,
-  also point `SCHEDULER_JOB_STORE_URL` at PostgreSQL (see below).
+  `REDIS_URL` so rate limits are shared. Workflow runs use a durable database
+  queue: each process runs a run-queue worker that claims pending runs with
+  `FOR UPDATE SKIP LOCKED`, refreshes `heartbeat_at`, and waits for active runs
+  on shutdown (`SHUTDOWN_DRAIN_TIMEOUT_SECONDS`, default 30 s). Set
+  `MAX_CONCURRENT_RUNS_PER_WORKFLOW` or `MAX_CONCURRENT_RUNS_PER_TENANT`
+  (default 0 = unlimited) to limit concurrent runs. If you run several backend
+  hosts, also point `SCHEDULER_JOB_STORE_URL` at PostgreSQL (see below).
 - Connection pooling is configured in `backend/app/core/database.py` (`pool_size=20`,
   `max_overflow=10`)
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared

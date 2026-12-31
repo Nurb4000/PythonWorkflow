@@ -4,8 +4,8 @@ Adds the tenant-scoped ``credentials`` table for named outbound credentials.
 Secrets are stored encrypted with SECRET_KEY; workflow steps reference
 credentials by name only.
 
-Revision ID: a7b8c9d0e1f2
-Revises: z6a7b8c9d0e1
+Revision ID: f7a8b9c0d1e2
+Revises: e4f5a6b7c8d9
 Create Date: 2026-12-31 00:00:00.000000
 
 """
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = 'a7b8c9d0e1f2'
-down_revision: str | None = 'z6a7b8c9d0e1'
+revision: str = 'f7a8b9c0d1e2'
+down_revision: str | None = 'e4f5a6b7c8d9'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -293,8 +293,39 @@ async def lifespan(fastapi_app: FastAPI):
             )
     except Exception:
         logger.exception("Failed to recover orphaned workflow runs at startup")
+    # Durable run queue: each API/worker process polls pending runs and claims
+    # them with FOR UPDATE SKIP LOCKED. Runs stay durable in the database, so a
+    # restart or a crash does not lose queued work.
+    from app.services.run_worker import run_worker
+    if settings.run_queue_enabled:
+        try:
+            await run_worker.start()
+            logger.info("Run queue worker started (id=%s)", run_worker.worker_id)
+        except Exception:
+            logger.exception("Failed to start the run queue worker")
     logger.info("Application started")
     yield
+    # Graceful shutdown: stop claiming new runs, wait for active runs up to the
+    # configured drain timeout, then cancel leftovers (marked failed so they can
+    # be replayed after restart).
+    try:
+        await run_worker.stop()
+    except Exception:
+        logger.exception("Failed to stop the run queue worker")
+    try:
+        from app.services.workflow_engine import workflow_engine
+        drained = await workflow_engine.drain_running_runs(
+            timeout=float(settings.shutdown_drain_timeout_seconds)
+        )
+        if drained["cancelled"]:
+            logger.warning(
+                "Shutdown drain timeout: cancelled %d run(s) and marked them failed",
+                drained["cancelled"],
+            )
+        elif drained["waited"]:
+            logger.info("Shutdown drain finished %d run(s)", drained["waited"])
+    except Exception:
+        logger.exception("Failed to drain running workflow runs at shutdown")
     await scheduler_leader.stop()
     scheduler_service.stop()
     await close_db()

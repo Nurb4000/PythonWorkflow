@@ -133,6 +133,7 @@ class WorkflowRun(Base):
         Index("idx_workflow_runs_tenant_status", "tenant_id", "status"),
         Index("idx_workflow_runs_tenant_created", "tenant_id", "created_at"),
         Index("idx_workflow_runs_workflow_id", "workflow_id"),
+        Index("idx_workflow_runs_queue", "status", "created_at"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -151,6 +152,8 @@ class WorkflowRun(Base):
     max_retries = Column(Integer, default=0)  # Maximum retries per step (0 = no retries)
     failure_hooks = Column(JSON, default=list)  # List of failure hook URLs/configs
     custom_data = Column(JSON, default=dict)  # Custom field extensions
+    claimed_by = Column(String(200), nullable=True)  # Queue worker that claimed the run
+    heartbeat_at = Column(DateTime(timezone=True), nullable=True)  # Last worker heartbeat
     priority = Column(Integer, nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 3: priority level ID
     service_id = Column(Integer, ForeignKey("services.id"), nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 4: track service on run
     sla_response_target_hours = Column(Integer, nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 5

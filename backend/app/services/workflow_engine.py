@@ -4,6 +4,9 @@ Core workflow engine for executing workflows and steps
 import asyncio
 import json
 import logging
+import os
+import socket
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set
@@ -136,6 +139,9 @@ class WorkflowEngine:
         # Strong references to in-flight run tasks so the event loop cannot
         # garbage-collect them mid-run (findings 1/2: unretained create_task).
         self._background_tasks: Set[asyncio.Task] = set()
+        # Identity written to workflow_runs.claimed_by by the queue worker and
+        # used to refresh heartbeat_at while a run executes.
+        self.worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         self._register_default_executors()
 
     @classmethod
@@ -244,67 +250,125 @@ class WorkflowEngine:
                     # A live worker owns this run; leave it alone.
                     continue
                 try:
-                    upd = await db.execute(
-                        update(WorkflowRun)
-                        .where(
-                            WorkflowRun.id == run_id,
-                            WorkflowRun.status.in_(("running", "pending")),
-                        )
-                        .values(
-                            status="failed",
-                            error_message=msg,
-                            completed_at=now,
-                        )
-                    )
-                    if upd.rowcount != 1:
-                        await db.rollback()
-                        continue
-                    step_upd = await db.execute(
-                        update(StepInstance)
-                        .where(
-                            StepInstance.workflow_run_id == run_id,
-                            StepInstance.status == "running",
-                        )
-                        .values(
-                            status="failed",
-                            error_message=msg,
-                            last_error=msg,
-                            completed_at=now,
-                        )
-                    )
-                    if step_upd.rowcount == 0:
-                        # Crashed between steps: mark the next pending step failed
-                        # so replay_failed_run has a failed step to start from.
-                        first_pending = (
-                            await db.execute(
-                                select(StepInstance.id)
-                                .where(
-                                    StepInstance.workflow_run_id == run_id,
-                                    StepInstance.status == "pending",
-                                )
-                                .order_by(StepInstance.position)
-                                .limit(1)
-                            )
-                        ).scalar_one_or_none()
-                        if first_pending is not None:
-                            await db.execute(
-                                update(StepInstance)
-                                .where(StepInstance.id == first_pending)
-                                .values(
-                                    status="failed",
-                                    error_message=msg,
-                                    last_error=msg,
-                                    completed_at=now,
-                                )
-                            )
-                    await db.commit()
-                    recovered += 1
+                    if await self._mark_run_failed(db, run_id, msg, now):
+                        recovered += 1
                 except Exception:
                     await db.rollback()
                     raise
                 finally:
                     await self._release_run_lock(lock_conn, run_id)
         return recovered
+
+    async def _mark_run_failed(self, db, run_id: int, msg: str, now: datetime) -> bool:
+        """Mark a running/pending run and its active step failed.
+
+        Shared by the startup orphan sweep and graceful shutdown drain. When no
+        step instance was running (crash between steps), the first pending step
+        is marked failed so replay_failed_run has a failed step to start from.
+        Returns True when the run row was updated.
+        """
+        upd = await db.execute(
+            update(WorkflowRun)
+            .where(
+                WorkflowRun.id == run_id,
+                WorkflowRun.status.in_(("running", "pending")),
+            )
+            .values(
+                status="failed",
+                error_message=msg,
+                completed_at=now,
+            )
+        )
+        if upd.rowcount != 1:
+            await db.rollback()
+            return False
+        step_upd = await db.execute(
+            update(StepInstance)
+            .where(
+                StepInstance.workflow_run_id == run_id,
+                StepInstance.status == "running",
+            )
+            .values(
+                status="failed",
+                error_message=msg,
+                last_error=msg,
+                completed_at=now,
+            )
+        )
+        if step_upd.rowcount == 0:
+            first_pending = (
+                await db.execute(
+                    select(StepInstance.id)
+                    .where(
+                        StepInstance.workflow_run_id == run_id,
+                        StepInstance.status == "pending",
+                    )
+                    .order_by(StepInstance.position)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if first_pending is not None:
+                await db.execute(
+                    update(StepInstance)
+                    .where(StepInstance.id == first_pending)
+                    .values(
+                        status="failed",
+                        error_message=msg,
+                        last_error=msg,
+                        completed_at=now,
+                    )
+                )
+        await db.commit()
+        return True
+
+    async def _heartbeat_loop(self, run_id: int) -> None:
+        """Refresh workflow_runs.heartbeat_at while this worker runs a run."""
+        interval = max(0.05, float(getattr(settings, "run_worker_heartbeat_seconds", 15.0)))
+        while True:
+            try:
+                async with async_session_factory() as hb:
+                    await hb.execute(
+                        update(WorkflowRun)
+                        .where(
+                            WorkflowRun.id == run_id,
+                            WorkflowRun.status == "running",
+                        )
+                        .values(
+                            heartbeat_at=datetime.now(timezone.utc),
+                            claimed_by=func.coalesce(WorkflowRun.claimed_by, self.worker_id),
+                        )
+                    )
+                    await hb.commit()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Heartbeat update failed for workflow run %s", run_id)
+            await asyncio.sleep(interval)
+
+    async def _mark_run_interrupted(self, run_id: int, msg: str) -> None:
+        """Best-effort failed marking for a run cancelled by shutdown."""
+        try:
+            async with async_session_factory() as db:
+                await self._mark_run_failed(db, run_id, msg, datetime.now(timezone.utc))
+        except Exception:
+            logger.exception("Could not mark interrupted workflow run %s as failed", run_id)
+
+    async def drain_running_runs(self, timeout: float = 30.0) -> Dict[str, int]:
+        """Wait for background runs during shutdown, then cancel leftovers.
+
+        Returns counts of tasks waited for and tasks cancelled after timeout.
+        A cancelled run is marked failed with a shutdown message by
+        :meth:`_execute_workflow`, so it can be replayed after restart.
+        """
+        tasks = [t for t in list(self._background_tasks) if not t.done()]
+        if not tasks:
+            return {"waited": 0, "cancelled": 0}
+        done, pending = await asyncio.wait(tasks, timeout=max(0.0, float(timeout)))
+        if pending:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+        return {"waited": len(done), "cancelled": len(pending)}
 
     def _register_default_executors(self):
         """Register built-in step executors"""
@@ -1249,9 +1313,25 @@ class WorkflowEngine:
                 "Workflow run %s is already owned by another worker; skipping", run_id
             )
             return
+        heartbeat = asyncio.create_task(self._heartbeat_loop(run_id))
         try:
-            await self._execute_workflow_locked(run_id)
+            try:
+                await self._execute_workflow_locked(run_id)
+            except asyncio.CancelledError:
+                # Graceful shutdown timeout cancelled this run: mark it failed
+                # before the lock is released so it does not stay "running".
+                await asyncio.shield(
+                    self._mark_run_interrupted(
+                        run_id, "Run was interrupted by server shutdown"
+                    )
+                )
+                raise
         finally:
+            heartbeat.cancel()
+            try:
+                await heartbeat
+            except (asyncio.CancelledError, Exception):
+                pass
             await self._release_run_lock(lock_conn, run_id)
 
     async def _execute_workflow_locked(self, run_id: int):

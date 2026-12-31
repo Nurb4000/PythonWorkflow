@@ -17,6 +17,37 @@ handling, and sub-workflows.
 - **Conditional Error Handling (M6)**: `on_failure_target_step_id` routes a failed step to a handler instead of failing the run (optional `on_failure_filter`, e.g. `data['error_type'] == 'ValueError'`), and the `try_catch` node wraps a group of nested steps with a catch subgraph and local compensation
 - **Async Sub-Workflow Handoff (G8)**: `sub_workflow` steps support `execution_mode: "async"` for fire-and-forget background jobs; the step returns the child run id immediately and does not wait for — or propagate — the child's outcome (sync remains the default)
 
+## Durable Run Queue and Workers
+
+Workflow runs are stored as durable rows in `workflow_runs`. A background
+worker in each backend process polls `pending` runs and claims the oldest
+eligible one with `SELECT ... FOR UPDATE SKIP LOCKED` (Postgres). The claim
+records `claimed_by` and `heartbeat_at` on the run row. The engine's per-run
+advisory lock and atomic status claim (`pending`/`waiting` to `running`) still
+prevent duplicate execution if two workers race for the same run.
+
+- **Heartbeats**: while a run executes, the owning worker refreshes
+  `heartbeat_at` every `RUN_WORKER_HEARTBEAT_SECONDS` (default 15 s). Use
+  `heartbeat_at` (older than `RUN_HEARTBEAT_STALE_SECONDS`, default 120 s) to
+  find runs whose worker stopped responding.
+- **Startup recovery**: at startup the engine sweeps `running` runs whose
+  advisory lock is free (the owner died) and marks them failed with at least
+  one failed step, so they can be replayed or re-run. `pending` runs older than
+  60 s are swept too.
+- **Concurrency limits**: `MAX_CONCURRENT_RUNS_PER_WORKFLOW` and
+  `MAX_CONCURRENT_RUNS_PER_TENANT` (default 0 = unlimited) make the worker skip
+  runs whose workflow or tenant already has that many `running` runs. A
+  workflow-level limit is checked per workflow id; a tenant-level limit counts
+  runs with the same `tenant_id`. `RUN_WORKER_MAX_CONCURRENT` (default 4) caps
+  how many runs one process executes at the same time.
+- **Graceful shutdown**: on SIGTERM or app shutdown the worker stops claiming
+  new runs and `WorkflowEngine.drain_running_runs` waits up to
+  `SHUTDOWN_DRAIN_TIMEOUT_SECONDS` (default 30 s). Runs still active after the
+  timeout are cancelled and marked failed with "Run was interrupted by server
+  shutdown", so they can be replayed after restart.
+- **Worker tuning**: `RUN_QUEUE_ENABLED` (default true),
+  `RUN_WORKER_POLL_SECONDS` (default 2 s).
+
 ## Executors (20 types)
 | Type | Description |
 |------|-------------|
