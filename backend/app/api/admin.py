@@ -590,7 +590,7 @@ async def promote_workflow(
 ):
     """E3: Promote a workflow to a target environment."""
     from app.services.promotion_service import promotion_service
-    return await promotion_service.promote_workflow(db, workflow_id, target_env, current_user.id)
+    return await promotion_service.promote_workflow(db, workflow_id, target_env, current_user.id, tenant_id=current_tenant_id(current_user))
 
 
 @router.post("/promote/form/{form_id}")
@@ -602,7 +602,7 @@ async def promote_form(
 ):
     """E3: Promote a form to a target environment."""
     from app.services.promotion_service import promotion_service
-    return await promotion_service.promote_form(db, form_id, target_env, current_user.id)
+    return await promotion_service.promote_form(db, form_id, target_env, current_user.id, tenant_id=current_tenant_id(current_user))
 
 
 @router.post("/views/regenerate/form/{form_id}")

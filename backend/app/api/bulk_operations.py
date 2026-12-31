@@ -15,6 +15,7 @@ from app.models.auth import User
 from app.models.cmdb import CIType
 from app.models.forms import Form
 from app.models.schemas import Workflow
+from app.services.tenant_scoping import current_tenant_id
 
 router = APIRouter(prefix="/bulk", tags=["bulk-operations"])
 
@@ -27,7 +28,11 @@ async def bulk_deprecate_workflows(
     db: AsyncSession = Depends(get_db)
 ):
     """Deprecate multiple workflows."""
-    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids)).values(
+    tid = current_tenant_id(current_user)
+    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids))
+    if tid is not None:
+        stmt = stmt.where(Workflow.tenant_id == tid)
+    stmt = stmt.values(
         is_deprecated=True,
         deprecated_by_id=current_user.id
     )
@@ -47,7 +52,11 @@ async def bulk_reactivate_workflows(
     db: AsyncSession = Depends(get_db)
 ):
     """Reactivate multiple workflows."""
-    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids)).values(
+    tid = current_tenant_id(current_user)
+    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids))
+    if tid is not None:
+        stmt = stmt.where(Workflow.tenant_id == tid)
+    stmt = stmt.values(
         is_deprecated=False,
         deprecated_at=None,
         deprecated_by_id=None,
@@ -67,9 +76,11 @@ async def bulk_reassign_owner(
     db: AsyncSession = Depends(get_db)
 ):
     """Reassign ownership of multiple workflows."""
-    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids)).values(
-        owner_user_id=new_owner_id
-    )
+    tid = current_tenant_id(current_user)
+    stmt = update(Workflow).where(Workflow.id.in_(workflow_ids))
+    if tid is not None:
+        stmt = stmt.where(Workflow.tenant_id == tid)
+    stmt = stmt.values(owner_user_id=new_owner_id)
     await db.execute(stmt)
     await db.commit()
 
@@ -83,7 +94,11 @@ async def bulk_deprecate_forms(
     db: AsyncSession = Depends(get_db)
 ):
     """Deprecate multiple forms."""
-    stmt = update(Form).where(Form.id.in_(form_ids)).values(
+    tid = current_tenant_id(current_user)
+    stmt = update(Form).where(Form.id.in_(form_ids))
+    if tid is not None:
+        stmt = stmt.where(Form.tenant_id == tid)
+    stmt = stmt.values(
         is_deprecated=True,
         deprecated_by_id=current_user.id
     )
@@ -100,7 +115,11 @@ async def bulk_reactivate_forms(
     db: AsyncSession = Depends(get_db)
 ):
     """Reactivate multiple forms."""
-    stmt = update(Form).where(Form.id.in_(form_ids)).values(
+    tid = current_tenant_id(current_user)
+    stmt = update(Form).where(Form.id.in_(form_ids))
+    if tid is not None:
+        stmt = stmt.where(Form.tenant_id == tid)
+    stmt = stmt.values(
         is_deprecated=False,
         deprecated_at=None,
         deprecated_by_id=None
@@ -118,9 +137,11 @@ async def bulk_deprecate_ci_types(
     db: AsyncSession = Depends(get_db)
 ):
     """Deprecate multiple CI types (sets is_active=False)."""
-    stmt = update(CIType).where(CIType.id.in_(ci_type_ids)).values(
-        is_active=False
-    )
+    tid = current_tenant_id(current_user)
+    stmt = update(CIType).where(CIType.id.in_(ci_type_ids))
+    if tid is not None:
+        stmt = stmt.where(CIType.tenant_id == tid)
+    stmt = stmt.values(is_active=False)
     await db.execute(stmt)
     await db.commit()
 
@@ -134,9 +155,11 @@ async def bulk_reactivate_ci_types(
     db: AsyncSession = Depends(get_db)
 ):
     """Reactivate multiple CI types (sets is_active=True)."""
-    stmt = update(CIType).where(CIType.id.in_(ci_type_ids)).values(
-        is_active=True
-    )
+    tid = current_tenant_id(current_user)
+    stmt = update(CIType).where(CIType.id.in_(ci_type_ids))
+    if tid is not None:
+        stmt = stmt.where(CIType.tenant_id == tid)
+    stmt = stmt.values(is_active=True)
     await db.execute(stmt)
     await db.commit()
 

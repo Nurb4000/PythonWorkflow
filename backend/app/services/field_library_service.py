@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.field_library import FieldDefinition
 
 
-async def resolve_field_ref(db: AsyncSession, ref: str) -> Optional[Dict[str, Any]]:
+async def resolve_field_ref(
+    db: AsyncSession, ref: str, tenant_id: Optional[int] = None
+) -> Optional[Dict[str, Any]]:
     """Resolve a $ref to a field definition.
 
     Args:
@@ -33,6 +35,8 @@ async def resolve_field_ref(db: AsyncSession, ref: str) -> Optional[Dict[str, An
         FieldDefinition.is_active.is_(True),
         FieldDefinition.is_deprecated.is_(False)
     )
+    if tenant_id is not None:
+        stmt = stmt.where(FieldDefinition.tenant_id == tenant_id)
     result = await db.execute(stmt)
     field = result.scalar_one_or_none()
 
@@ -78,7 +82,9 @@ def resolve_schema_refs(schema: Dict[str, Any], field_defs: Dict[str, Dict]) -> 
     return schema
 
 
-async def get_field_definitions_map(db: AsyncSession, keys: List[str]) -> Dict[str, Dict]:
+async def get_field_definitions_map(
+    db: AsyncSession, keys: List[str], tenant_id: Optional[int] = None
+) -> Dict[str, Dict]:
     """Fetch multiple field definitions by key.
 
     Args:
@@ -96,6 +102,8 @@ async def get_field_definitions_map(db: AsyncSession, keys: List[str]) -> Dict[s
         FieldDefinition.is_active.is_(True),
         FieldDefinition.is_deprecated.is_(False)
     )
+    if tenant_id is not None:
+        stmt = stmt.where(FieldDefinition.tenant_id == tenant_id)
     result = await db.execute(stmt)
     fields = result.scalars().all()
 

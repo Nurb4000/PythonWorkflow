@@ -6,7 +6,7 @@ Promote action copies/flags objects with pre-flight checks:
 - Naming lint clean (no duplicates, name valid)
 - Tags present (optional but encouraged)
 """
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,11 +16,14 @@ class PromotionService:
     """Handle environment promotion with validation."""
 
     async def promote_workflow(self, db: AsyncSession, workflow_id: int, target_env: str = "production",
-                               current_user_id: int = None) -> Dict[str, Any]:
+                               current_user_id: int = None,
+                               tenant_id: Optional[int] = None) -> Dict[str, Any]:
         """Promote a workflow to a target environment."""
         from app.models.schemas import Workflow
 
         stmt = select(Workflow).where(Workflow.id == workflow_id)
+        if tenant_id is not None:
+            stmt = stmt.where(Workflow.tenant_id == tenant_id)
         result = await db.execute(stmt)
         workflow = result.scalar_one_or_none()
 
@@ -42,6 +45,8 @@ class PromotionService:
             Workflow.id != workflow_id,
             Workflow.is_active.is_(True)
         )
+        if tenant_id is not None:
+            dup_stmt = dup_stmt.where(Workflow.tenant_id == tenant_id)
         dup_result = await db.execute(dup_stmt)
         if dup_result.scalar() > 0:
             issues.append(f"Workflow name '{workflow.name}' already exists (case-insensitive)")
@@ -50,6 +55,8 @@ class PromotionService:
         if workflow.entry_form_id:
             from app.models.forms import Form
             form_stmt = select(Form).where(Form.id == workflow.entry_form_id, Form.is_active.is_(True))
+            if tenant_id is not None:
+                form_stmt = form_stmt.where(Form.tenant_id == tenant_id)
             form_result = await db.execute(form_stmt)
             if form_result.scalar_one_or_none() is None:
                 issues.append(f"Entry form {workflow.entry_form_id} not found or inactive")
@@ -76,11 +83,14 @@ class PromotionService:
         }
 
     async def promote_form(self, db: AsyncSession, form_id: int, target_env: str = "production",
-                           current_user_id: int = None) -> Dict[str, Any]:
+                           current_user_id: int = None,
+                           tenant_id: Optional[int] = None) -> Dict[str, Any]:
         """Promote a form to a target environment."""
         from app.models.forms import Form
 
         stmt = select(Form).where(Form.id == form_id)
+        if tenant_id is not None:
+            stmt = stmt.where(Form.tenant_id == tenant_id)
         result = await db.execute(stmt)
         form = result.scalar_one_or_none()
 
