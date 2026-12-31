@@ -47,19 +47,19 @@ describe('largest page components stay split', () => {
   it('passes every context field the extracted components destructure', () => {
     const names = (block: string) => new Set(Array.from(block.matchAll(/^\s*(\w+),$/gm)).map((m) => m[1]))
     const settingsPage = read('src/pages/SettingsPage.tsx')
-    const settingsBlock = settingsPage.match(/const settingsCtx = \{\n([\s\S]*?)  \}/)
+    const settingsBlock = settingsPage.match(/const settingsCtx = \{\n([\s\S]*?)\s{2}\}/)
     expect(settingsBlock).toBeTruthy()
     const settingsKeys = names(settingsBlock![1])
     for (const rel of ['src/pages/settings/GeneralSettingsSections.tsx', 'src/pages/settings/AuthSettingsSections.tsx']) {
-      for (const m of read(rel).matchAll(/const \{\n([\s\S]*?)  \} = ctx/g)) {
+      for (const m of read(rel).matchAll(/const \{\n([\s\S]*?)\s{2}\} = ctx/g)) {
         for (const name of names(m[1])) expect(settingsKeys.has(name)).toBe(true)
       }
     }
-    const stepBlock = settingsPage === '' ? '' : read('src/pages/WorkflowDesigner.tsx').match(/<StepEditorPanel ctx=\{\{\n([\s\S]*?)    \}\} \/>/)
+    const stepBlock = settingsPage === '' ? '' : read('src/pages/WorkflowDesigner.tsx').match(/<StepEditorPanel ctx=\{\{\n([\s\S]*?)\s{4}\}\} \/>/)
     expect(stepBlock).toBeTruthy()
     const stepKeys = names(stepBlock![1])
     const stepPanel = read('src/pages/workflowDesigner/StepEditorPanel.tsx')
-    const stepDestructure = stepPanel.match(/const \{\n([\s\S]*?)  \} = ctx/)
+    const stepDestructure = stepPanel.match(/const \{\n([\s\S]*?)\s{2}\} = ctx/)
     expect(stepDestructure).toBeTruthy()
     for (const name of names(stepDestructure![1])) expect(stepKeys.has(name)).toBe(true)
   })

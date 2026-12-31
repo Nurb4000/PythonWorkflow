@@ -1068,6 +1068,17 @@ const en = {
   'userRoles.customRoles': 'Custom Roles:',
   'userRoles.saving': 'Saving...',
   'userRoles.save': 'Save Roles',
+  'userRoles.privacyTitle': 'Privacy / GDPR',
+  "userRoles.privacyIntro": "Export or erase the selected user's personal data.",
+  'userRoles.exportData': 'Export Data (JSON)',
+  'userRoles.exporting': 'Exporting...',
+  'userRoles.eraseUser': 'Erase User',
+  'userRoles.erasing': 'Erasing...',
+  'userRoles.privacyExportSuccess': 'User data exported.',
+  'userRoles.privacyExportFailed': 'Failed to export user data',
+  'userRoles.privacyEraseConfirm': 'Erase personal data for {username}? This cannot be undone.',
+  'userRoles.privacyEraseSuccess': 'User data erased.',
+  'userRoles.privacyEraseFailed': 'Failed to erase user data',
 
   // roles
   'roles.title': 'Role Management',

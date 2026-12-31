@@ -3,7 +3,8 @@
  */
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import api from '../services/api'
+import api, { privacyApi } from '../services/api'
+import { confirmDialog } from '../components/AppDialogs'
 import { useTranslation } from '../i18n'
 
 
@@ -80,6 +81,51 @@ export const UserRoleManager: React.FC = () => {
   const handleSave = () => {
     if (!selectedUserId || selectedRoles.length === 0) return
     updateRolesMutation.mutate({ userId: selectedUserId, roles: selectedRoles })
+  }
+
+  const showError = (err: any, fallback: string) => {
+    setIsError(true)
+    setMessage(err?.response?.data?.detail || fallback)
+    setTimeout(() => setMessage(''), 5000)
+  }
+
+  const exportMutation = useMutation({
+    mutationFn: (userId: number) => privacyApi.exportUserData(userId),
+    onSuccess: (res, userId) => {
+      const url = window.URL.createObjectURL(new Blob([res.data]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `user_${userId}_gdpr_export.json`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+      setIsError(false)
+      setMessage(t('userRoles.privacyExportSuccess'))
+      setTimeout(() => setMessage(''), 3000)
+    },
+    onError: (err: any) => showError(err, t('userRoles.privacyExportFailed')),
+  })
+
+  const eraseMutation = useMutation({
+    mutationFn: (userId: number) => privacyApi.eraseUserData(userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setSelectedUserId(null)
+      setSelectedRoles([])
+      setIsError(false)
+      setMessage(t('userRoles.privacyEraseSuccess'))
+      setTimeout(() => setMessage(''), 3000)
+    },
+    onError: (err: any) => showError(err, t('userRoles.privacyEraseFailed')),
+  })
+
+  const selectedUser = usersData?.find(user => user.id === selectedUserId)
+
+  const handleErase = async () => {
+    if (!selectedUser) return
+    const ok = await confirmDialog(t('userRoles.privacyEraseConfirm', { username: selectedUser.username }))
+    if (ok) eraseMutation.mutate(selectedUser.id)
   }
 
   const allRoles = ['admin', 'developer', 'staff', 'user', 'cmdb_manager']
@@ -182,6 +228,28 @@ export const UserRoleManager: React.FC = () => {
               >
                 {updateRolesMutation.isPending ? t('userRoles.saving') : t('userRoles.save')}
               </button>
+
+              <div className="card" style={{ marginTop: '1.5rem' }}>
+                <h4 style={{ marginTop: 0, marginBottom: '0.5rem' }}>{t('userRoles.privacyTitle')}</h4>
+                <p style={{ color: '#7f8c8d', marginTop: 0 }}>{t('userRoles.privacyIntro')}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => exportMutation.mutate(selectedUserId)}
+                  disabled={exportMutation.isPending || eraseMutation.isPending}
+                >
+                  {exportMutation.isPending ? t('userRoles.exporting') : t('userRoles.exportData')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  style={{ marginLeft: '0.5rem' }}
+                  onClick={() => { void handleErase() }}
+                  disabled={eraseMutation.isPending || exportMutation.isPending}
+                >
+                  {eraseMutation.isPending ? t('userRoles.erasing') : t('userRoles.eraseUser')}
+                </button>
+              </div>
             </>
           )}
         </div>

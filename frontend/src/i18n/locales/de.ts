@@ -1064,6 +1064,17 @@ const de: Record<string, string> = {
   'userRoles.customRoles': 'Eigene Rollen:',
   'userRoles.saving': 'Wird gespeichert...',
   'userRoles.save': 'Rollen speichern',
+  'userRoles.privacyTitle': 'Datenschutz / DSGVO',
+  'userRoles.privacyIntro': 'Persönliche Daten des ausgewählten Benutzers exportieren oder löschen.',
+  'userRoles.exportData': 'Daten exportieren (JSON)',
+  'userRoles.exporting': 'Wird exportiert...',
+  'userRoles.eraseUser': 'Benutzer löschen',
+  'userRoles.erasing': 'Wird gelöscht...',
+  'userRoles.privacyExportSuccess': 'Benutzerdaten exportiert.',
+  'userRoles.privacyExportFailed': 'Benutzerdaten konnten nicht exportiert werden',
+  'userRoles.privacyEraseConfirm': 'Persönliche Daten von {username} löschen? Dies kann nicht rückgängig gemacht werden.',
+  'userRoles.privacyEraseSuccess': 'Benutzerdaten gelöscht.',
+  'userRoles.privacyEraseFailed': 'Benutzerdaten konnten nicht gelöscht werden',
 
   // roles
   'roles.title': 'Rollenverwaltung',

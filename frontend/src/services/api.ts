@@ -265,6 +265,14 @@ export const adminApi = {
   rotateWebhookSecret: () => api.post('/settings/secrets/rotate', { key: 'webhook_secret' }),
 }
 
+// Privacy / GDPR APIs (admin export and erasure)
+export const privacyApi = {
+  exportUserData: (userId: number) =>
+    api.get(`/privacy/users/${userId}/export`, { responseType: 'blob' }),
+  eraseUserData: (userId: number) =>
+    api.post(`/privacy/users/${userId}/erase`),
+}
+
 // Portal APIs
 export const portalApi = {
   listWorkflows: () => api.get('/portal/workflows'),
