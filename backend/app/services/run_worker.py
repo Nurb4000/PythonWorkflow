@@ -97,7 +97,15 @@ class RunWorker:
             ).scalar_one()
             if count >= workflow_limit:
                 return False
-        tenant_limit = int(getattr(settings, "max_concurrent_runs_per_tenant", 0) or 0)
+        tenant_limit = 0
+        if tenant_id is not None:
+            from app.models.tenancy import Tenant
+
+            tenant = await db.get(Tenant, tenant_id)
+            if tenant is not None:
+                tenant_limit = int(getattr(tenant, "max_concurrent_runs", 0) or 0)
+        if tenant_limit <= 0:
+            tenant_limit = int(getattr(settings, "max_concurrent_runs_per_tenant", 0) or 0)
         if tenant_limit > 0 and tenant_id is not None:
             count = (
                 await db.execute(

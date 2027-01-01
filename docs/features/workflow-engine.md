@@ -47,6 +47,15 @@ prevent duplicate execution if two workers race for the same run.
   workflow-level limit is checked per workflow id; a tenant-level limit counts
   runs with the same `tenant_id`. `RUN_WORKER_MAX_CONCURRENT` (default 4) caps
   how many runs one process executes at the same time.
+- **Per-tenant run quotas**: admin-only tenant records carry optional quota
+  fields (0 = no tenant-specific limit): `max_concurrent_runs` (pending + running
+  runs; rejected at trigger with HTTP 429 and also enforced by the worker),
+  `max_run_duration_seconds` (caps the run timeout), `max_steps_per_run`
+  (rejects workflows with more steps) and `max_run_input_bytes` (rejects larger
+  JSON run input). Set them with `POST /tenants` or `PUT /tenants/{id}`; the
+  `/tenants` responses include all four values. A tenant
+  `max_concurrent_runs` value overrides `MAX_CONCURRENT_RUNS_PER_TENANT` when
+  greater than 0.
 - **Graceful shutdown**: on SIGTERM or app shutdown the worker stops claiming
   new runs and `WorkflowEngine.drain_running_runs` waits up to
   `SHUTDOWN_DRAIN_TIMEOUT_SECONDS` (default 30 s). Runs still active after the

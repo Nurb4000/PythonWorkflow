@@ -20,6 +20,11 @@ class Tenant(Base):
     name = Column(String(200), nullable=False)
     slug = Column(String(120), unique=True, nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    # Per-tenant run quotas (0 = no tenant-specific limit).
+    max_concurrent_runs = Column(Integer, default=0, server_default="0", nullable=False)
+    max_run_duration_seconds = Column(Integer, default=0, server_default="0", nullable=False)
+    max_steps_per_run = Column(Integer, default=0, server_default="0", nullable=False)
+    max_run_input_bytes = Column(Integer, default=0, server_default="0", nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

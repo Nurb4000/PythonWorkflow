@@ -29,6 +29,7 @@ from app.schemas.workflow import (
     WorkflowRunResponse,
     WorkflowUpdate,
 )
+from app.services.run_quotas import RunQuotaExceededError
 from app.services.tenant_scoping import scope_current_tenant
 from app.services.workflow_engine import WorkflowEngine
 from app.services.workflow_version_service import (
@@ -703,6 +704,8 @@ async def trigger_run(
     try:
         run = await engine.trigger_workflow(db, workflow_id, run_data)
         return run
+    except RunQuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:

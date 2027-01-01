@@ -781,6 +781,14 @@ class WorkflowEngine:
             "Run input",
         )
 
+        # Per-tenant run quotas and fair use: check concurrent runs, step count,
+        # input size and cap the run timeout before creating any rows.
+        from app.services.run_quotas import apply_tenant_run_quotas
+
+        effective_timeout = await apply_tenant_run_quotas(
+            db, workflow, workflow.steps, run_data
+        )
+
         # Populate SLA targets from service config (Phase 5)
         sla_response_target = None
         sla_resolution_target = None
@@ -824,7 +832,7 @@ class WorkflowEngine:
             triggered_by=run_data.triggered_by,
             workflow_name=workflow.name or "",
             input_data=run_data.input_data,
-            timeout_seconds=run_data.timeout_seconds,
+            timeout_seconds=effective_timeout,
             max_retries=run_data.max_retries,
             failure_hooks=run_data.failure_hooks,
             priority=run_data.priority,

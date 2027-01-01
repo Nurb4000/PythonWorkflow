@@ -86,7 +86,7 @@ Admin-only provisioning + membership management for shared-schema multi-tenancy.
 GET    /tenants                        # List tenants (filter: include_inactive)
 POST   /tenants                        # Create tenant (unique slug; 409 on collision)
 GET    /tenants/{tenant_id}            # Get a single tenant (404 if missing)
-PUT    /tenants/{tenant_id}            # Update tenant name / active status
+PUT    /tenants/{tenant_id}            # Update tenant name / active status / run quotas (max_concurrent_runs, max_run_duration_seconds, max_steps_per_run, max_run_input_bytes; 0 = unlimited)
 GET    /tenants/{tenant_id}/members    # List members of a tenant
 POST   /tenants/{tenant_id}/members    # Add a user to a tenant
 DELETE /tenants/{tenant_id}/members/{user_id}  # Remove a user from a tenant

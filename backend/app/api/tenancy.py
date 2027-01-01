@@ -39,6 +39,10 @@ def _tenant_to_dict(t: Tenant) -> dict:
         "name": t.name,
         "slug": t.slug,
         "is_active": t.is_active,
+        "max_concurrent_runs": t.max_concurrent_runs or 0,
+        "max_run_duration_seconds": t.max_run_duration_seconds or 0,
+        "max_steps_per_run": t.max_steps_per_run or 0,
+        "max_run_input_bytes": t.max_run_input_bytes or 0,
         "created_at": t.created_at.isoformat() if t.created_at else None,
         "updated_at": t.updated_at.isoformat() if t.updated_at else None,
     }
@@ -52,6 +56,10 @@ class TenantCreate(BaseModel):
         None, max_length=120,
         description="URL-safe slug; auto-generated from `name` when omitted",
     )
+    max_concurrent_runs: int = Field(0, ge=0, description="Max pending+running runs (0 = unlimited)")
+    max_run_duration_seconds: int = Field(0, ge=0, description="Max run timeout in seconds (0 = unlimited)")
+    max_steps_per_run: int = Field(0, ge=0, description="Max steps per run (0 = unlimited)")
+    max_run_input_bytes: int = Field(0, ge=0, description="Max run input JSON bytes (0 = unlimited)")
 
 
 class TenantUpdate(BaseModel):
@@ -62,6 +70,10 @@ class TenantUpdate(BaseModel):
         None,
         description="Deactivate (false) to lock the tenant out; activate (true) to restore.",
     )
+    max_concurrent_runs: Optional[int] = Field(None, ge=0, description="Max pending+running runs (0 = unlimited)")
+    max_run_duration_seconds: Optional[int] = Field(None, ge=0, description="Max run timeout in seconds (0 = unlimited)")
+    max_steps_per_run: Optional[int] = Field(None, ge=0, description="Max steps per run (0 = unlimited)")
+    max_run_input_bytes: Optional[int] = Field(None, ge=0, description="Max run input JSON bytes (0 = unlimited)")
 
 
 @router.get("/", response_model=List[dict])
@@ -108,7 +120,15 @@ async def create_tenant(
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status_code=409, detail=f"A tenant with slug '{slug}' already exists")
 
-    tenant = Tenant(name=data.name, slug=slug, is_active=True)
+    tenant = Tenant(
+        name=data.name,
+        slug=slug,
+        is_active=True,
+        max_concurrent_runs=data.max_concurrent_runs,
+        max_run_duration_seconds=data.max_run_duration_seconds,
+        max_steps_per_run=data.max_steps_per_run,
+        max_run_input_bytes=data.max_run_input_bytes,
+    )
     db.add(tenant)
     await db.commit()
     await db.refresh(tenant)
@@ -142,6 +162,16 @@ async def update_tenant(
 
     if data.is_active is not None:
         tenant.is_active = data.is_active
+
+    for field in (
+        "max_concurrent_runs",
+        "max_run_duration_seconds",
+        "max_steps_per_run",
+        "max_run_input_bytes",
+    ):
+        value = getattr(data, field)
+        if value is not None:
+            setattr(tenant, field, value)
 
     await db.commit()
     await db.refresh(tenant)
