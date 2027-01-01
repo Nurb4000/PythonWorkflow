@@ -19,7 +19,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.schemas import Workflow, WorkflowStep
 from app.models.workflow_testing import WorkflowDebugSession
-from app.services.workflow_dry_run import _all_step_targets, _simulated_output
+from app.services.workflow_dry_run import HUMAN_PAUSE_TYPES, _all_step_targets, _simulated_output
 from app.services.workflow_engine import WorkflowEngine
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,22 @@ def _next_step_title(steps: list[WorkflowStep], step_id: int | None) -> str | No
     return None
 
 
+def _pause_steps(steps: list[WorkflowStep] | None, order: list[int] | None = None) -> list[dict[str, Any]]:
+    """Return enabled human_task/approval steps in walk order (or step order)."""
+    if not steps:
+        return []
+    by_id = {s.id: s for s in steps}
+    if order:
+        selected = [by_id[sid] for sid in order if sid in by_id]
+    else:
+        selected = sorted(steps, key=lambda s: (s.position or 0, s.id))
+    return [
+        {"step_id": s.id, "title": s.title or s.step_type, "step_type": s.step_type}
+        for s in selected
+        if s.is_enabled and s.step_type in HUMAN_PAUSE_TYPES
+    ]
+
+
 def session_response(session: WorkflowDebugSession, steps: list[WorkflowStep] | None = None) -> dict[str, Any]:
     state = session.state or {}
     next_id = state.get("next_step_id")
@@ -127,6 +143,7 @@ def session_response(session: WorkflowDebugSession, steps: list[WorkflowStep] | 
         "total_steps": len(state.get("order", [])),
         "errors": state.get("errors", []),
         "warnings": state.get("warnings", []),
+        "pause_steps": _pause_steps(steps, state.get("order")),
     }
 
 
@@ -222,6 +239,7 @@ async def _execute_next_step(
         "status": "simulated",
         "route_taken": [],
         "simulated_output": {},
+        "pauses_for_human": False,
         "warnings": [],
         "errors": [],
         "context_snapshot": {},
@@ -230,6 +248,7 @@ async def _execute_next_step(
         report["status"] = "skipped"
         report["simulated_output"] = {"skipped_reason": "step_disabled"}
     else:
+        report["pauses_for_human"] = step.step_type in HUMAN_PAUSE_TYPES
         try:
             out = _simulated_output(step, context)
         except Exception as exc:  # noqa: BLE001 - report step error and keep debugging

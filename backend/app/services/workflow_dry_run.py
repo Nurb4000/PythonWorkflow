@@ -32,6 +32,11 @@ SIDE_EFFECT_TYPES = {
     "sub_workflow", "programmable_delay", "delay", "loop", "try_catch",
 }
 
+# Step types where the real engine creates a task and sets the run to waiting.
+# The dry run never creates tasks; it reports these steps so a designer can see
+# where the workflow would pause for a person.
+HUMAN_PAUSE_TYPES = {"human_task", "approval"}
+
 
 def _simulated_output(step: WorkflowStep, input_data: Dict[str, Any]) -> Dict[str, Any]:
     d = step.definition or {}
@@ -111,18 +116,22 @@ async def dry_run_workflow(
         raise ValueError(f"Workflow {workflow_id} not found")
 
     engine = WorkflowEngine()
-    known_types = set(engine.step_executors.keys())
+    # human_task and approval are handled by the engine before executor lookup
+    # (they create a task and set the run to waiting), so they have no executor
+    # entry but are valid step types.
+    known_types = set(engine.step_executors.keys()) | HUMAN_PAUSE_TYPES
     context: Dict[str, Any] = dict(input_data or {})
     errors: List[str] = []
     warnings: List[str] = []
     step_reports: List[Dict[str, Any]] = []
+    pause_steps: List[Dict[str, Any]] = []
 
     steps = sorted(wf.steps or [], key=lambda s: (s.position or 0, s.id))
     if not steps:
         return {
             "valid": False, "dry_run": True, "workflow_id": wf.id,
             "workflow_name": wf.name, "errors": ["Workflow has no steps"],
-            "warnings": [], "steps": [], "final_context": context,
+            "warnings": [], "steps": [], "pause_steps": [], "final_context": context,
         }
     step_by_id = {s.id: s for s in steps}
 
@@ -286,6 +295,7 @@ async def dry_run_workflow(
             "status": "simulated",
             "route_taken": [],
             "simulated_output": {},
+            "pauses_for_human": False,
             "warnings": [],
             "errors": [],
         }
@@ -293,6 +303,13 @@ async def dry_run_workflow(
             report["status"] = "skipped"
             report["simulated_output"] = {"skipped_reason": "step_disabled"}
         else:
+            if step.step_type in HUMAN_PAUSE_TYPES:
+                report["pauses_for_human"] = True
+                pause_steps.append({
+                    "step_id": sid,
+                    "title": step.title or step.step_type,
+                    "step_type": step.step_type,
+                })
             # Template sanity check (does not block simulation on unresolved step outputs).
             if context_has_templates(step.definition):
                 try:
@@ -328,6 +345,15 @@ async def dry_run_workflow(
             s = step_by_id[sid]
             warnings.append(f"Step {sid} ({s.title or s.step_type}) is unreachable from the start step")
 
+    # Steps that would pause the real run for human action.
+    if pause_steps:
+        labels = ", ".join(
+            f"{p['title']} (#{p['step_id']})" for p in pause_steps
+        )
+        warnings.append(
+            "Dry run: the workflow would pause for human action at step(s): " + labels
+        )
+
     # Side-effect note.
     side_effect_types = sorted({s.step_type for s in steps if s.step_type in SIDE_EFFECT_TYPES})
     if side_effect_types:
@@ -341,6 +367,7 @@ async def dry_run_workflow(
         "steps": step_reports,
         "errors": errors,
         "warnings": warnings,
+        "pause_steps": pause_steps,
         "step_count": len(step_reports),
         "final_context": context,
     }

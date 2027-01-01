@@ -564,6 +564,15 @@ export const WorkflowDetail: React.FC = () => {
                     </ul>
                   </div>
                 )}
+                {(dryRunResult.pause_steps || []).length > 0 && (
+                  <div style={{ marginTop: '0.5rem', color: '#b9770e' }}>
+                    {t('workflowDetail.dryRunPauseNotice', {
+                      steps: dryRunResult.pause_steps
+                        .map((p: any) => `${p.title} (#${p.step_id})`)
+                        .join(', '),
+                    })}
+                  </div>
+                )}
                 <table className="table" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>
                   <thead>
                     <tr>
@@ -579,7 +588,10 @@ export const WorkflowDetail: React.FC = () => {
                       <tr key={st.step_id}>
                         <td>{st.title} (#{st.step_id})</td>
                         <td>{st.step_type}</td>
-                        <td>{st.status}</td>
+                        <td>
+                          {st.status}
+                          {st.pauses_for_human ? ` — ${t('workflowDetail.pausesForHuman')}` : ''}
+                        </td>
                         <td>{(st.route_taken || []).join(', ') || '—'}</td>
                         <td><code>{JSON.stringify(st.simulated_output)}</code></td>
                       </tr>

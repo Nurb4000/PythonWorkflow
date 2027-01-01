@@ -2426,6 +2426,8 @@ const de: Record<string, string> = {
   'workflowDetail.status': 'Status',
   'workflowDetail.route': 'Route',
   'workflowDetail.simulatedOutput': 'Simulierte Ausgabe',
+  'workflowDetail.dryRunPauseNotice': 'Dieser Workflow würde für menschliche Aktionen pausieren bei: {steps}',
+  'workflowDetail.pausesForHuman': 'Pausiert für Menschen',
   'workflowDetail.promotionResult': 'Ergebnis der Beförderung',
   'workflowDetail.hiddenWarning': 'Warnung: Dieser Workflow ist auf der Angebotsseite ausgeblendet, hat aber keinen zugeordneten Service. Er bleibt für Endbenutzer unerreichbar, bis er unten in den Angebotseinstellungen einem Service zugeordnet wird.',
   'workflowDetail.workflowDescriptionPlaceholder': 'Workflow-Beschreibung',

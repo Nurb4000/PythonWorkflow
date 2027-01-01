@@ -5,6 +5,15 @@ cases as regression checks. Both features use the same simulated step outputs
 as the dry run: they never send email, call APIs, write query results or create
 tasks or run rows.
 
+## Dry Run and Human Pauses
+
+The dry run (`POST /workflows/{workflow_id}/dry-run`) returns `pause_steps`: the
+enabled `human_task` and `approval` steps where the real run would wait for a
+person. Each step report has `pauses_for_human` and the response warnings list
+the wait steps. Debug sessions also return `pause_steps` and mark each simulated
+step with `pauses_for_human`. The workflow detail dry-run table shows the pause
+steps above the step list and marks the pause rows.
+
 ## Debug Mode
 
 A debug session stores a cursor, pinned input, simulated step reports and the

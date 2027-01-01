@@ -2430,6 +2430,8 @@ const en = {
   'workflowDetail.status': 'Status',
   'workflowDetail.route': 'Route',
   'workflowDetail.simulatedOutput': 'Simulated output',
+  'workflowDetail.dryRunPauseNotice': 'This workflow would pause for human action at: {steps}',
+  'workflowDetail.pausesForHuman': 'Pauses for human',
   'workflowDetail.promotionResult': 'Promotion Result',
   'workflowDetail.hiddenWarning': 'Warning: This workflow is hidden from the Offerings page but has no service assigned. It will be inaccessible to end users until associated with a service in the Offerings Settings below.',
   'workflowDetail.workflowDescriptionPlaceholder': 'Workflow description',
