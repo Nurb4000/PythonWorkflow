@@ -649,7 +649,7 @@ const de: Record<string, string> = {
   'webhooks.inboundUrl': 'Webhook-URL',
   'webhooks.inboundCopy': 'URL kopieren',
   'webhooks.inboundCopied': 'Kopiert.',
-  'webhooks.inboundAuthHint': 'Senden Sie das gemeinsame Signaturgeheimnis im Header X-Webhook-Secret. Nur aktive Workflows akzeptieren eingehende Webhooks.',
+  'webhooks.inboundAuthHint': 'Senden Sie das gültige Signaturgeheimnis (dieses Workflow-Geheimnis, wenn gesetzt, sonst das gemeinsame Geheimnis) im Header X-Webhook-Secret. Nur aktive Workflows akzeptieren eingehende Webhooks.',
   'webhooks.inboundNoSecret': 'Kein Webhook-Signaturgeheimnis konfiguriert. Rotieren Sie das Signaturgeheimnis unten oder setzen Sie WEBHOOK_SECRET, bevor externe Aufrufe akzeptiert werden.',
   'webhooks.workflowSecretTitle': 'Workflow-eigenes Geheimnis',
   'webhooks.workflowSecretSource': 'Aktive Geheimnisquelle: {source}',

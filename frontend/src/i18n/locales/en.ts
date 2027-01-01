@@ -651,7 +651,7 @@ const en = {
   'webhooks.inboundUrl': 'Webhook URL',
   'webhooks.inboundCopy': 'Copy URL',
   'webhooks.inboundCopied': 'Copied.',
-  'webhooks.inboundAuthHint': 'Send the shared signing secret in the X-Webhook-Secret header. Only active workflows accept inbound webhooks.',
+  'webhooks.inboundAuthHint': 'Send the effective signing secret (this workflow secret when set, otherwise the shared secret) in the X-Webhook-Secret header. Only active workflows accept inbound webhooks.',
   'webhooks.inboundNoSecret': 'No webhook signing secret is configured. Rotate the signing secret below or set WEBHOOK_SECRET before external calls can pass.',
   'webhooks.workflowSecretTitle': 'Per-workflow secret',
   'webhooks.workflowSecretSource': 'Active secret source: {source}',

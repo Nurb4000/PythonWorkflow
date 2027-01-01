@@ -600,6 +600,7 @@ const InboundWebhookPanel: React.FC = () => {
     onSuccess: (response) => {
       setNewWorkflowSecret(response.data?.secret || '')
       setWorkflowSecretInput('')
+      setTestResult(null)
       queryClient.invalidateQueries({ queryKey: ['admin-inbound-webhooks'] })
     },
     onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.workflowSecretFailed')),
@@ -609,6 +610,7 @@ const InboundWebhookPanel: React.FC = () => {
     mutationFn: (workflowId: number) => adminApi.clearInboundWebhookSecret(workflowId),
     onSuccess: () => {
       setNewWorkflowSecret('')
+      setTestResult(null)
       queryClient.invalidateQueries({ queryKey: ['admin-inbound-webhooks'] })
     },
     onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.workflowSecretFailed')),
@@ -644,7 +646,13 @@ const InboundWebhookPanel: React.FC = () => {
                 className="form-input"
                 aria-label={t('webhooks.inboundWorkflow')}
                 value={selectedId}
-                onChange={(e) => { setSelectedId(e.target.value ? Number(e.target.value) : ''); setTestResult(null); setCopied(false) }}
+                onChange={(e) => {
+                  setSelectedId(e.target.value ? Number(e.target.value) : '')
+                  setTestResult(null)
+                  setCopied(false)
+                  setNewWorkflowSecret('')
+                  setWorkflowSecretInput('')
+                }}
               >
                 {data.items.map((item) => (
                   <option key={item.id} value={item.id}>{item.name} (#{item.id})</option>
@@ -668,7 +676,7 @@ const InboundWebhookPanel: React.FC = () => {
                   <small style={{ color: '#7f8c8d' }}>{t('webhooks.inboundAuthHint')}</small>
                 </div>
 
-                {!data.webhook_secret_configured && (
+                {(selected.secret_source || (data.webhook_secret_configured ? 'shared' : 'none')) === 'none' && (
                   <p style={{ color: '#856404', background: '#fff3cd', padding: '0.6rem', borderRadius: '4px', margin: 0 }}>
                     {t('webhooks.inboundNoSecret')}
                   </p>
@@ -692,7 +700,7 @@ const InboundWebhookPanel: React.FC = () => {
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="btn btn-sm btn-secondary"
+                      className="btn btn-sm btn-primary"
                       disabled={setWorkflowSecretMutation.isPending}
                       onClick={() => { setNewWorkflowSecret(''); setWorkflowSecretMutation.mutate(selected.id) }}
                     >
