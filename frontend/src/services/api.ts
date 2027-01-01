@@ -252,6 +252,7 @@ export const runApi = {
   getRun: (runId: number) => api.get(`/runs/${runId}`),
   getRunSteps: (runId: number) => api.get(`/runs/${runId}/steps`),
   getInspector: (runId: number) => api.get(`/runs/${runId}/inspector`),
+  diff: (runId: number, otherRunId: number) => api.get(`/runs/${runId}/diff/${otherRunId}`),
   cancelGlobal: (runId: number) => api.delete(`/runs/${runId}`),
   rerun: (runId: number) => api.post(`/runs/${runId}/rerun`),
   replay: (runId: number, stepId?: number) => api.post(`/runs/${runId}/replay`, stepId != null ? { step_id: stepId } : {}),

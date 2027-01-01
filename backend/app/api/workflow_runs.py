@@ -409,6 +409,46 @@ async def force_complete_run_step(
     return WorkflowRunResponse.model_validate(updated)
 
 
+@runs_router.get("/runs/{run_id}/diff/{other_run_id}")
+async def diff_runs(
+    run_id: int,
+    other_run_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Compare two runs of the same workflow (inputs, outputs, steps, routes)."""
+    from app.services.run_diff_service import build_run_diff
+
+    stmt = select(WorkflowRun).where(WorkflowRun.id.in_([run_id, other_run_id]))
+    stmt = scope_current_tenant(db, stmt, current_user)
+    result = await db.execute(stmt)
+    runs = {run.id: run for run in result.scalars().all()}
+    if run_id not in runs or other_run_id not in runs:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    run_a = runs[run_id]
+    run_b = runs[other_run_id]
+    if not await user_can_access_workflow(db, current_user, run_a.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this run")
+    if not await user_can_access_workflow(db, current_user, run_b.workflow_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to access this run")
+    if run_a.workflow_id is None or run_b.workflow_id is None:
+        raise HTTPException(status_code=400, detail="Cannot compare runs of deleted workflows")
+    if run_a.workflow_id != run_b.workflow_id:
+        raise HTTPException(status_code=400, detail="Runs belong to different workflows")
+
+    steps_stmt = (
+        select(StepInstance)
+        .where(StepInstance.workflow_run_id.in_([run_id, other_run_id]))
+        .order_by(StepInstance.position)
+    )
+    steps_result = await db.execute(steps_stmt)
+    all_steps = steps_result.scalars().all()
+    steps_a = [step for step in all_steps if step.workflow_run_id == run_id]
+    steps_b = [step for step in all_steps if step.workflow_run_id == other_run_id]
+    return build_run_diff(run_a, steps_a, run_b, steps_b)
+
+
 @runs_router.get("/runs/{run_id}/inspector")
 async def get_run_inspector(
     run_id: int,

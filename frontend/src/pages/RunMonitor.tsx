@@ -8,6 +8,7 @@ import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { WorkflowDesigner } from './WorkflowDesigner'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
+import { RunDiffPanel } from '../components/RunDiffPanel'
 import { useTranslation } from '../i18n'
 
 export const RunMonitor: React.FC = () => {
@@ -332,6 +333,8 @@ export const RunMonitor: React.FC = () => {
       <div style={{ fontSize: '0.75rem', color: '#7f8c8d', marginBottom: '1rem' }}>
         {t('runMonitor.shortcutsHint')}
       </div>
+
+      <RunDiffPanel runId={runIdNum} />
 
       {replayMutation.isError && (
         <div className="error" style={{ marginBottom: '1rem' }}>
