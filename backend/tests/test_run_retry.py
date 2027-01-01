@@ -54,10 +54,21 @@ def test_retry_delay_seconds_uses_exponential_backoff_with_cap():
     assert retry_delay_seconds(policy, 2) == 20.0
     assert retry_delay_seconds(policy, 3) == 40.0
     assert retry_delay_seconds({"delay_seconds": 0.0}, 1) == 0.0
-    assert retry_delay_seconds({"delay_seconds": 50000.0, "backoff_multiplier": 2.0}, 2) == 86400.0
+    assert (
+        retry_delay_seconds({"delay_seconds": 50000.0, "backoff_multiplier": 2.0}, 2)
+        == 86400.0
+    )
 
 
-async def _seed_failed_run(session, *, policy=None, attempt=0, status="failed"):
+async def _seed_failed_run(
+    session,
+    *,
+    policy=None,
+    attempt=0,
+    status="failed",
+    input_data=None,
+    original_input=None,
+):
     tenant = Tenant(name="Retry Tenant", slug=f"retry-{uuid.uuid4().hex[:12]}")
     session.add(tenant)
     await session.flush()
@@ -79,11 +90,15 @@ async def _seed_failed_run(session, *, policy=None, attempt=0, status="failed"):
         custom["retry_policy"] = policy
     if attempt:
         custom["auto_retry_attempt"] = attempt
+    if original_input is not None:
+        custom["original_input_data"] = original_input
     run = WorkflowRun(
         workflow_id=workflow.id,
         status=status,
         workflow_name=workflow.name,
-        input_data={"order": 1, "_engine_key": "strip-me"},
+        input_data=input_data
+        if input_data is not None
+        else {"order": 1, "_engine_key": "strip-me"},
         output_data={},
         max_retries=0,
         timeout_seconds=0,
@@ -143,6 +158,56 @@ async def test_schedule_run_retry_creates_pending_run_once(db_session):
     await session.refresh(run)
     assert run.custom_data["retry_scheduled_run_id"] == retry.id
     assert await schedule_run_retry(session, run, now=cwd) is None
+
+
+@pytest.mark.asyncio
+async def test_retry_uses_original_input_not_step_outputs_from_failed_attempt(
+    db_session,
+):
+    session = db_session
+    original = {"order": 1, "note": "original"}
+    workflow, run = await _seed_failed_run(
+        session,
+        policy={"max_retries": 2, "delay_seconds": 0},
+        # A failed step already merged its output into run.input_data.
+        input_data={
+            "order": 1,
+            "note": "original",
+            "step_a_output": "do-not-copy",
+            "_workflow_run_id": 5,
+        },
+        original_input=original,
+    )
+
+    retry = await schedule_run_retry(session, run)
+    assert retry is not None
+    assert retry.input_data == original
+    assert "step_a_output" not in retry.input_data
+    assert retry.custom_data["original_input_data"] == original
+    retry_steps = (
+        await session.execute(
+            StepInstance.__table__.select().where(
+                StepInstance.workflow_run_id == retry.id
+            )
+        )
+    ).all()
+    assert retry_steps[0].input_data == original
+
+    # First retry fails and also merges a step output; the next retry must use
+    # the first run's original input, not the retry attempt's mixed input.
+    retry.status = "failed"
+    retry.input_data = {
+        "order": 1,
+        "note": "original",
+        "step_b_output": "do-not-copy-either",
+    }
+    await session.commit()
+    second_retry = await schedule_run_retry(session, retry)
+    assert second_retry is not None
+    assert second_retry.input_data == original
+    assert second_retry.custom_data["auto_retry_attempt"] == 2
+    assert second_retry.custom_data["original_run_id"] == run.id
+    assert second_retry.workflow_id == workflow.id
 
 
 @pytest.mark.asyncio
@@ -233,6 +298,7 @@ async def test_trigger_workflow_snapshots_retry_policy(db_session, monkeypatch):
         "delay_seconds": 60.0,
         "backoff_multiplier": 1.0,
     }
+    assert run.custom_data["original_input_data"] == {"a": 1}
 
     override = await engine.trigger_workflow(
         session,

@@ -801,6 +801,9 @@ class WorkflowEngine:
         run_custom_data: Dict[str, Any] = {}
         if getattr(run_data, "triggered_by_user_id", None) is not None:
             run_custom_data["triggered_by_user_id"] = int(run_data.triggered_by_user_id)
+        # Snapshot the original input before step outputs are merged into run.input_data,
+        # so automatic retries always restart from the first run's input.
+        run_custom_data["original_input_data"] = dict(run_data.input_data or {})
 
         # Run-level automatic retry policy: per-run override, else workflow config.
         from app.services.run_retry_service import normalize_retry_policy

@@ -1,8 +1,8 @@
 # Automatic Run Retry
 
 A workflow can automatically start a new run when a run fails or times out.
-Each retry uses the same input as the failed run, minus internal keys that start
-with `_`.
+Each retry uses the original input of the first run in the retry chain.
+Step outputs merged into the failed run's input are not copied into the retry.
 
 ## Configure
 
@@ -27,9 +27,12 @@ affect runs that already started.
   waits longer: `delay * multiplier^(attempt - 1)`.
 - The retry budget stops when `max_retries` retries were scheduled. A failed
   retry also schedules the next retry until the budget is used up.
-- Retry metadata is stored in the failed run's `custom_data`:
-  `retry_policy`, `auto_retry_attempt`, `retry_of_run_id`, `original_run_id`
-  and `retry_scheduled_run_id`.
+- The original input is saved in `custom_data.original_input_data` when a run
+  starts. Each retry copies that input and keeps the same snapshot, so later
+  retries also start from the first run's input.
+- Retry metadata is stored in the failed run's `custom_data`: `retry_policy`,
+  `auto_retry_attempt`, `retry_of_run_id`, `original_run_id`,
+  `original_input_data` and `retry_scheduled_run_id`.
 - Steps with their own `on_failure_target_step_id` handle the failure and do not
   fail the run, so they do not schedule a run retry.
 - Retries of deleted or inactive workflows are skipped.

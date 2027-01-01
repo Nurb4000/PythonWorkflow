@@ -120,20 +120,27 @@ async def schedule_run_retry(
     delay = retry_delay_seconds(policy, next_attempt)
     available_at = now + timedelta(seconds=delay)
 
+    stored_original = custom.get("original_input_data")
+    if isinstance(stored_original, dict):
+        # Always reuse the first run's original input, not run.input_data which
+        # accumulates outputs from steps that already ran in the failed attempt.
+        clean_input = dict(stored_original)
+    else:
+        clean_input = {
+            key: value
+            for key, value in (run.input_data or {}).items()
+            if not str(key).startswith("_")
+        }
+
     retry_custom: Dict[str, Any] = {
         "retry_policy": policy,
         "auto_retry_attempt": next_attempt,
         "retry_of_run_id": custom.get("retry_of_run_id") or run.id,
         "original_run_id": custom.get("original_run_id") or run.id,
+        "original_input_data": dict(clean_input),
     }
     if custom.get("triggered_by_user_id") is not None:
         retry_custom["triggered_by_user_id"] = custom["triggered_by_user_id"]
-
-    clean_input = {
-        key: value
-        for key, value in (run.input_data or {}).items()
-        if not str(key).startswith("_")
-    }
 
     retry_run = WorkflowRun(
         workflow_id=run.workflow_id,
