@@ -363,6 +363,24 @@ async def list_workflow_versions(
     return await list_versions(db, workflow_id)
 
 
+@router.get("/{workflow_id}/versions/compare")
+async def compare_workflow_versions(
+    workflow_id: int,
+    from_version_id: int = Query(...),
+    to_version_id: int = Query(...),
+    developer: User = Depends(get_current_developer),
+    db: AsyncSession = Depends(get_db),
+):
+    """Compare two saved versions of a workflow (fields and steps)."""
+    from app.services.workflow_version_service import compare_versions
+
+    await _require_workflow_access(db, developer, workflow_id)
+    result = await compare_versions(db, workflow_id, from_version_id, to_version_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Version not found")
+    return result
+
+
 @router.get("/{workflow_id}/versions/{version_id}")
 async def get_workflow_version(
     workflow_id: int,

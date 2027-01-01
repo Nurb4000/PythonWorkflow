@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.schemas import Workflow, WorkflowStep, WorkflowVersion
+from app.services.run_diff_service import diff_values
 
 
 def _serialize_steps(steps) -> List[Dict[str, Any]]:
@@ -107,6 +108,93 @@ async def list_versions(db: AsyncSession, workflow_id: int) -> List[Dict[str, An
 
 async def get_version(db: AsyncSession, version_id: int) -> Optional[WorkflowVersion]:
     return await db.get(WorkflowVersion, version_id)
+
+
+def _version_summary(row: WorkflowVersion) -> Dict[str, Any]:
+    return {
+        "id": row.id,
+        "version_number": row.version_number,
+        "label": row.label or "",
+        "created_by": row.created_by,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def compare_snapshots(snapshot_a: Dict[str, Any], snapshot_b: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare two workflow snapshots field by field and step by step."""
+    top_a = {k: v for k, v in (snapshot_a or {}).items() if k != "steps"}
+    top_b = {k: v for k, v in (snapshot_b or {}).items() if k != "steps"}
+    field_changes = diff_values(top_a, top_b)
+
+    steps_a = (snapshot_a or {}).get("steps") or []
+    steps_b = (snapshot_b or {}).get("steps") or []
+    step_rows: List[Dict[str, Any]] = []
+    for index in range(max(len(steps_a), len(steps_b))):
+        step_a = steps_a[index] if index < len(steps_a) else None
+        step_b = steps_b[index] if index < len(steps_b) else None
+        if step_a is None:
+            step_rows.append({
+                "index": index,
+                "status": "added",
+                "title": (step_b or {}).get("title", "") or "",
+                "step_type": (step_b or {}).get("step_type", "") or "",
+                "changes": [],
+            })
+        elif step_b is None:
+            step_rows.append({
+                "index": index,
+                "status": "removed",
+                "title": (step_a or {}).get("title", "") or "",
+                "step_type": (step_a or {}).get("step_type", "") or "",
+                "changes": [],
+            })
+        else:
+            changes = diff_values(step_a, step_b)
+            step_rows.append({
+                "index": index,
+                "status": "changed" if changes else "unchanged",
+                "title": step_b.get("title", "") or step_a.get("title", "") or "",
+                "step_type": step_b.get("step_type", "") or step_a.get("step_type", "") or "",
+                "changes": changes,
+            })
+
+    summary = {
+        "identical": not field_changes and all(row["status"] == "unchanged" for row in step_rows),
+        "fields_changed": len(field_changes),
+        "steps_added": sum(1 for row in step_rows if row["status"] == "added"),
+        "steps_removed": sum(1 for row in step_rows if row["status"] == "removed"),
+        "steps_changed": sum(1 for row in step_rows if row["status"] == "changed"),
+        "steps_unchanged": sum(1 for row in step_rows if row["status"] == "unchanged"),
+        "steps_total": len(step_rows),
+    }
+    return {
+        "field_changes": field_changes,
+        "steps": step_rows,
+        "summary": summary,
+    }
+
+
+async def compare_versions(
+    db: AsyncSession,
+    workflow_id: int,
+    from_version_id: int,
+    to_version_id: int,
+) -> Optional[Dict[str, Any]]:
+    """Compare two versions of the same workflow; None if either is missing."""
+    row_a = await db.get(WorkflowVersion, from_version_id)
+    row_b = await db.get(WorkflowVersion, to_version_id)
+    if (
+        row_a is None or row_b is None
+        or row_a.workflow_id != workflow_id or row_b.workflow_id != workflow_id
+    ):
+        return None
+    snap_a = row_a.snapshot if isinstance(row_a.snapshot, dict) else {}
+    snap_b = row_b.snapshot if isinstance(row_b.snapshot, dict) else {}
+    result = compare_snapshots(snap_a, snap_b)
+    result["workflow_id"] = workflow_id
+    result["from_version"] = _version_summary(row_a)
+    result["to_version"] = _version_summary(row_b)
+    return result
 
 
 async def restore_version(

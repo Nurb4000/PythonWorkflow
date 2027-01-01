@@ -4,6 +4,7 @@ import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { WorkflowVersionCompare } from '../components/WorkflowVersionCompare'
 
 interface VersionRow {
   id: number
@@ -123,6 +124,8 @@ export const WorkflowVersions: React.FC<WorkflowVersionsProps> = ({ workflowId, 
               ))}
             </tbody>
           </table>
+
+          <WorkflowVersionCompare workflowId={workflowId} versions={versions} />
 
           {selectedId !== null && (
             <div style={{ marginTop: '1rem' }}>

@@ -171,7 +171,11 @@ export const workflowApi = {
   getVersion: (workflowId: number, versionId: number) =>
     api.get(`/workflows/${workflowId}/versions/${versionId}`),
   restoreVersion: (workflowId: number, versionId: number) =>
-    api.post(`/workflows/${workflowId}/versions/${versionId}/restore`)
+    api.post(`/workflows/${workflowId}/versions/${versionId}/restore`),
+  compareVersions: (workflowId: number, fromVersionId: number, toVersionId: number) =>
+    api.get(`/workflows/${workflowId}/versions/compare`, {
+      params: { from_version_id: fromVersionId, to_version_id: toVersionId },
+    })
 }
 
 // Task escalation rules API (admin/developer)
