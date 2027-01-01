@@ -3,6 +3,7 @@ import { useModKeyShortcut } from '../hooks/useShortcuts'
 import { confirmDialog } from '../components/AppDialogs'
 import { StepEditorPanel } from './workflowDesigner/StepEditorPanel'
 import { WorkflowTestingPanel } from './workflowDesigner/WorkflowTestingPanel'
+import { lintWorkflow } from './workflowDesigner/workflowLint'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -296,6 +297,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
   const [saveNodeSuccess, setSaveNodeSuccess] = useState(false)
   const [showMyNodesPanel, setShowMyNodesPanel] = useState(false)
   const [showTestingPanel, setShowTestingPanel] = useState(false)
+  const [showLintPanel, setShowLintPanel] = useState(false)
 
   const buildGraph = useCallback((opts?: { instanceStatusMap?: Map<number, any>; graphData?: InspectorData['graph'] }) => {
     // In readOnly mode with inspector data, use graph steps; otherwise use draftSteps.
@@ -1543,6 +1545,10 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     )
   }
 
+  const lintIssues = readOnly
+    ? []
+    : lintWorkflow({ steps: draftSteps, startStepIds: configDraft?.start_step_ids || [] })
+
   return (
     <ReactFlowProvider>
       <div>
@@ -1586,6 +1592,9 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               </button>
               <button className="btn btn-info" onClick={() => setShowTestingPanel(!showTestingPanel)}>
                 {t('workflowDesigner.testingButton')}
+              </button>
+              <button className="btn btn-info" onClick={() => setShowLintPanel(!showLintPanel)}>
+                {t('workflowDesigner.lintButton')}{lintIssues.length > 0 ? ` (${lintIssues.length})` : ''}
               </button>
               <button className="btn btn-success" onClick={handleSave} disabled={saving || !isDirty} title={t('workflowDesigner.saveShortcut')}>
                 {saving ? t('workflowDesigner.saving') : t('workflowDesigner.saveWorkflow')}
@@ -1719,6 +1728,50 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       {!readOnly && renderStepEditor()}
       {!readOnly && renderStartConfig()}
       {readOnly && renderInstanceDetailPanel()}
+
+      {/* Designer lint panel — edit mode only, live over the unsaved draft */}
+      {!readOnly && showLintPanel && (
+        <div className="card" style={{ marginTop: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+            <h3 className="card-title" style={{ margin: 0 }}>{t('workflowDesigner.lintTitle')}</h3>
+            <button className="btn btn-sm btn-secondary" onClick={() => setShowLintPanel(false)}>✕ {t('common.close')}</button>
+          </div>
+          <p style={{ color: '#666', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+            {t('workflowDesigner.lintHint')}
+          </p>
+          {lintIssues.length === 0 ? (
+            <p style={{ color: '#27ae60', margin: 0 }}>{t('workflowDesigner.lintClean')}</p>
+          ) : (
+            <>
+              <p style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
+                {t('workflowDesigner.lintSummary', {
+                  errors: lintIssues.filter((i) => i.severity === 'error').length,
+                  warnings: lintIssues.filter((i) => i.severity === 'warning').length,
+                })}
+              </p>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {lintIssues.map((issue) => (
+                  <li key={issue.id} style={{ padding: '0.35rem 0', borderBottom: '1px solid var(--border, #eee)' }}>
+                    <span className={`badge badge-${issue.severity === 'error' ? 'danger' : 'warning'}`}>
+                      {issue.severity}
+                    </span>{' '}
+                    {issue.stepId != null && (
+                      <button
+                        type="button"
+                        onClick={() => handleNodeClick(`step-${issue.stepId}`, null)}
+                        style={{ background: 'none', border: 'none', color: '#2980b9', cursor: 'pointer', padding: 0, textDecoration: 'underline', marginRight: '0.35rem' }}
+                      >
+                        {issue.stepTitle || `#${issue.stepId}`}
+                      </button>
+                    )}
+                    <span>{t(`workflowDesigner.lint.issue.${issue.code}`, issue.params || {})}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Debug and test panel — edit mode only; uses the saved workflow */}
       {!readOnly && showTestingPanel && (

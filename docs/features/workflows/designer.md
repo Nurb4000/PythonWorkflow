@@ -303,6 +303,30 @@ Or view in Admin Dashboard → System Logs.
 
 ---
 
+## Designer Lint
+
+The **Lint** button in the designer toolbar opens a live check of the current
+unsaved draft. It lists errors and warnings with a link to each step:
+
+- **Unreachable steps:** steps that no start step can reach through
+  `next_step_id`, `next_step_ids`, condition routes/default targets, failure
+  targets or join sources, plus unknown start step references.
+- **Missing failure routes:** risky steps (`api_call`, `database_query`,
+  `custom_code`, `webhook`, `email`, `sub_workflow`, `cmdb_update`, `report`)
+  without an `on_failure_target_step_id` or failure hook URL.
+- **Missing timeouts:** `webhook` and `custom_code` steps without `timeout`, and
+  `sub_workflow` steps without `timeout_seconds`.
+- **Unconnected handles:** non-end steps with no outgoing connection, condition
+  steps with no routes/default target, routes with an empty expression (error)
+  and routes without a valid target step.
+- **Webhook checks:** missing URL or bad scheme (error), private/loopback hosts
+  that the runtime blocks (warning), and webhook steps without a failure route
+  or hook (response status is not checked).
+
+The check runs offline in the browser and does not save the workflow.
+
+---
+
 ## Keyboard Shortcuts
 
 | Shortcut | Where | Action |
