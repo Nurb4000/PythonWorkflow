@@ -1377,6 +1377,11 @@ const en = {
   'tenantAdmin.colRole': 'Role',
   'tenantAdmin.removeConfirm': 'Remove {username} from this tenant?',
   'tenantAdmin.remove': 'Remove',
+  'tenantAdmin.maxConcurrentRuns': 'Max concurrent runs',
+  'tenantAdmin.maxRunDurationSeconds': 'Max run duration (seconds)',
+  'tenantAdmin.maxStepsPerRun': 'Max steps per run',
+  'tenantAdmin.maxRunInputBytes': 'Max run input (bytes)',
+  'tenantAdmin.quotasHint': 'Run quotas. Set 0 for no tenant-specific limit.',
 
   // adminDashboard
   'adminDashboard.loadingDashboard': 'Loading dashboard data...',

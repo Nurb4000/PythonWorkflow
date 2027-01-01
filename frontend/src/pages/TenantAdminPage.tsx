@@ -13,6 +13,10 @@ interface Tenant {
   name: string
   slug: string
   is_active: boolean
+  max_concurrent_runs: number
+  max_run_duration_seconds: number
+  max_steps_per_run: number
+  max_run_input_bytes: number
   created_at: string
   updated_at: string
 }
@@ -42,6 +46,10 @@ export const TenantAdminPage: React.FC = () => {
   const [newSlug, setNewSlug] = useState('')
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null)
   const [editName, setEditName] = useState('')
+  const [editMaxConcurrentRuns, setEditMaxConcurrentRuns] = useState('0')
+  const [editMaxRunDurationSeconds, setEditMaxRunDurationSeconds] = useState('0')
+  const [editMaxStepsPerRun, setEditMaxStepsPerRun] = useState('0')
+  const [editMaxRunInputBytes, setEditMaxRunInputBytes] = useState('0')
   const [selectedUserId, setSelectedUserId] = useState<string>('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -83,8 +91,20 @@ export const TenantAdminPage: React.FC = () => {
   })
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: { name?: string; is_active?: boolean } }) =>
-      tenantApi.update(id, data),
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: number
+      data: {
+        name?: string
+        is_active?: boolean
+        max_concurrent_runs?: number
+        max_run_duration_seconds?: number
+        max_steps_per_run?: number
+        max_run_input_bytes?: number
+      }
+    }) => tenantApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-tenants'] })
       setEditingTenant(null)
@@ -124,10 +144,33 @@ export const TenantAdminPage: React.FC = () => {
     createMutation.mutate({ name: newName.trim(), slug: newSlug.trim() || undefined })
   }
 
+  const startEdit = (tenant: Tenant) => {
+    setEditingTenant(tenant)
+    setEditName(tenant.name)
+    setEditMaxConcurrentRuns(String(tenant.max_concurrent_runs || 0))
+    setEditMaxRunDurationSeconds(String(tenant.max_run_duration_seconds || 0))
+    setEditMaxStepsPerRun(String(tenant.max_steps_per_run || 0))
+    setEditMaxRunInputBytes(String(tenant.max_run_input_bytes || 0))
+  }
+
+  const quotaValue = (value: string) => {
+    const parsed = Number.parseInt(value, 10)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+
   const submitEdit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingTenant || !editName.trim()) return
-    updateMutation.mutate({ id: editingTenant.id, data: { name: editName.trim() } })
+    updateMutation.mutate({
+      id: editingTenant.id,
+      data: {
+        name: editName.trim(),
+        max_concurrent_runs: quotaValue(editMaxConcurrentRuns),
+        max_run_duration_seconds: quotaValue(editMaxRunDurationSeconds),
+        max_steps_per_run: quotaValue(editMaxStepsPerRun),
+        max_run_input_bytes: quotaValue(editMaxRunInputBytes),
+      },
+    })
   }
 
   return (
@@ -218,7 +261,7 @@ export const TenantAdminPage: React.FC = () => {
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                         <button
                           className="btn btn-sm btn-secondary"
-                          onClick={() => { setEditingTenant(tenant); setEditName(tenant.name) }}
+                          onClick={() => startEdit(tenant)}
                         >
                           {t('tenantAdmin.rename')}
                         </button>
@@ -242,19 +285,70 @@ export const TenantAdminPage: React.FC = () => {
       {editingTenant && (
         <div className="card" style={{ marginBottom: '1rem' }}>
           <h3>{t('tenantAdmin.renameTitle', { name: editingTenant.name })}</h3>
-          <form onSubmit={submitEdit} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="form-group" style={{ minWidth: '240px' }}>
-              <label htmlFor="tenant-edit-name">{t('tenantAdmin.newName')}</label>
-              <input
-                id="tenant-edit-name"
-                className="form-input"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                required
-              />
+          <form onSubmit={submitEdit}>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div className="form-group" style={{ minWidth: '240px' }}>
+                <label htmlFor="tenant-edit-name">{t('tenantAdmin.newName')}</label>
+                <input
+                  id="tenant-edit-name"
+                  className="form-input"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ minWidth: '180px' }}>
+                <label htmlFor="tenant-edit-max-concurrent-runs">{t('tenantAdmin.maxConcurrentRuns')}</label>
+                <input
+                  id="tenant-edit-max-concurrent-runs"
+                  type="number"
+                  min={0}
+                  className="form-input"
+                  value={editMaxConcurrentRuns}
+                  onChange={(e) => setEditMaxConcurrentRuns(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ minWidth: '180px' }}>
+                <label htmlFor="tenant-edit-max-run-duration">{t('tenantAdmin.maxRunDurationSeconds')}</label>
+                <input
+                  id="tenant-edit-max-run-duration"
+                  type="number"
+                  min={0}
+                  className="form-input"
+                  value={editMaxRunDurationSeconds}
+                  onChange={(e) => setEditMaxRunDurationSeconds(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ minWidth: '180px' }}>
+                <label htmlFor="tenant-edit-max-steps">{t('tenantAdmin.maxStepsPerRun')}</label>
+                <input
+                  id="tenant-edit-max-steps"
+                  type="number"
+                  min={0}
+                  className="form-input"
+                  value={editMaxStepsPerRun}
+                  onChange={(e) => setEditMaxStepsPerRun(e.target.value)}
+                />
+              </div>
+              <div className="form-group" style={{ minWidth: '180px' }}>
+                <label htmlFor="tenant-edit-max-input-bytes">{t('tenantAdmin.maxRunInputBytes')}</label>
+                <input
+                  id="tenant-edit-max-input-bytes"
+                  type="number"
+                  min={0}
+                  className="form-input"
+                  value={editMaxRunInputBytes}
+                  onChange={(e) => setEditMaxRunInputBytes(e.target.value)}
+                />
+              </div>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={updateMutation.isPending}>{t('tenantAdmin.save')}</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditingTenant(null)}>{t('tenantAdmin.cancel')}</button>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              {t('tenantAdmin.quotasHint')}
+            </p>
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <button type="submit" className="btn btn-primary" disabled={updateMutation.isPending}>{t('tenantAdmin.save')}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingTenant(null)}>{t('tenantAdmin.cancel')}</button>
+            </div>
           </form>
         </div>
       )}

@@ -1373,6 +1373,11 @@ const de: Record<string, string> = {
   'tenantAdmin.colRole': 'Rolle',
   'tenantAdmin.removeConfirm': '{username} von diesem Mandanten entfernen?',
   'tenantAdmin.remove': 'Entfernen',
+  'tenantAdmin.maxConcurrentRuns': 'Max. gleichzeitige Läufe',
+  'tenantAdmin.maxRunDurationSeconds': 'Max. Laufdauer (Sekunden)',
+  'tenantAdmin.maxStepsPerRun': 'Max. Schritte pro Lauf',
+  'tenantAdmin.maxRunInputBytes': 'Max. Lauf-Eingabe (Bytes)',
+  'tenantAdmin.quotasHint': 'Lauf-Kontingente. 0 bedeutet kein mandantenspezifisches Limit.',
 
   // adminDashboard
   'adminDashboard.loadingDashboard': 'Dashboard-Daten werden geladen...',

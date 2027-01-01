@@ -613,7 +613,7 @@ export const tenantApi = {
   list: (includeInactive = false) =>
     api.get('/tenants/', { params: { include_inactive: includeInactive } }),
   create: (data: { name: string; slug?: string }) => api.post('/tenants/', data),
-  update: (id: number, data: { name?: string; is_active?: boolean }) => api.put(`/tenants/${id}`, data),
+  update: (id: number, data: { name?: string; is_active?: boolean; max_concurrent_runs?: number; max_run_duration_seconds?: number; max_steps_per_run?: number; max_run_input_bytes?: number }) => api.put(`/tenants/${id}`, data),
   listMembers: (id: number) => api.get(`/tenants/${id}/members`),
   addMember: (id: number, userId: number) => api.post(`/tenants/${id}/members`, { user_id: userId }),
   removeMember: (id: number, userId: number) => api.delete(`/tenants/${id}/members/${userId}`),
