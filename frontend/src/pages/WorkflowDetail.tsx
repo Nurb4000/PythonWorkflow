@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import api, { workflowApi, runApi, authApi, workflowExportApi, marketplaceApi, formsApi, servicesApi, promotionApi } from '../services/api'
 import { WorkflowVersions } from './WorkflowVersions'
+import { WorkflowRetryPolicyCard } from '../components/WorkflowRetryPolicyCard'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { PortalIcon, PORTAL_ICON_NAMES, resolvePortalIcon } from '../components/PortalIcon'
@@ -22,6 +23,7 @@ interface Workflow {
   portal_order: number
   portal_visible: boolean
   show_in_portal: boolean
+  config?: Record<string, any>
   entry_form_id: number | null
   service_id: number | null
   steps: any[]
@@ -898,6 +900,15 @@ export const WorkflowDetail: React.FC = () => {
           <p style={{ color: '#7f8c8d', padding: '1rem' }}>{t('workflowDetail.noRuns')}</p>
         )}
       </div>
+
+      {/* Automatic run retry policy */}
+      {canDevelop && (
+        <WorkflowRetryPolicyCard
+          workflowId={workflowId}
+          config={workflow.config || {}}
+          onSaved={() => queryClient.invalidateQueries({ queryKey: ['workflow', workflowId] })}
+        />
+      )}
 
       {/* T1.2: Workflow version history / restore governance section */}
       {canDevelop && (

@@ -154,6 +154,7 @@ class WorkflowRun(Base):
     custom_data = Column(JSON, default=dict)  # Custom field extensions
     claimed_by = Column(String(200), nullable=True)  # Queue worker that claimed the run
     heartbeat_at = Column(DateTime(timezone=True), nullable=True)  # Last worker heartbeat
+    available_at = Column(DateTime(timezone=True), nullable=True)  # Earliest time a worker may claim it (delayed retries)
     priority = Column(Integer, nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 3: priority level ID
     service_id = Column(Integer, ForeignKey("services.id"), nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 4: track service on run
     sla_response_target_hours = Column(Integer, nullable=True)  # SERVICE_MANAGEMENT_PLAN Phase 5

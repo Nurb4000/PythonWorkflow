@@ -227,13 +227,24 @@ class WorkflowEngine:
         async with async_session_factory() as db:
             rows = (
                 await db.execute(
-                    select(WorkflowRun.id, WorkflowRun.status, WorkflowRun.created_at)
+                    select(
+                        WorkflowRun.id,
+                        WorkflowRun.status,
+                        WorkflowRun.created_at,
+                        WorkflowRun.available_at,
+                    )
                     .where(WorkflowRun.status.in_(("running", "pending")))
                 )
             ).all()
             candidates = []
-            for run_id, status, created_at in rows:
+            for run_id, status, created_at, available_at in rows:
                 if status == "pending":
+                    if available_at is not None:
+                        available = available_at
+                        if available.tzinfo is None:
+                            available = available.replace(tzinfo=timezone.utc)
+                        if available > now:
+                            continue
                     if created_at is not None:
                         created = created_at
                         if created.tzinfo is None:
@@ -791,6 +802,18 @@ class WorkflowEngine:
         if getattr(run_data, "triggered_by_user_id", None) is not None:
             run_custom_data["triggered_by_user_id"] = int(run_data.triggered_by_user_id)
 
+        # Run-level automatic retry policy: per-run override, else workflow config.
+        from app.services.run_retry_service import normalize_retry_policy
+
+        raw_retry_policy = (
+            run_data.retry_policy
+            if getattr(run_data, "retry_policy", None) is not None
+            else (workflow.config or {}).get("retry_policy")
+        )
+        retry_policy = normalize_retry_policy(raw_retry_policy)
+        if retry_policy:
+            run_custom_data["retry_policy"] = retry_policy
+
         # Create run
         run = WorkflowRun(
             workflow_id=workflow_id,
@@ -1346,6 +1369,7 @@ class WorkflowEngine:
 
     async def _execute_workflow_locked(self, run_id: int):
         """Body of :meth:`_execute_workflow`; caller holds the run lock."""
+        run = None
         async with async_session_factory() as db:
             try:
                 # Atomic claim: exactly one caller moves the run to running.
@@ -1555,6 +1579,7 @@ class WorkflowEngine:
                             "Failed to create in-app notification for failed run %s",
                             run_id,
                         )
+                    await self._maybe_schedule_run_retry(db, run)
 
             except Exception as e:
                 logger.error(f"Workflow run {run_id} failed: {str(e)}")
@@ -1568,6 +1593,7 @@ class WorkflowEngine:
                     await db.commit()
                 except Exception:
                     pass
+                await self._maybe_schedule_run_retry(db, run)
                 try:
                     from app.services.notification_service import notify_run_failed
 
@@ -1593,6 +1619,28 @@ class WorkflowEngine:
                     )
                 except Exception:
                     logger.exception("Failed to dispatch workflow_failed notification channel")
+
+    async def _maybe_schedule_run_retry(self, db, run) -> None:
+        """Schedule the next automatic retry when a run fails; never raises."""
+        if run is None:
+            return
+        try:
+            from app.services.run_retry_service import schedule_run_retry
+
+            retry_run = await schedule_run_retry(db, run)
+            if retry_run is not None:
+                logger.info(
+                    "Scheduled automatic retry run %s for failed run %s (retry %s)",
+                    retry_run.id,
+                    run.id,
+                    (retry_run.custom_data or {}).get("auto_retry_attempt"),
+                )
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Could not schedule automatic retry for workflow run %s",
+                getattr(run, "id", None),
+            )
 
     async def _execute_single_step(
         self,

@@ -142,7 +142,14 @@ class RunWorker:
                         WorkflowRun.workflow_id,
                         WorkflowRun.tenant_id,
                     )
-                    .where(WorkflowRun.status == QUEUE_STATUS, unclaimed)
+                    .where(
+                        WorkflowRun.status == QUEUE_STATUS,
+                        unclaimed,
+                        or_(
+                            WorkflowRun.available_at.is_(None),
+                            WorkflowRun.available_at <= now,
+                        ),
+                    )
                     .order_by(WorkflowRun.created_at.asc().nullsfirst(), WorkflowRun.id.asc())
                     .limit(1)
                 )
