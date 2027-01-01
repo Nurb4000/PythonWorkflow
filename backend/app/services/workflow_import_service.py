@@ -128,7 +128,10 @@ class WorkflowImportService:
                     is_active=True,
                     created_by=user_id,
                     environment=form_data.get("environment", "test"),
-                    is_published=False,
+                    # Respect the package's form publish flag. Workflows still
+                    # import unpublished in test; a package can mark its forms
+                    # ready so the workflow runs once it is published.
+                    is_published=bool(form_data.get("isPublished", False)),
                     tenant_id=tenant_id,
                 )
                 db.add(new_form)

@@ -115,6 +115,7 @@ For each package, import creates or links:
 - The entry form and task forms named in the XML.
 - The internal groups named in the XML. Existing groups with the same name are reused.
 - Form field types are validated by the platform; the package uses only supported types such as `string`, `email`, `textarea`, `select`, `date`, `date-time`, and `info`.
+- The package forms are marked published in the XML, and import now copies that publish flag. If an existing form with the same name is reused and is still unpublished, publish it in the Form Designer before running the workflow.
 
 After import:
 

@@ -317,6 +317,12 @@ async def test_itsm_packages_import_and_remap_references():
                 assert result.errors == [], f"{filename}: {result.errors}"
                 assert result.workflows_created == [parsed["workflow"]["name"]]
                 assert result.forms_created, f"{filename}: expected forms to be created"
+                for form in parsed["forms"]:
+                    imported_form = (
+                        await session.execute(select(Form).where(Form.name == form["name"]))
+                    ).scalar_one_or_none()
+                    assert imported_form is not None, form["name"]
+                    assert imported_form.is_published is True, form["name"]
                 # Groups are reused by name across packages, so later packages
                 # may create none. Verify every declared group exists.
                 for group in parsed["groups"]:
