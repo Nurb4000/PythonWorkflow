@@ -39,6 +39,10 @@ from app.services.workflow_version_service import snapshot_workflow
 
 logger = logging.getLogger(__name__)
 
+# Safety cap for bounded graph loop re-entry passes. A malformed workflow
+# cannot loop the scheduler forever.
+MAX_BOUNDED_LOOP_PASSES = 25
+
 
 class PayloadTooLargeError(ValueError):
     """Raised when a step output or the run context exceeds its configured cap."""
@@ -2052,13 +2056,167 @@ class WorkflowEngine:
         properties = schema.get("properties") or {}
         return {key: value for key, value in (input_data or {}).items() if key in properties}
 
+    @staticmethod
+    def _resolve_assignment(
+        definition: Dict[str, Any],
+        input_data: Optional[Dict[str, Any]],
+        assigned_to_user_id: Optional[int],
+        assigned_group_id: Optional[int],
+    ) -> tuple[Optional[int], Optional[int]]:
+        """Resolve dynamic ``assignment_rules`` in order.
+
+        Each rule may contain ``when`` (a safe expression over ``data``) and
+        optional ``assigned_to_user_id`` / ``assigned_group_id`` overrides. A
+        rule with no ``when`` (or a blank one) is an unconditional fallback.
+        The first matching rule wins; fields it omits keep the static value.
+        Invalid rules/expressions raise ``ValueError`` so the step fails closed.
+        """
+        rules = definition.get("assignment_rules")
+        if rules is None:
+            return assigned_to_user_id, assigned_group_id
+        if not isinstance(rules, list):
+            raise ValueError("assignment_rules must be a list of rule objects")
+        if not rules:
+            return assigned_to_user_id, assigned_group_id
+
+        from app.services.safe_eval import safe_eval
+
+        data = input_data if isinstance(input_data, dict) else {}
+        resolved_user = assigned_to_user_id
+        resolved_group = assigned_group_id
+        for index, rule in enumerate(rules):
+            if not isinstance(rule, dict):
+                raise ValueError(f"assignment_rules[{index}] must be an object")
+            when = rule.get("when")
+            if when is None or (isinstance(when, str) and not when.strip()):
+                matched = True
+            elif not isinstance(when, str):
+                raise ValueError(
+                    f"assignment_rules[{index}].when must be a string expression"
+                )
+            else:
+                try:
+                    matched = bool(safe_eval(when, data))
+                except Exception as exc:
+                    raise ValueError(
+                        f"Invalid assignment_rules[{index}].when expression {when!r}: "
+                        f"{type(exc).__name__}: {exc}"
+                    ) from exc
+            if not matched:
+                continue
+            if rule.get("assigned_to_user_id") is not None:
+                resolved_user = rule["assigned_to_user_id"]
+            if rule.get("assigned_group_id") is not None:
+                resolved_group = rule["assigned_group_id"]
+            break
+        return resolved_user, resolved_group
+
+    @staticmethod
+    def _resolve_approval_policy(
+        definition: Dict[str, Any],
+        assigned_to_user_id: Optional[int],
+        assigned_group_id: Optional[int],
+    ) -> Optional[Dict[str, Any]]:
+        """Resolve an optional multi-approver ``approval_policy``.
+
+        Returns None for the legacy single-task human step. For a policy returns
+        ``{"mode", "required_approvals", "assignees": [(user_id, group_id), ...]}``.
+        Invalid policies raise ``ValueError`` so the step fails closed.
+        """
+        policy = definition.get("approval_policy")
+        if policy is None:
+            return None
+        if not isinstance(policy, dict):
+            raise ValueError("approval_policy must be an object")
+        mode = str(policy.get("mode") or "quorum").strip().lower()
+        if mode not in ("all", "any", "quorum"):
+            raise ValueError(
+                f"approval_policy.mode must be one of all, any, quorum (got {mode!r})"
+            )
+
+        assignees: List[tuple] = []
+        seen: set = set()
+
+        def _add_pair(user_id, group_id) -> None:
+            if user_id is None and group_id is None:
+                return
+            pair = (user_id, group_id)
+            if pair not in seen:
+                seen.add(pair)
+                assignees.append(pair)
+
+        def _parse_id(raw, label: str) -> int:
+            if isinstance(raw, bool):
+                raise ValueError(f"{label} must be a positive integer")
+            try:
+                value = int(raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{label} must be a positive integer") from exc
+            if value <= 0:
+                raise ValueError(f"{label} must be a positive integer")
+            return value
+
+        user_ids = policy.get("approver_user_ids") or []
+        group_ids = policy.get("approver_group_ids") or []
+        if not isinstance(user_ids, list) or not isinstance(group_ids, list):
+            raise ValueError(
+                "approval_policy.approver_user_ids and approver_group_ids must be lists"
+            )
+        for raw in user_ids:
+            _add_pair(_parse_id(raw, "approval_policy.approver_user_ids entry"), None)
+        for raw in group_ids:
+            _add_pair(None, _parse_id(raw, "approval_policy.approver_group_ids entry"))
+
+        if not assignees and (assigned_to_user_id is not None or assigned_group_id is not None):
+            _add_pair(assigned_to_user_id, assigned_group_id)
+        if not assignees:
+            raise ValueError(
+                "approval_policy requires at least one approver user, group, or static assignment"
+            )
+
+        if mode == "all":
+            required = len(assignees)
+        elif mode == "any":
+            required = 1
+        else:
+            raw_required = policy.get("required_approvals", 1)
+            if isinstance(raw_required, bool):
+                raise ValueError("approval_policy.required_approvals must be a positive integer")
+            try:
+                required = int(raw_required)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "approval_policy.required_approvals must be a positive integer"
+                ) from exc
+            if required < 1 or required > len(assignees):
+                raise ValueError(
+                    "approval_policy.required_approvals must be between 1 and "
+                    f"the number of approvers ({len(assignees)})"
+                )
+
+        return {
+            "mode": mode,
+            "required_approvals": required,
+            "assignees": assignees,
+        }
+
     async def _handle_human_step(self, db, run, instance, step) -> bool:
-        """Handle human_task or approval steps - create task and pause workflow"""
+        """Handle human_task or approval steps - create task(s) and pause workflow."""
         definition = step.definition or {}
 
         # Extract assignment info
         assigned_to_user_id = definition.get("assigned_to_user_id")
         assigned_group_id = definition.get("assigned_group_id")
+        # Dynamic assignment rules: first matching `when` expression overrides the
+        # static assignee fields. Resolve before OLA targets so the resolved group's
+        # OLA configuration is used for the task.
+        assigned_to_user_id, assigned_group_id = self._resolve_assignment(
+            definition, run.input_data, assigned_to_user_id, assigned_group_id
+        )
+        policy = self._resolve_approval_policy(
+            definition, assigned_to_user_id, assigned_group_id
+        )
+        assignments = policy["assignees"] if policy else [(assigned_to_user_id, assigned_group_id)]
         form_id = definition.get("form_id")
 
         # Prefill the task form with data accumulated earlier in the run
@@ -2069,12 +2227,13 @@ class WorkflowEngine:
             for key, value in prefill.items():
                 task_data.setdefault(key, value)
 
-        # OLA: populate targets from assigned group's config + run priority
-        ola_pickup_target = None
-        ola_closure_target = None
-        if assigned_group_id:
+        async def _ola_targets(group_id):
+            pickup = None
+            closure = None
+            if not group_id:
+                return pickup, closure
             from app.models.auth import Group
-            grp_stmt = select(Group).where(Group.id == assigned_group_id)
+            grp_stmt = select(Group).where(Group.id == group_id)
             grp_result = await db.execute(grp_stmt)
             group = grp_result.scalar_one_or_none()
             if group:
@@ -2082,56 +2241,83 @@ class WorkflowEngine:
                 priority_key = str(run.priority) if run.priority else None
                 # Check priority override first, then fall back to default
                 if priority_key and priority_key in ola_config.get("pickup_hours", {}):
-                    ola_pickup_target = ola_config["pickup_hours"][priority_key]
+                    pickup = ola_config["pickup_hours"][priority_key]
                 elif ola_config.get("pickup_hours", {}).get("default") is not None:
-                    ola_pickup_target = ola_config["pickup_hours"]["default"]
+                    pickup = ola_config["pickup_hours"]["default"]
                 if priority_key and priority_key in ola_config.get("closure_hours", {}):
-                    ola_closure_target = ola_config["closure_hours"][priority_key]
+                    closure = ola_config["closure_hours"][priority_key]
                 elif ola_config.get("closure_hours", {}).get("default") is not None:
-                    ola_closure_target = ola_config["closure_hours"]["default"]
+                    closure = ola_config["closure_hours"]["default"]
+            return pickup, closure
 
-        # Create task
-        task = Task(
-            workflow_run_id=run.id,
-            step_id=step.id,
-            title=f"Task: {step.title if hasattr(step, 'title') else step.step_type}",
-            description=definition.get("description", ""),
-            status="open",
-            assigned_to_user_id=assigned_to_user_id,
-            assigned_group_id=assigned_group_id,
-            form_id=form_id,
-            task_data=task_data,
-            result_data={},
-            priority=run.priority,
-            ola_pickup_target_hours=ola_pickup_target,
-            ola_closure_target_hours=ola_closure_target,
-            tenant_id=run.tenant_id,
-        )
-
-        db.add(task)
-        await db.flush()
+        base_title = f"Task: {step.title if hasattr(step, 'title') else step.step_type}"
+        created_tasks = []
+        for idx, (user_id, group_id) in enumerate(assignments):
+            ola_pickup_target, ola_closure_target = await _ola_targets(group_id)
+            task_custom = {}
+            if policy:
+                task_custom = {
+                    "approval_policy_index": idx,
+                    "approval_policy_total": len(assignments),
+                    "approval_policy_mode": policy["mode"],
+                }
+            task = Task(
+                workflow_run_id=run.id,
+                step_id=step.id,
+                title=base_title,
+                description=definition.get("description", ""),
+                status="open",
+                assigned_to_user_id=user_id,
+                assigned_group_id=group_id,
+                form_id=form_id,
+                task_data=dict(task_data),
+                result_data={},
+                custom_data=task_custom,
+                priority=run.priority,
+                ola_pickup_target_hours=ola_pickup_target,
+                ola_closure_target_hours=ola_closure_target,
+                tenant_id=run.tenant_id,
+            )
+            db.add(task)
+            await db.flush()
+            created_tasks.append(task)
 
         # Mark step instance as completed (but workflow pauses here)
         instance.status = "completed"
-        instance.output_data = {"task_id": task.id, "status": "pending_human_action"}
+        task_ids = [t.id for t in created_tasks]
+        if policy:
+            instance.output_data = {
+                "task_id": task_ids[0],
+                "task_ids": task_ids,
+                "status": "pending_human_action",
+                "approval_mode": policy["mode"],
+                "required_approvals": policy["required_approvals"],
+                "total_approvals": len(task_ids),
+                "approval_progress": {
+                    "approved": 0,
+                    "rejected": 0,
+                    "completed": 0,
+                    "total": len(task_ids),
+                },
+            }
+        else:
+            instance.output_data = {"task_id": task_ids[0], "status": "pending_human_action"}
         instance.completed_at = datetime.utcnow()
 
         run.input_data = {**(run.input_data or {}), **instance.output_data}
         # Mark workflow as waiting on human action (resume continues from here)
         run.status = "waiting"
 
-        # Notify the assignee that they have a new task (Feature-Plan §2.3). Flushed
-        # here so it commits alongside the task above and rolls back with it.
-        if assigned_to_user_id:
+        # Notify direct assignees that they have a new task (Feature-Plan §2.3).
+        for task, (user_id, _) in zip(created_tasks, assignments):
+            if not user_id:
+                continue
             from app.models.auth import User
             from app.services.notification_service import notify
 
-            # Fetch the assignee so the notification can also be pushed through
-            # configured external channels (G4) -- e.g. email to the assignee.
             user = (
-                await db.execute(select(User).where(User.id == assigned_to_user_id))
+                await db.execute(select(User).where(User.id == user_id))
             ).scalar_one_or_none()
-
             await notify(
                 db,
                 user,
@@ -2144,13 +2330,20 @@ class WorkflowEngine:
 
         await db.commit()
 
-        logger.info(f"Created task {task.id} for step {step.id}, workflow paused at human step")
+        logger.info(
+            f"Created {len(created_tasks)} task(s) for step {step.id}, workflow paused at human step"
+        )
 
         # Return False to pause workflow execution
         return False
 
     async def resume_workflow(self, run_id: int):
-        """Resume a paused workflow after task completion (P3.2)."""
+        """Resume a paused workflow after task completion (P3.2).
+
+        Supports both legacy single-task human steps and multi-approver
+        ``approval_policy`` steps. A policy step only releases the run once the
+        configured approval quorum is decided.
+        """
         async with async_session_factory() as db:
             stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
             result = await db.execute(stmt)
@@ -2174,32 +2367,139 @@ class WorkflowEngine:
             instances_result = await db.execute(instances_stmt)
             step_instances = instances_result.scalars().all()
 
-            # Find the human_task/approval step that's waiting and update its output with task result
-            for instance in step_instances:
-                if instance.status == "completed" and instance.output_data.get("status") == "pending_human_action":
-                    # Find associated task
-                    task_stmt = select(Task).where(
-                        Task.workflow_run_id == run_id,
-                        Task.step_id == instance.step_id,
-                        Task.status == "completed"
-                    )
-                    task_result = await db.execute(task_stmt)
-                    task = task_result.scalar_one_or_none()
+            waiting_resolved = False
+            now = datetime.utcnow()
 
-                    if task:
-                        # Update step instance output with task result
+            for instance in step_instances:
+                if instance.status != "completed":
+                    continue
+                out = instance.output_data or {}
+                if out.get("status") != "pending_human_action":
+                    continue
+
+                policy_task_ids = out.get("task_ids")
+                if policy_task_ids:
+                    task_rows = (await db.execute(
+                        select(Task).where(
+                            Task.workflow_run_id == run_id,
+                            Task.step_id == instance.step_id,
+                            Task.id.in_(policy_task_ids),
+                        )
+                    )).scalars().all()
+                    total = int(out.get("total_approvals") or len(policy_task_ids) or len(task_rows))
+                    required = int(out.get("required_approvals") or 1)
+                    mode = out.get("approval_mode") or "quorum"
+                    completed_tasks = [t for t in task_rows if t.status == "completed"]
+                    approved = sum(
+                        1 for t in completed_tasks
+                        if str((t.result_data or {}).get("approval_decision", "")).strip().lower() == "approved"
+                    )
+                    rejected = len(completed_tasks) - approved
+                    progress = {
+                        "approved": approved,
+                        "rejected": rejected,
+                        "completed": len(completed_tasks),
+                        "total": total,
+                    }
+
+                    decision = None
+                    if approved >= required:
+                        decision = "approved"
+                    elif rejected >= (total - required + 1):
+                        decision = "rejected"
+                    elif len(completed_tasks) >= total:
+                        decision = "rejected"
+
+                    if decision is None:
                         instance.output_data = {
-                            **instance.output_data,
-                            "task_result": task.result_data,
-                            "status": "task_completed",
+                            **out,
+                            "approval_progress": progress,
                         }
-                        instance.completed_at = datetime.utcnow()
-                        # Feed the task result back into the run so later
-                        # human-task forms can be pre-filled with it too
-                        run.input_data = {**(run.input_data or {}), **(task.result_data or {})}
-                        logger.info(f"Updated step instance {instance.id} output with task result")
+                        logger.info(
+                            f"Approval policy for step {instance.step_id} still waiting: "
+                            f"{approved}/{required} approvals, {rejected} rejections"
+                        )
+                        continue
+
+                    notes = []
+                    approval_results = []
+                    for t in completed_tasks:
+                        rd = t.result_data or {}
+                        note = rd.get("approval_notes")
+                        if note:
+                            notes.append(str(note))
+                        approval_results.append({
+                            "task_id": t.id,
+                            "assigned_to_user_id": t.assigned_to_user_id,
+                            "assigned_group_id": t.assigned_group_id,
+                            "decision": str(rd.get("approval_decision", "")).strip().lower() or "unknown",
+                            "notes": note or "",
+                        })
+
+                    aggregate = {
+                        "approval_decision": decision,
+                        "approval_notes": "; ".join(notes),
+                        "approval_policy": mode,
+                        "required_approvals": required,
+                        "total_approvals": total,
+                        "approvals": approved,
+                        "rejections": rejected,
+                        "approval_results": approval_results,
+                    }
+
+                    # Decision reached: close any outstanding approval tasks so they
+                    # cannot be acted on after the policy has completed.
+                    for t in task_rows:
+                        if t.status in ("open", "review", "owned"):
+                            t.status = "closed"
+                            t.closed_at = now
+                            t.updated_at = now
+                            t.custom_data = {
+                                **(t.custom_data or {}),
+                                "reason": "approval_policy_decided",
+                            }
+
+                    instance.output_data = {
+                        **out,
+                        "task_result": aggregate,
+                        "status": "task_completed",
+                        "approval_progress": {**progress, "decision": decision},
+                        "approval_decision": decision,
+                    }
+                    instance.completed_at = now
+                    run.input_data = {**(run.input_data or {}), **aggregate}
+                    waiting_resolved = True
+                    logger.info(
+                        f"Approval policy for step {instance.step_id} decided {decision}: "
+                        f"{approved}/{required} approvals, {rejected} rejections"
+                    )
+                    continue
+
+                # Legacy single-task human step: advance only when a completed task exists.
+                task_stmt = select(Task).where(
+                    Task.workflow_run_id == run_id,
+                    Task.step_id == instance.step_id,
+                    Task.status == "completed",
+                ).order_by(Task.id.desc())
+                task_result = await db.execute(task_stmt)
+                task = task_result.scalars().first()
+
+                if task:
+                    instance.output_data = {
+                        **out,
+                        "task_result": task.result_data,
+                        "status": "task_completed",
+                    }
+                    instance.completed_at = now
+                    run.input_data = {**(run.input_data or {}), **(task.result_data or {})}
+                    waiting_resolved = True
+                    logger.info(f"Updated step instance {instance.id} output with task result")
 
             await db.commit()
+
+            if not waiting_resolved:
+                logger.info(f"Workflow run {run_id} still waiting; no approval decision reached")
+                return
 
             logger.info(f"Resuming workflow run {run_id} with {len(step_instances)} step instances")
 
@@ -2220,7 +2520,9 @@ class WorkflowEngine:
         """
         await self._execute_branching_sync(db, run, run_id, workflow, step_instances)
 
-    async def _execute_branching_sync(self, db, run, run_id: int, workflow: Workflow, step_instances):
+    async def _execute_branching_sync(
+        self, db, run, run_id: int, workflow: Workflow, step_instances, _loop_depth: int = 0
+    ):
         """Execute a workflow following explicit connections with TRUE PARALLEL execution
         and true fan-in synchronization (G1).
 
@@ -2263,14 +2565,52 @@ class WorkflowEngine:
         # once -> no deadlock even when condition branches drop some edges.
         static_succ = {sid: self._static_targets(step_lookup[sid]) for sid in instance_lookup}
 
+        # Bounded loops: a route with max_traversals that points back into a cycle
+        # must not count as an ordinary predecessor (it would block the cycle's
+        # first entry and deadlock fan-in counters). It is handled explicitly when
+        # the route is actually taken.
+        def _reachable_from(start):
+            seen = set()
+            stack = [start]
+            while stack:
+                n = stack.pop()
+                if n in seen:
+                    continue
+                seen.add(n)
+                for nxt in static_succ.get(n, ()):
+                    if nxt not in seen:
+                        stack.append(nxt)
+            return seen
+
+        cycle_edges: set = set()
+        for sid, step in step_lookup.items():
+            routes, _ = self._normalize_condition(step)
+            for route in routes:
+                target = route.get("target_step_id")
+                if target is None or route.get("max_traversals") is None:
+                    continue
+                if target == sid or sid in _reachable_from(target):
+                    cycle_edges.add((sid, target))
+
+        counter_succ = {
+            sid: tuple(t for t in succs if (sid, t) not in cycle_edges)
+            for sid, succs in static_succ.items()
+        }
+        loop_counts = (run.custom_data or {}).get("loop_traversals")
+        if not isinstance(loop_counts, dict):
+            loop_counts = {}
+        else:
+            loop_counts = dict(loop_counts)
+        loop_state = {"changed": False, "requests": []}
+
         # Static reachability from the wired start nodes, so a dangling predecessor that
         # points at a reachable node (but is itself unreachable) is not counted — it
         # would never resolve and would deadlock the counter.
         reachable = self._static_reachable(start_ids, static_succ)
 
         preds = {
-            tid: [pid for pid in static_succ
-                  if tid in static_succ.get(pid, ()) and pid in reachable]
+            tid: [pid for pid in counter_succ
+                  if tid in counter_succ.get(pid, ()) and pid in reachable]
             for tid in instance_lookup
         }
 
@@ -2318,7 +2658,7 @@ class WorkflowEngine:
             else:
                 # Orphaned branch (all predecessors resolved but none routed here). It
                 # must still release its own successors so their counters can reach zero.
-                for s2 in static_succ.get(succ, ()):
+                for s2 in counter_succ.get(succ, ()):
                     if s2 not in counter:
                         continue
                     counter[s2] -= 1
@@ -2330,7 +2670,7 @@ class WorkflowEngine:
             were actually routed to as ``reached``, and spawn/handle any that become
             runnable (counter hit zero). Shared by live execution, disabled-step skip, and
             resume-aware pre-resolution so fan-in counting stays consistent everywhere."""
-            for succ in static_succ.get(tid, ()):
+            for succ in counter_succ.get(tid, ()):
                 if succ not in counter:
                     continue
                 if succ in route:
@@ -2351,6 +2691,26 @@ class WorkflowEngine:
                 t.cancel()
             if victims:
                 await asyncio.gather(*victims, return_exceptions=True)
+
+        async def handle_bounded_route(step_id, step, input_data, route, route_meta, instance=None, tdb=None):
+            """Count a bounded route and intercept cycle re-entry for a new scheduler pass.
+
+            Returns True when the route was intercepted as a bounded loop request.
+            """
+            if route_meta is None:
+                return False
+            key = route_meta["key"]
+            loop_counts[key] = int(loop_counts.get(key, 0) or 0) + 1
+            loop_state["changed"] = True
+            target = route_meta["target"]
+            if (step_id, target) not in cycle_edges:
+                return False
+            loop_state["requests"].append({"source": step_id, "target": target, "route": route})
+            if instance is not None:
+                self._record_route_instance(instance, target)
+            if tdb is not None:
+                await tdb.commit()
+            return True
 
         async def dag_step(step_id):
             """Execute a single node of the DAG (one asyncio task). Runs concurrently
@@ -2392,7 +2752,9 @@ class WorkflowEngine:
                         return
                     # Re-evaluate the route exactly as a fresh execution would (raises on
                     # a bad/empty condition route, which fails the run).
-                    route = self._get_targets(step, ctx.input_data)
+                    route, route_meta = self._select_route_targets(step, ctx.input_data, loop_counts)
+                    if await handle_bounded_route(step_id, step, ctx.input_data, route, route_meta, instance=instance, tdb=tdb):
+                        return
                     await release(step_id, route)
                     return
 
@@ -2402,7 +2764,9 @@ class WorkflowEngine:
                     instance.output_data = {"skipped_reason": "step_disabled"}
                     instance.completed_at = datetime.utcnow()
                     await tdb.commit()
-                    route = self._get_targets(step, ctx.input_data)
+                    route, route_meta = self._select_route_targets(step, ctx.input_data, loop_counts)
+                    if await handle_bounded_route(step_id, step, ctx.input_data, route, route_meta, instance=instance, tdb=tdb):
+                        return
                     for t in route:
                         self._record_route_instance(instance, t)
                     await release(step_id, route)
@@ -2470,7 +2834,9 @@ class WorkflowEngine:
                 # Record the route taken for the run inspector, then release successors.
                 # _get_targets raises ValueError on a bad/empty condition route, which
                 # fails the run — matching the sequential model's behavior.
-                route = self._get_targets(step, ctx.input_data)
+                route, route_meta = self._select_route_targets(step, ctx.input_data, loop_counts)
+                if await handle_bounded_route(step_id, step, ctx.input_data, route, route_meta, instance=instance, tdb=tdb):
+                    return
                 self._record_route(instance, route)
                 await tdb.commit()
                 await release(step_id, route)
@@ -2509,12 +2875,17 @@ class WorkflowEngine:
                 continue
             if inst.output_data:
                 ctx.input_data = {**ctx.input_data, **(inst.output_data or {})}
-            route = self._get_targets(step, ctx.input_data)
+            route, route_meta = self._select_route_targets(step, ctx.input_data, loop_counts)
+            if await handle_bounded_route(inst.step_id, step, ctx.input_data, route, route_meta, instance=inst):
+                # A cycle re-entry was found while replaying already-completed steps.
+                # Stop pre-resolution; the outer pass will reset the cycle and run again.
+                break
             await release(inst.step_id, route)
 
         # --- Kick off the wired start nodes. ---
-        for sid in start_ids:
-            await handle_ready(sid)
+        if not loop_state["requests"]:
+            for sid in start_ids:
+                await handle_ready(sid)
 
         # --- Await everything, including tasks spawned while others run. ---
         while True:
@@ -2535,6 +2906,46 @@ class WorkflowEngine:
         run.status = ctx.status
         run.input_data = ctx.input_data
         run.error_message = ctx.error_message
+
+        if loop_state["changed"]:
+            custom = dict(run.custom_data or {})
+            custom["loop_traversals"] = dict(loop_counts)
+            run.custom_data = custom
+
+        # Bounded loop re-entry: reset the cycle steps and run another graph pass.
+        # The safety cap prevents a malformed workflow from looping forever.
+        if loop_state["requests"] and ctx.status not in ("waiting", "paused", "cancelled", "timeout", "failed"):
+            if _loop_depth >= MAX_BOUNDED_LOOP_PASSES:
+                raise ValueError(
+                    f"Bounded loop exceeded the maximum of {MAX_BOUNDED_LOOP_PASSES} passes"
+                )
+            cycle_nodes: set = set()
+            for req in loop_state["requests"]:
+                cycle_nodes |= self._cycle_nodes(req["source"], req["target"], static_succ)
+            # Reload fresh instance rows: branch tasks committed in their own
+            # sessions, so this session's loaded instances may be stale.
+            fresh_instances = (await db.execute(
+                select(StepInstance)
+                .where(StepInstance.workflow_run_id == run_id)
+                .execution_options(populate_existing=True)
+            )).scalars().all()
+            for inst in fresh_instances:
+                if inst.step_id in cycle_nodes:
+                    inst.status = "pending"
+                    inst.completed_at = None
+                    inst.started_at = None
+                    inst.error_message = ""
+                    inst.retry_count = 0
+                    inst.output_data = {}
+            run.status = "running"
+            ctx.status = "running"
+            await db.commit()
+            return await self._execute_branching_sync(
+                db, run, run_id, workflow, fresh_instances, _loop_depth=_loop_depth + 1
+            )
+
+        if loop_state["changed"]:
+            await db.commit()
 
         # T4.2: consume an applied pause request and remember when the run paused
         # (the timeout clock is extended by the paused time on resume).
@@ -2623,15 +3034,51 @@ class WorkflowEngine:
                     stack.append(nxt)
         return seen
 
-    def _get_targets(self, step: WorkflowStep, input_data: Dict[str, Any]) -> List[int]:
-        """Return the target step ids a step connects to based on its definition."""
+    @staticmethod
+    def _route_max_traversals(route: Dict[str, Any]) -> Optional[int]:
+        """Validate and return a route's ``max_traversals`` limit, if any."""
+        if not isinstance(route, dict) or route.get("max_traversals") is None:
+            return None
+        raw = route.get("max_traversals")
+        if isinstance(raw, bool):
+            raise ValueError("route max_traversals must be a positive integer")
+        try:
+            if isinstance(raw, float):
+                if not raw.is_integer():
+                    raise ValueError
+                value = int(raw)
+            elif isinstance(raw, int):
+                value = raw
+            elif isinstance(raw, str) and raw.strip().isdigit():
+                value = int(raw.strip())
+            else:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError(f"route max_traversals must be a positive integer (got {raw!r})")
+        if value < 1:
+            raise ValueError(f"route max_traversals must be a positive integer (got {raw!r})")
+        return value
+
+    def _select_route_targets(
+        self,
+        step: WorkflowStep,
+        input_data: Dict[str, Any],
+        loop_counts: Optional[Dict[str, Any]] = None,
+    ) -> tuple[List[int], Optional[Dict[str, Any]]]:
+        """Return ``(targets, loop_route)`` for a step.
+
+        ``loop_route`` is set only when a route with ``max_traversals`` matched.
+        When the route's run-level traversal count is already at the limit, that
+        route is skipped and normal route/default evaluation continues.
+        """
         d = step.definition or {}
         routes, default = self._normalize_condition(step)
         has_routes = bool(routes) or default is not None or "routes" in d or "default_target_step_id" in d
         if step.step_type == "condition" or has_routes:
-            for route in routes:
+            for idx, route in enumerate(routes):
                 expr = route.get("expression") or ""
                 target = route.get("target_step_id")
+                limit = self._route_max_traversals(route)
                 if not expr:
                     raise ValueError(
                         "Condition step has an empty expression in a route "
@@ -2639,17 +3086,76 @@ class WorkflowEngine:
                         "an unconditional route."
                     )
                 if target is not None and self._evaluate_condition(expr, input_data):
-                    return [target]
+                    if limit is not None:
+                        key = f"{getattr(step, 'id', None)}:{target}:{idx}"
+                        used = 0
+                        if isinstance(loop_counts, dict):
+                            try:
+                                used = int(loop_counts.get(key, 0) or 0)
+                            except (TypeError, ValueError):
+                                used = 0
+                        if isinstance(loop_counts, dict) and used >= limit:
+                            continue
+                        return [target], {
+                            "key": key,
+                            "target": target,
+                            "route_index": idx,
+                            "max_traversals": limit,
+                        }
+                    return [target], None
             if default is not None:
-                return [default]
+                return [default], None
             if step.step_type in ("condition", "ai_condition"):
-                return []
+                return [], None
             # For approval/human_task steps with routes but no match and no
             # default, fall through to plain next-step links if any exist.
         ids = d.get("next_step_ids") or []
         if not ids and d.get("next_step_id"):
             ids = [d["next_step_id"]]
-        return [i for i in ids]
+        return [i for i in ids], None
+
+    def _get_targets(
+        self,
+        step: WorkflowStep,
+        input_data: Dict[str, Any],
+        loop_counts: Optional[Dict[str, Any]] = None,
+    ) -> List[int]:
+        """Return the target step ids a step connects to based on its definition."""
+        targets, _ = self._select_route_targets(step, input_data, loop_counts)
+        return targets
+
+    @staticmethod
+    def _cycle_nodes(source: int, target: int, static_succ: Dict[int, tuple]) -> set:
+        """Return nodes on the cycle between ``source`` and ``target`` (inclusive)."""
+        def reachable(start):
+            seen = set()
+            stack = [start]
+            while stack:
+                sid = stack.pop()
+                if sid in seen:
+                    continue
+                seen.add(sid)
+                for nxt in static_succ.get(sid, ()):
+                    if nxt not in seen:
+                        stack.append(nxt)
+            return seen
+
+        reverse = {sid: set() for sid in static_succ}
+        for sid, succs in static_succ.items():
+            for nxt in succs:
+                if nxt in reverse:
+                    reverse[nxt].add(sid)
+        ancestors = set()
+        stack = [source]
+        while stack:
+            sid = stack.pop()
+            if sid in ancestors:
+                continue
+            ancestors.add(sid)
+            for prev in reverse.get(sid, ()):
+                if prev not in ancestors:
+                    stack.append(prev)
+        return (reachable(target) & ancestors) | {target, source}
 
     def _record_route(self, instance: StepInstance, targets) -> None:
         """Record which target step ids an instance routed to (run inspector)."""

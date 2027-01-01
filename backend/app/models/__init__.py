@@ -10,6 +10,7 @@ from app.models.cmdb import CIHistory, CIRelationship, CIType, ConfigurationItem
 from app.models.credentials import Credential
 from app.models.custom_fields import CustomFieldDefinition
 from app.models.date_targets import DateTarget
+from app.models.email_templates import EmailTemplate, RecipientGroup
 from app.models.email_trigger import EmailProcessingLog
 from app.models.field_library import FieldDefinition
 from app.models.forms import Form, FormSubmission
@@ -47,7 +48,9 @@ __all__ = [
     "Credential",
     "CustomFieldDefinition",
     "DateTarget",
+    "EmailTemplate",
     "EmailProcessingLog",
+    "RecipientGroup",
     "FieldDefinition",
     "Form",
     "FormSubmission",

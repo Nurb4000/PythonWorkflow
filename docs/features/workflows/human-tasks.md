@@ -74,6 +74,72 @@ Assign to a group (any member can take the task):
 ### Self-Service
 Leave unassigned — users claim tasks from their queue.
 
+### Rule-Based Assignment
+
+Use `assignment_rules` on a `human_task` or `approval` step to choose the
+assignee from workflow data. Rules run in order. The first rule whose `when`
+expression is true wins. The expression uses the same `data[...]` syntax as a
+condition step and reads the run input data.
+
+Each rule can set `assigned_to_user_id`, `assigned_group_id`, or both. A rule
+that omits one field leaves the step's static value unchanged. A rule with no
+`when` (or an empty `when`) is an unconditional fallback. If no rule matches,
+the static `assigned_to_user_id` / `assigned_group_id` values are used. An
+invalid expression fails the step with a clear error.
+
+```json
+{
+  "assigned_group_id": 5,
+  "assignment_rules": [
+    {
+      "when": "data['estimated_budget'] >= 100000",
+      "assigned_group_id": 7
+    },
+    {
+      "when": "data['department'] == 'Finance'",
+      "assigned_to_user_id": 42
+    },
+    {
+      "assigned_group_id": 9
+    }
+  ]
+}
+```
+
+In this example, a project with a budget of 100000 or more goes to group 7.
+Otherwise, a Finance request goes to user 42. All other requests fall back to
+group 9. Rule-based assignment runs before OLA target lookup, so the task uses
+the OLA targets of the group selected by the rule.
+
+### Multi-Approver Approval Policy
+
+Use `approval_policy` on an `approval` or `human_task` step to create one approval
+task per approver and advance only when the policy is satisfied:
+
+```json
+{
+  "title": "Portfolio Board Approval",
+  "step_type": "approval",
+  "definition": {
+    "approval_policy": {
+      "mode": "quorum",
+      "required_approvals": 2,
+      "approver_user_ids": [12, 15, 18]
+    }
+  }
+}
+```
+
+- `mode: "all"` requires every approver task to approve.
+- `mode: "any"` requires one approval; remaining tasks are closed when the decision is reached.
+- `mode: "quorum"` requires `required_approvals` approvals (must be between 1 and the number of approvers).
+- Use `approver_user_ids` and/or `approver_group_ids`. One task is created for each entry.
+- When no approver lists are given, the step's static `assigned_to_user_id` or `assigned_group_id` is used as a single approver.
+- Decisions come from task result data: `approval_decision: "approved"` or `"rejected"`. A rejection closes the decision early once the remaining tasks cannot reach the required approval count.
+- The aggregated step result contains `approval_decision`, `approval_notes`, `approvals`, `rejections`, `required_approvals`, `total_approvals`, and `approval_results`.
+- While the policy is still pending, the run stays in `waiting`. Open tasks are closed with `custom_data.reason = "approval_policy_decided"` after the decision.
+- Steps without `approval_policy` keep the legacy single-task behavior.
+
 ---
 
 ## Task Views

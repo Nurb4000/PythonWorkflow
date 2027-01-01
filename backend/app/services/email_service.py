@@ -27,18 +27,47 @@ logger = logging.getLogger(__name__)
 SMTP_SETTING_KEYS = ("smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_from", "smtp_tls")
 
 
+def _normalize_recipients(value: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    """Return a clean list of addresses from a string (comma-separated) or list."""
+    if value is None:
+        return []
+    items = value if isinstance(value, (list, tuple)) else [value]
+    addresses: list[str] = []
+    for item in items:
+        if item is None:
+            continue
+        for part in str(item).replace(";", ",").split(","):
+            addr = part.strip()
+            if addr:
+                addresses.append(addr)
+    return addresses
+
+
 def _build_msg(
-    from_addr: str, to: str, subject: str, body: str, html_body: str | None = None
+    from_addr: str,
+    to: str,
+    subject: str,
+    body: str,
+    html_body: str | None = None,
+    cc: str | list[str] | None = None,
+    bcc: str | list[str] | None = None,
 ) -> EmailMessage:
     """Build an email message.
 
     I12 fix: supports multipart/alternative (text + HTML) when html_body is provided.
     Falls back to plain text when only body is given.
+    CC/BCC accept a comma-separated string or a list of addresses.
     """
     msg = EmailMessage()
     msg["From"] = from_addr
     msg["To"] = to
     msg["Subject"] = subject
+    cc_list = _normalize_recipients(cc)
+    bcc_list = _normalize_recipients(bcc)
+    if cc_list:
+        msg["Cc"] = ", ".join(cc_list)
+    if bcc_list:
+        msg["Bcc"] = ", ".join(bcc_list)
     msg.set_content(body)
 
     if html_body:
@@ -180,16 +209,26 @@ def send_email(
     body: str,
     from_addr: str | None = None,
     html_body: str | None = None,
+    cc: str | list[str] | None = None,
+    bcc: str | list[str] | None = None,
 ) -> dict:
     """Send a workflow email. Returns result dict (never raises).
 
     I12 fix: accepts optional html_body for multipart/alternative messages.
+    CC and BCC accept a comma-separated string or a list of addresses.
     """
     addr_from = from_addr or settings.smtp_from
-    msg = _build_msg(addr_from, to, subject, body, html_body=html_body)
+    cc_list = _normalize_recipients(cc)
+    bcc_list = _normalize_recipients(bcc)
+    msg = _build_msg(
+        addr_from, to, subject, body, html_body=html_body,
+        cc=cc_list, bcc=bcc_list,
+    )
     result = _smtp_deliver(msg)
     return {
         "to": to,
+        "cc": cc_list,
+        "bcc": bcc_list,
         "subject": subject,
         "sent": result["ok"],
         "stage": result["stage"],

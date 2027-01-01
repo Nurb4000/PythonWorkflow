@@ -240,6 +240,16 @@ class SchedulerService:
             coalesce=True,
         )
 
+        # Date target due-soon reminders — runs every 15 minutes
+        self.scheduler.add_job(
+            self._check_due_soon_date_targets,
+            trigger=IntervalTrigger(minutes=15),
+            id="date_target_due_soon_monitor",
+            replace_existing=True,
+            misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+            coalesce=True,
+        )
+
         # T3.2: prune old workflow run history (runs + steps + tasks + related
         # logs/submissions) once a day, off-peak. Retention window is configurable
         # via settings.run_history_retention_days. misfire_grace_time/coalesce mean
@@ -254,7 +264,7 @@ class SchedulerService:
             misfire_grace_time=3600,
             coalesce=True,
         )
-        logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitor + run-history retention")
+        logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitors + run-history retention")
 
     async def _add_schedule_job(self, schedule: Schedule):
         """Add a scheduled workflow run job.
@@ -514,7 +524,9 @@ class SchedulerService:
                 # (reminder before deadline, auto-reassign, manager escalation,
                 # auto-approve/deny on expiry).
                 try:
-                    from app.services.task_escalation_service import process_escalation_rules
+                    from app.services.task_escalation_service import (
+                        process_escalation_rules,
+                    )
 
                     await process_escalation_rules(db, now)
                 except Exception:
@@ -683,6 +695,22 @@ class SchedulerService:
 
             except Exception as e:
                 logger.error(f"Date target breach check failed: {e}")
+
+    async def _check_due_soon_date_targets(self):
+        """Periodic job: create in-app reminders for pending targets due soon."""
+        if not self.db_session_factory:
+            return
+        try:
+            from app.services.date_target_service import check_due_soon_date_targets
+
+            async with self.db_session_factory() as db:
+                notified = await check_due_soon_date_targets(db, horizon_hours=24)
+            if notified:
+                logger.info(
+                    "Date target due-soon monitor: notified %s target(s)", notified
+                )
+        except Exception as e:
+            logger.error(f"Date target due-soon check failed: {e}")
 
     async def _prune_run_history(self):
         """T3.2 daily job: prune old workflow run history.

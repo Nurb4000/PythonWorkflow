@@ -67,6 +67,9 @@ import { ServiceCatalog } from './pages/ServiceCatalog'
 import { KBArticleViewer } from './pages/KBArticleViewer'
 import { KBManagement } from './pages/KBManagement'
 import { KBBrowse } from './pages/KBBrowse'
+import { PortfolioPage } from './pages/PortfolioPage'
+import { CalendarPage } from './pages/CalendarPage'
+import { EmailTemplatesPage } from './pages/EmailTemplatesPage'
 
 
 const ProtectedRoute: React.FC<{children: React.ReactNode}> = ({ children }) => {
@@ -154,6 +157,8 @@ const RoleAwareNav: React.FC = () => {
       {hasRole(user, 'admin') && <Link to="/admin">{t('nav.dashboard')}</Link>}
       {canSeeTasks && <Link to="/tasks">{t('nav.tasks')}</Link>}
       {canSeeTasks && <Link to="/lookup">{t('nav.lookupDirectory')}</Link>}
+      <Link to="/portfolio">{t('nav.portfolio')}</Link>
+      <Link to="/calendar">{t('nav.calendar')}</Link>
       <Link to="/catalog">{t('nav.catalog')}</Link>
       <Link to="/offerings">{t('nav.offerings')}</Link>
       <Link to="/my-submissions">{t('nav.mySubmissions')}</Link>
@@ -185,6 +190,7 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/reports" onClick={() => navigate('/admin/reports')}>{t('nav.reports')}</Link>
           <Link to="/admin/dashboards" onClick={() => navigate('/admin/dashboards')}>{t('nav.dashboards')}</Link>
           <Link to="/admin/data-maintenance" onClick={() => navigate('/admin/data-maintenance')}>{t('nav.dataMaintenance')}</Link>
+          <Link to="/admin/email-templates" onClick={() => navigate('/admin/email-templates')}>{t('nav.emailTemplates')}</Link>
         </NavDropdown>
       )}
 
@@ -197,6 +203,7 @@ const RoleAwareNav: React.FC = () => {
           <Link to="/admin/data" onClick={() => navigate('/admin/data')}>{t('nav.dataExplorer')}</Link>
           <Link to="/admin/views" onClick={() => navigate('/admin/views')}>{t('nav.sqlViews')}</Link>
           <Link to="/credentials" onClick={() => navigate('/credentials')}>{t('nav.credentials')}</Link>
+          <Link to="/admin/email-templates" onClick={() => navigate('/admin/email-templates')}>{t('nav.emailTemplates')}</Link>
         </NavDropdown>
       )}
 
@@ -695,6 +702,9 @@ const AppContent: React.FC = () => {
           <Route path="/my-submissions" element={<ProtectedRoute><MySubmissions /></ProtectedRoute>} />
           <Route path="/my-failures" element={<ProtectedRoute><FailedRunsPage /></ProtectedRoute>} />
           <Route path="/forms" element={<ProtectedRoute><FormDesigner /></ProtectedRoute>} />
+          <Route path="/portfolio" element={<ProtectedRoute><PortfolioPage /></ProtectedRoute>} />
+          <Route path="/calendar" element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
+          <Route path="/admin/email-templates" element={<RoleRoute roles={['admin', 'developer']}><EmailTemplatesPage /></RoleRoute>} />
           <Route path="/settings" element={<RoleRoute roles={['admin']}><SettingsPage /></RoleRoute>} />
 <Route path="/admin/data" element={<RoleRoute roles={['admin', 'developer']}><DataExplorer /></RoleRoute>} />
           <Route path="/admin/views" element={<RoleRoute roles={['admin', 'developer']}><SQLViewManager /></RoleRoute>} />

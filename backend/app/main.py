@@ -30,6 +30,7 @@ from app.api import (
     data_fields,
     data_query,
     date_targets,
+    email_templates,
     field_library,
     forms,
     knowledge_base,
@@ -39,6 +40,7 @@ from app.api import (
     notifications,
     oidc,
     portal,
+    portfolio,
     privacy,
     report_dashboards,
     reports,
@@ -539,6 +541,8 @@ def _include_api_routers(target, prefix: str = "", include_in_schema: bool = Tru
     target.include_router(cmdb.router, prefix=path("/cmdb"), tags=["cmdb"], include_in_schema=include_in_schema)
     target.include_router(services.router, prefix=path("/services"), tags=["services"], include_in_schema=include_in_schema)
     target.include_router(date_targets.router, prefix=path("/date-targets"), tags=["date-targets"], include_in_schema=include_in_schema)
+    target.include_router(portfolio.router, prefix=path("/portfolio"), tags=["portfolio"], include_in_schema=include_in_schema)
+    target.include_router(email_templates.router, prefix=path(""), tags=["email-templates"], include_in_schema=include_in_schema)
     target.include_router(field_library.router, prefix=prefix, tags=["field-library"], include_in_schema=include_in_schema)
     target.include_router(credentials.router, prefix=prefix, tags=["credentials"], include_in_schema=include_in_schema)
     target.include_router(search.router, prefix=prefix, tags=["search"], include_in_schema=include_in_schema)

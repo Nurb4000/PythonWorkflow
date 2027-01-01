@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.date_targets import list_date_targets, create_date_target
+from app.api.date_targets import create_date_target, list_date_targets
 from app.models.date_targets import DateTarget
 from app.models.schemas import WorkflowRun
 
@@ -210,3 +210,102 @@ class TestCalculationStepStamping:
 
         target = await session.get(DateTarget, output["date_target_created"])
         assert target.step_id is None
+
+
+class TestCalculationMultipleDateTargets:
+    @pytest.mark.asyncio
+    async def test_date_targets_creates_main_and_milestones_with_tenant_and_step(self, session):
+        from app.models.schemas import Workflow, WorkflowStep
+        from app.models.tenancy import Tenant
+        from app.services.step_executors import CalculationExecutor
+
+        tenant = Tenant(name="Acme Project", slug="acme-project-targets", is_active=True)
+        session.add(tenant)
+        await session.flush()
+        wf = Workflow(name="Project Targets WF", tenant_id=tenant.id)
+        session.add(wf)
+        await session.flush()
+        step = WorkflowStep(workflow_id=wf.id, step_type="calculation", definition={}, position=0)
+        session.add(step)
+        await session.flush()
+        run = WorkflowRun(status="running", triggered_by="manual", tenant_id=tenant.id, workflow_id=wf.id)
+        session.add(run)
+        await session.flush()
+
+        end = datetime.now(timezone.utc) + timedelta(days=30)
+        uat = datetime.now(timezone.utc) + timedelta(days=20)
+        go_live = datetime.now(timezone.utc) + timedelta(days=28)
+        output = await CalculationExecutor().execute(
+            {
+                "end_date": end.isoformat(),
+                "uat_date": uat.isoformat(),
+                "go_live_date": go_live.isoformat(),
+                "_workflow_run_id": run.id,
+                "_workflow_step_id": step.id,
+            },
+            {
+                "expression": "data['end_date']",
+                "date_target_key": "project_target_completion",
+                "date_targets": [
+                    {"key": "project_milestone_uat", "expression": "data['uat_date']"},
+                    {"target_key": "project_milestone_go_live", "expression": "data['go_live_date']"},
+                ],
+            },
+            db=session,
+        )
+
+        assert output["date_target_created"] > 0
+        created = output["date_targets_created"]
+        assert [item["target_key"] for item in created] == [
+            "project_target_completion",
+            "project_milestone_uat",
+            "project_milestone_go_live",
+        ]
+        assert created[0]["id"] == output["date_target_created"]
+        for item in created:
+            target = await session.get(DateTarget, item["id"])
+            assert target is not None
+            assert target.target_key == item["target_key"]
+            assert target.workflow_run_id == run.id
+            assert target.tenant_id == tenant.id
+            assert target.step_id == step.id
+
+    @pytest.mark.asyncio
+    async def test_invalid_milestone_date_is_skipped_but_bad_expression_fails(self, session):
+        from app.services.step_executors import CalculationExecutor
+
+        run = await _add_run(session)
+        await session.commit()
+        due = datetime.now(timezone.utc) + timedelta(days=5)
+        output = await CalculationExecutor().execute(
+            {
+                "end_date": due.isoformat(),
+                "uat_date": due.isoformat(),
+                "missing_date": "",
+                "bad_date": "not-a-date",
+                "_workflow_run_id": run.id,
+            },
+            {
+                "expression": "data['end_date']",
+                "date_targets": [
+                    {"key": "valid_milestone", "expression": "data['uat_date']"},
+                    {"key": "missing_milestone", "expression": "data['missing_date']"},
+                    {"key": "bad_milestone", "expression": "data['bad_date']"},
+                ],
+            },
+            db=session,
+        )
+
+        assert [item["target_key"] for item in output["date_targets_created"]] == ["valid_milestone"]
+
+        with pytest.raises(ValueError, match=r"Calculation failed for date_targets\[0\] expression"):
+            await CalculationExecutor().execute(
+                {"end_date": due.isoformat(), "_workflow_run_id": run.id},
+                {
+                    "expression": "data['end_date']",
+                    "date_targets": [
+                        {"key": "broken", "expression": "data['broken'"},
+                    ],
+                },
+                db=session,
+            )

@@ -87,3 +87,36 @@ prevent duplicate execution if two workers race for the same run.
 | `transform` | Rename / map / merge / join structured data |
 | `try_catch` | Try/catch boundary around nested steps with optional filtering and compensation |
 | `join` | Collect and alias workflow-level fan-in branch outputs (M9) |
+
+## Bounded graph loops
+
+A graph route may include `max_traversals` to allow a bounded backward jump.
+Use it for a rework cycle instead of duplicating steps for every cycle.
+
+```json
+{
+  "routes": [
+    {
+      "expression": "data['acceptance_decision'] == 'Rework Required'",
+      "target_step_id": 12,
+      "max_traversals": 2
+    }
+  ],
+  "default_target_step_id": 15
+}
+```
+
+`max_traversals` must be a positive integer. The count is stored per run in
+`run.custom_data.loop_traversals` under the source step, target step, and route
+index, so it survives pauses and resumes. Each time the route matches and is
+taken, the scheduler re-opens the cycle steps and runs another graph pass. When
+the route reaches its limit, that route is skipped and normal route/default
+evaluation continues. Routes without `max_traversals` keep their normal
+behavior.
+
+Bounded rework cycles work with human tasks and approvals: each iteration
+creates a new task, the run pauses until the task is completed, and the next
+pass resumes from the same route counts. A safety cap of 25 graph passes stops
+a malformed workflow from looping forever. Bounded loops run in graph mode
+(workflows with explicit connections/routes).
+

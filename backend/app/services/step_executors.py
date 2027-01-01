@@ -976,20 +976,230 @@ class EmailExecutor(BaseExecutor):
 
         return re.sub(r'\$input\.(\w+)', replace_match, value)
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
-        to = self._interpolate(step_definition.get("to", ""), input_data)
-        subject = self._interpolate(step_definition.get("subject", ""), input_data)
-        body = self._interpolate(step_definition.get("body", ""), input_data)
+    def _recipient_list(self, value: Any, input_data: Dict[str, Any]) -> List[str]:
+        """Interpolate and split a string/list of recipients into clean addresses."""
+        if value is None:
+            return []
+        items = value if isinstance(value, (list, tuple)) else [value]
+        addresses: List[str] = []
+        for item in items:
+            if item is None:
+                continue
+            text = self._interpolate(str(item), input_data)
+            for part in text.replace(";", ",").split(","):
+                addr = part.strip()
+                if addr:
+                    addresses.append(addr)
+        return addresses
 
-        if not to:
+    @staticmethod
+    def _config_values(value: Any) -> List[str]:
+        """Return non-empty config values from a list or comma-separated string."""
+        if value is None:
+            return []
+        items = value if isinstance(value, (list, tuple)) else [value]
+        out: List[str] = []
+        for item in items:
+            if item is None:
+                continue
+            for part in str(item).replace(";", ",").split(","):
+                part = part.strip()
+                if part:
+                    out.append(part)
+        return out
+
+    @staticmethod
+    def _dedupe(addresses: List[str]) -> List[str]:
+        seen = set()
+        out: List[str] = []
+        for addr in addresses:
+            key = addr.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(addr)
+        return out
+
+    async def _tenant_for_run(self, db: AsyncSession, input_data: Dict[str, Any]) -> Optional[int]:
+        """Resolve the workflow run's tenant for template/group scoping."""
+        run_id = input_data.get("_workflow_run_id") or input_data.get("workflow_run_id")
+        if not run_id:
+            return None
+        from sqlalchemy import select
+
+        from app.models.schemas import WorkflowRun
+
+        try:
+            run_id_int = int(run_id)
+        except (TypeError, ValueError):
+            return None
+        result = await db.execute(select(WorkflowRun.tenant_id).where(WorkflowRun.id == run_id_int))
+        return result.scalar_one_or_none()
+
+    async def _resolve_template(self, db: AsyncSession, input_data: Dict[str, Any], step_definition: Dict[str, Any]):
+        """Load an active EmailTemplate by id or name, scoped to the run tenant."""
+        from sqlalchemy import select
+
+        from app.models.email_templates import EmailTemplate
+
+        tenant_id = await self._tenant_for_run(db, input_data)
+        template_id = step_definition.get("template_id")
+        template_name = str(step_definition.get("template_name") or "").strip()
+
+        if template_id not in (None, ""):
+            try:
+                template_id_int = int(template_id)
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"Email template_id must be an integer: {template_id!r}") from e
+            stmt = select(EmailTemplate).where(
+                EmailTemplate.id == template_id_int, EmailTemplate.is_active.is_(True)
+            )
+            if tenant_id is not None:
+                stmt = stmt.where(EmailTemplate.tenant_id == tenant_id)
+            template = (await db.execute(stmt)).scalar_one_or_none()
+            if not template:
+                raise ValueError(f"Email template {template_id_int} not found")
+            return template
+
+        if template_name:
+            stmt = select(EmailTemplate).where(
+                EmailTemplate.name == template_name, EmailTemplate.is_active.is_(True)
+            )
+            if tenant_id is not None:
+                stmt = stmt.where(EmailTemplate.tenant_id == tenant_id)
+            template = (await db.execute(stmt)).scalar_one_or_none()
+            if not template:
+                raise ValueError(f"Email template '{template_name}' not found")
+            return template
+        return None
+
+    async def _resolve_groups(
+        self,
+        db: AsyncSession,
+        input_data: Dict[str, Any],
+        step_definition: Dict[str, Any],
+        ids_key: str,
+        names_key: str,
+        generic_key: str,
+    ) -> List[str]:
+        """Resolve requested recipient groups into a deduplicated address list."""
+        ids = self._config_values(step_definition.get(ids_key))
+        names = self._config_values(step_definition.get(names_key))
+        generic = self._config_values(step_definition.get(generic_key))
+        for value in generic:
+            if value.isdigit():
+                ids.append(value)
+            else:
+                names.append(value)
+        if not ids and not names:
+            return []
+
+        from sqlalchemy import select
+
+        from app.models.email_templates import RecipientGroup
+
+        if db is None:
+            raise ValueError("Email recipient groups require database access")
+        tenant_id = await self._tenant_for_run(db, input_data)
+        stmt = select(RecipientGroup).where(RecipientGroup.is_active.is_(True))
+        if tenant_id is not None:
+            stmt = stmt.where(RecipientGroup.tenant_id == tenant_id)
+        groups = (await db.execute(stmt)).scalars().all()
+        by_id = {str(g.id): g for g in groups}
+        by_name = {g.name: g for g in groups}
+
+        found = []
+        for value in ids:
+            group = by_id.get(str(value))
+            if group is None:
+                raise ValueError(f"Recipient group id {value} not found")
+            found.append(group)
+        for value in names:
+            group = by_name.get(value)
+            if group is None:
+                raise ValueError(f"Recipient group '{value}' not found")
+            found.append(group)
+
+        addresses: List[str] = []
+        for group in found:
+            addresses.extend(self._recipient_list(group.emails or "", input_data))
+        return self._dedupe(addresses)
+
+    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+        definition = step_definition or {}
+        to_list = self._recipient_list(definition.get("to", ""), input_data)
+        cc_list = self._recipient_list(definition.get("cc"), input_data)
+        bcc_list = self._recipient_list(definition.get("bcc"), input_data)
+        subject_source = definition.get("subject", "") or ""
+        body_source = definition.get("body", "") or ""
+
+        wants_template = definition.get("template_id") not in (None, "") or bool(
+            str(definition.get("template_name") or "").strip()
+        )
+        if wants_template:
+            if db is None:
+                raise ValueError("Email template resolution requires database access")
+            try:
+                template = await self._resolve_template(db, input_data, definition)
+            except ValueError:
+                # An explicit fallback subject and body keep old step definitions
+                # usable even if the template was removed or renamed.
+                if str(subject_source).strip() and str(body_source).strip():
+                    template = None
+                else:
+                    raise
+            if template is not None:
+                if not str(subject_source).strip():
+                    subject_source = template.subject or ""
+                if not str(body_source).strip():
+                    body_source = template.body or ""
+
+        if db is not None:
+            to_list = self._dedupe(
+                to_list
+                + await self._resolve_groups(
+                    db, input_data, definition,
+                    "recipient_group_ids", "recipient_group_names", "recipient_groups",
+                )
+            )
+            cc_list = self._dedupe(
+                cc_list
+                + await self._resolve_groups(
+                    db, input_data, definition,
+                    "cc_group_ids", "cc_group_names", "cc_groups",
+                )
+            )
+            bcc_list = self._dedupe(
+                bcc_list
+                + await self._resolve_groups(
+                    db, input_data, definition,
+                    "bcc_group_ids", "bcc_group_names", "bcc_groups",
+                )
+            )
+        elif any(definition.get(k) for k in (
+            "recipient_group_ids", "recipient_group_names", "recipient_groups",
+            "cc_group_ids", "cc_group_names", "cc_groups",
+            "bcc_group_ids", "bcc_group_names", "bcc_groups",
+        )):
+            raise ValueError("Email recipient groups require database access")
+
+        subject = self._interpolate(subject_source, input_data)
+        body = self._interpolate(body_source, input_data)
+
+        if not to_list:
             raise ValueError("Email step requires a 'to' recipient")
+        to = ", ".join(to_list)
 
         # M11 fix: run blocking SMTP I/O in a thread pool so the async event
         # loop is not blocked for the duration of the SMTP transaction.
         from app.services.email_service import send_email
+        kwargs: Dict[str, Any] = {"to": to, "subject": subject, "body": body}
+        if cc_list:
+            kwargs["cc"] = cc_list
+        if bcc_list:
+            kwargs["bcc"] = bcc_list
         loop = asyncio.get_running_loop()
         result = await loop.run_in_executor(
-            None, lambda: send_email(to=to, subject=subject, body=body)
+            None, lambda: send_email(**kwargs)
         )
 
         if not result["sent"]:
@@ -1110,7 +1320,7 @@ class FormExecutor(BaseExecutor):
                         value = input_data[field_name]
                         # Type coercion based on schema
                         expected_type = field_def.get("type", "string")
-                        if expected_type == "number" and isinstance(value, (int, float)):
+                        if expected_type in ("number", "currency") and isinstance(value, (int, float)) and not isinstance(value, bool):
                             filtered_data[field_name] = float(value)
                         elif expected_type == "integer" and isinstance(value, int):
                             filtered_data[field_name] = value
@@ -1888,6 +2098,13 @@ class CalculationExecutor(BaseExecutor):
     ``date_target_key``, the evaluated result is interpreted as an ISO
     datetime string and a ``DateTarget`` record is created so that
     calendar-based deadlines can be tracked independently of SLA/OLA.
+
+    ``date_targets`` adds ordered milestone/named targets. Each item is
+    ``{"key": "...", "expression": "data['some_date']"}`` (``target_key`` is
+    accepted as an alias for ``key``). Each expression is evaluated with
+    safe_eval; bad expressions fail the step, while missing/invalid date
+    values are logged and skipped. ``date_targets_created`` lists every
+    created target as ``{"target_key": key, "id": id}``.
     """
 
     async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
@@ -1910,11 +2127,52 @@ class CalculationExecutor(BaseExecutor):
             "executed_at": datetime.utcnow().isoformat(),
         }
 
-        # Phase 0.4: create DateTarget when date_target_key is present
         date_target_key = step_definition.get("date_target_key")
+        date_targets = step_definition.get("date_targets")
+        created_targets: List[Dict[str, Any]] = []
+
+        # Phase 0.4: create DateTarget when date_target_key is present
         if date_target_key and db is not None:
             output["date_target_key"] = date_target_key
-            output["date_target_created"] = await self._create_date_target(db, input_data, date_target_key, result)
+            target_id = await self._create_date_target(db, input_data, date_target_key, result)
+            output["date_target_created"] = target_id
+            if target_id > 0:
+                created_targets.append({"target_key": date_target_key, "id": target_id})
+
+        if date_targets is not None and db is not None:
+            if not isinstance(date_targets, list):
+                raise ValueError("Calculation step 'date_targets' must be a list")
+            for index, spec in enumerate(date_targets):
+                if not isinstance(spec, dict):
+                    raise ValueError(f"date_targets[{index}] must be an object")
+                target_key = spec.get("key") or spec.get("target_key")
+                target_expr = (spec.get("expression") or "").strip()
+                if not target_key or not target_expr:
+                    raise ValueError(
+                        f"date_targets[{index}] requires 'key' and 'expression'"
+                    )
+                # Expression failures fail closed (same as the main expression);
+                # invalid/missing dates are handled by _create_date_target (skip).
+                try:
+                    target_value = safe_eval(target_expr, input_data)
+                except SafeEvalError as e:
+                    raise ValueError(
+                        f"Calculation failed for date_targets[{index}] expression "
+                        f"{target_expr!r}: {e}"
+                    ) from e
+                except Exception as e:
+                    raise ValueError(
+                        f"Calculation failed for date_targets[{index}] expression "
+                        f"{target_expr!r}: {type(e).__name__}: {e}"
+                    ) from e
+                target_id = await self._create_date_target(
+                    db, input_data, str(target_key), target_value
+                )
+                if target_id > 0:
+                    created_targets.append({"target_key": str(target_key), "id": target_id})
+
+        if date_target_key or date_targets is not None:
+            output["date_targets_created"] = created_targets
 
         return output
 

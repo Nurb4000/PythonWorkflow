@@ -5,7 +5,7 @@ Provides CRUD for date-based targets (calendar deadlines) attached to
 workflow runs, steps, or tasks. Used by change management and any flow
 that needs absolute deadline tracking rather than relative SLA/OLA hours.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,7 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin, get_current_user
 from app.core.database import get_db
-from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    paginate_sequence,
+    resolve_query_default,
+)
 from app.models.auth import User
 from app.models.date_targets import DateTarget
 from app.models.schemas import WorkflowRun
@@ -44,6 +49,8 @@ async def list_date_targets(
     run_ids: Optional[str] = Query(None, description="Comma-separated workflow run IDs (batch fetch, Phase 4.2)"),
     status: Optional[str] = Query(None, description="Filter by status (pending/met/breached)"),
     target_key: Optional[str] = Query(None, description="Filter by target key"),
+    from_date: Optional[str] = Query(None, description="Start of target_datetime range (ISO 8601, inclusive)"),
+    to_date: Optional[str] = Query(None, description="End of target_datetime range (ISO 8601, inclusive)"),
     page: int = Query(1, ge=1),
     page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     db: AsyncSession = Depends(get_db),
@@ -66,6 +73,27 @@ async def list_date_targets(
         stmt = stmt.where(DateTarget.status == status)
     if target_key:
         stmt = stmt.where(DateTarget.target_key == target_key)
+
+    from_date = resolve_query_default(from_date)
+    to_date = resolve_query_default(to_date)
+    if from_date:
+        try:
+            from_dt = datetime.fromisoformat(str(from_date).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="Invalid from_date format. Use ISO 8601.")
+        if from_dt.tzinfo is None:
+            from_dt = from_dt.replace(tzinfo=timezone.utc)
+        stmt = stmt.where(DateTarget.target_datetime >= from_dt)
+    if to_date:
+        try:
+            to_dt = datetime.fromisoformat(str(to_date).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="Invalid to_date format. Use ISO 8601.")
+        if to_dt.tzinfo is None:
+            to_dt = to_dt.replace(tzinfo=timezone.utc)
+        if from_date and from_dt > to_dt:
+            raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")
+        stmt = stmt.where(DateTarget.target_datetime <= to_dt)
 
     stmt = stmt.order_by(DateTarget.target_datetime.asc())
     result = await db.execute(stmt)

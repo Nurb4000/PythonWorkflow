@@ -229,9 +229,13 @@ def test_project_package_uses_dates_numbers_and_calculation_target():
     entry = forms["form-intake"]["schema"]["properties"]
     assert entry["target_start_date"]["type"] == "date-time"
     assert entry["target_end_date"]["type"] == "date-time"
-    assert entry["estimated_budget"]["type"] == "number"
-    assert forms["form-plan"]["schema"]["properties"]["approved_budget"]["type"] == "number"
-    assert forms["form-closure"]["schema"]["properties"]["actual_cost"]["type"] == "number"
+    assert entry["estimated_budget"]["type"] == "currency"
+    assert entry["estimated_budget"]["currency"] == "USD"
+    assert forms["form-plan"]["schema"]["properties"]["approved_budget"]["type"] == "currency"
+    assert forms["form-closure"]["schema"]["properties"]["actual_cost"]["type"] == "currency"
+    plan_props = forms["form-plan"]["schema"]["properties"]
+    assert plan_props["milestone_uat_date"]["type"] == "date-time"
+    assert plan_props["milestone_go_live_date"]["type"] == "date-time"
 
     all_types = {
         prop["type"]
@@ -242,8 +246,13 @@ def test_project_package_uses_dates_numbers_and_calculation_target():
 
     calculations = [step for step in data["steps"] if step["type"] == "calculation"]
     assert len(calculations) == 1
-    assert calculations[0]["definition"]["date_target_key"] == "project_target_completion"
-    assert calculations[0]["definition"]["next_step_ids"]
+    calc_def = calculations[0]["definition"]
+    assert calc_def["date_target_key"] == "project_target_completion"
+    assert calc_def["date_targets"] == [
+        {"key": "project_milestone_uat", "expression": "data['milestone_uat_date']"},
+        {"key": "project_milestone_go_live", "expression": "data['milestone_go_live_date']"},
+    ]
+    assert calc_def["next_step_ids"]
 
 
 def test_project_package_groups_exist_in_demo_seed_data():

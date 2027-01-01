@@ -320,6 +320,18 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                   placeholder="user@example.com" />
               </div>
               <div className="form-group">
+                <label className="form-label">{t('workflowDesigner.cc')}</label>
+                <input className="form-input" type="text" value={editingDef.cc || ''}
+                  onChange={(e) => handleUpdateStepField('cc', e.target.value)}
+                  placeholder={t('workflowDesigner.ccPlaceholder')} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">{t('workflowDesigner.bcc')}</label>
+                <input className="form-input" type="text" value={editingDef.bcc || ''}
+                  onChange={(e) => handleUpdateStepField('bcc', e.target.value)}
+                  placeholder={t('workflowDesigner.bccPlaceholder')} />
+              </div>
+              <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.subject')}</label>
                 <input className="form-input" type="text" value={editingDef.subject || ''}
                   onChange={(e) => handleUpdateStepField('subject', e.target.value)}
@@ -330,6 +342,33 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                 <textarea className="form-textarea" rows={4} value={editingDef.body || ''}
                   onChange={(e) => handleUpdateStepField('body', e.target.value)}
                   placeholder={t('workflowDesigner.emailBodyPlaceholder')} />
+              </div>
+              <div style={{ borderTop: '1px solid #d6dde5', marginTop: '0.75rem', paddingTop: '0.75rem' }}>
+                <small style={{ display: 'block', color: '#666', marginBottom: '0.5rem' }}>{t('workflowDesigner.emailTemplateHint')}</small>
+                <div className="form-row" style={{ display: 'flex', gap: '0.75rem' }}>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">{t('workflowDesigner.emailTemplateId')}</label>
+                    <input className="form-input" type="number" value={editingDef.template_id || ''}
+                      onChange={(e) => handleUpdateStepField('template_id', e.target.value ? Number(e.target.value) : null)} />
+                  </div>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">{t('workflowDesigner.emailTemplateName')}</label>
+                    <input className="form-input" type="text" value={editingDef.template_name || ''}
+                      onChange={(e) => handleUpdateStepField('template_name', e.target.value)} />
+                  </div>
+                </div>
+                <div className="form-row" style={{ display: 'flex', gap: '0.75rem' }}>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">{t('workflowDesigner.recipientGroupIds')}</label>
+                    <input className="form-input" type="text" value={Array.isArray(editingDef.recipient_group_ids) ? editingDef.recipient_group_ids.join(', ') : editingDef.recipient_group_ids || ''}
+                      onChange={(e) => handleUpdateStepField('recipient_group_ids', e.target.value.split(',').map((v) => v.trim()).filter(Boolean).map((v) => Number(v)).filter((v) => !Number.isNaN(v)))} />
+                  </div>
+                  <div className="form-group" style={{ flex: 1 }}>
+                    <label className="form-label">{t('workflowDesigner.recipientGroupNames')}</label>
+                    <input className="form-input" type="text" value={Array.isArray(editingDef.recipient_group_names) ? editingDef.recipient_group_names.join(', ') : editingDef.recipient_group_names || ''}
+                      onChange={(e) => handleUpdateStepField('recipient_group_names', e.target.value.split(',').map((v) => v.trim()).filter(Boolean))} />
+                  </div>
+                </div>
               </div>
             </>
           )
@@ -464,6 +503,30 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                 </select>
                 <small style={{ color: '#666' }}>{t('workflowDesigner.groupHint')}</small>
               </div>
+              <div className="form-group">
+                <label className="form-label">{t('workflowDesigner.assignmentRulesJson')}</label>
+                <textarea className="form-textarea" rows={3}
+                  value={typeof editingDef.assignment_rules === 'object' ? JSON.stringify(editingDef.assignment_rules, null, 2) : editingDef.assignment_rules || ''}
+                  onChange={(e) => {
+                    try { handleUpdateStepField('assignment_rules', JSON.parse(e.target.value)) }
+                    catch { handleUpdateStepField('assignment_rules', e.target.value) }
+                  }}
+                  placeholder={`[{"when": "data['estimated_budget'] >= 100000", "assigned_group_id": 5}]`} />
+                <small style={{ color: '#666' }}>{t('workflowDesigner.assignmentRulesHint')}</small>
+              </div>
+              {st === 'approval' && (
+                <div className="form-group">
+                  <label className="form-label">{t('workflowDesigner.approvalPolicyJson')}</label>
+                  <textarea className="form-textarea" rows={3}
+                    value={typeof editingDef.approval_policy === 'object' ? JSON.stringify(editingDef.approval_policy, null, 2) : editingDef.approval_policy || ''}
+                    onChange={(e) => {
+                      try { handleUpdateStepField('approval_policy', JSON.parse(e.target.value)) }
+                      catch { handleUpdateStepField('approval_policy', e.target.value) }
+                    }}
+                    placeholder={`{"mode": "quorum", "required_approvals": 2, "approver_group_ids": [3, 4]}`} />
+                  <small style={{ color: '#666' }}>{t('workflowDesigner.approvalPolicyHint')}</small>
+                </div>
+              )}
               <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.formOptionalLabel')}</label>
                 <select className="form-select" value={editingDef.form_id || ''}
@@ -715,6 +778,18 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
                     <input className="form-input" type="text" value={editingDef.inner_step?.definition?.to || ''}
                       onChange={(e) => setEditingDef((prev: any) => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), to: e.target.value } } }))}
                       placeholder="recipient@example.com" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">{t('workflowDesigner.cc')}</label>
+                    <input className="form-input" type="text" value={editingDef.inner_step?.definition?.cc || ''}
+                      onChange={(e) => setEditingDef((prev: any) => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), cc: e.target.value } } }))}
+                      placeholder={t('workflowDesigner.ccPlaceholder')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">{t('workflowDesigner.bcc')}</label>
+                    <input className="form-input" type="text" value={editingDef.inner_step?.definition?.bcc || ''}
+                      onChange={(e) => setEditingDef((prev: any) => ({ ...prev, inner_step: { ...(prev.inner_step || {}), definition: { ...(prev.inner_step?.definition || {}), bcc: e.target.value } } }))}
+                      placeholder={t('workflowDesigner.bccPlaceholder')} />
                   </div>
                   <div className="form-group">
                     <label className="form-label">{t('workflowDesigner.subject')}</label>

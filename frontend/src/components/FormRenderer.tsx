@@ -9,12 +9,23 @@ const originalUploadName = (storedName: string) => {
   return idx >= 0 ? storedName.slice(idx + 1) : storedName
 }
 
+type ConditionOperator = 'equals' | 'not_equals' | 'in' | 'not_in' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'truthy' | 'falsy'
+
+interface FieldCondition {
+  field: string
+  operator: ConditionOperator
+  value?: any
+}
+
 interface FormField {
   name: string
   type: string
   title: string
   description?: string
   required: boolean
+  currency?: string
+  visible_if?: FieldCondition | null
+  required_if?: FieldCondition | null
   options?: string[]
   source?: string
   ref_table?: string
@@ -154,6 +165,73 @@ const LookupFieldInput: React.FC<{
   )
 }
 
+
+const valuesEqual = (actual: any, expected: any): boolean => {
+  if (actual === expected) return true
+  if (typeof actual === 'boolean' || typeof expected === 'boolean') return false
+  if (actual === '' || actual === null || actual === undefined || expected === '' || expected === null || expected === undefined) {
+    return false
+  }
+  const left = Number(actual)
+  const right = Number(expected)
+  return Number.isFinite(left) && Number.isFinite(right) && left === right
+}
+
+export const matchFieldCondition = (condition: FieldCondition | null | undefined, data: Record<string, any>): boolean => {
+  if (!condition || typeof condition !== 'object' || typeof condition.field !== 'string') return false
+  const operator = condition.operator
+  const expected = condition.value
+  const raw = data[condition.field]
+  const actual = raw === undefined || raw === null ? '' : raw
+  switch (operator) {
+    case 'equals':
+      return valuesEqual(actual, expected)
+    case 'not_equals':
+      return !valuesEqual(actual, expected)
+    case 'in':
+    case 'not_in': {
+      if (!Array.isArray(expected)) return false
+      const found = expected.some(item => valuesEqual(actual, item))
+      return operator === 'in' ? found : !found
+    }
+    case 'contains':
+      if (typeof actual === 'string') return actual.includes(String(expected ?? ''))
+      if (Array.isArray(actual)) return actual.some(item => valuesEqual(item, expected))
+      if (actual && typeof actual === 'object') return Object.prototype.hasOwnProperty.call(actual, expected)
+      return false
+    case 'gt':
+    case 'gte':
+    case 'lt':
+    case 'lte': {
+      if (actual === '' || expected === '' || expected === null || expected === undefined) return false
+      const left = Number(actual)
+      const right = Number(expected)
+      if (!Number.isFinite(left) || !Number.isFinite(right)) return false
+      if (operator === 'gt') return left > right
+      if (operator === 'gte') return left >= right
+      if (operator === 'lt') return left < right
+      return left <= right
+    }
+    case 'truthy':
+      return Boolean(actual)
+    case 'falsy':
+      return !actual
+    default:
+      return false
+  }
+}
+
+export const isFieldVisible = (field: FormField, data: Record<string, any>): boolean => {
+  if (!field.visible_if) return true
+  return matchFieldCondition(field.visible_if, data)
+}
+
+export const isFieldRequired = (field: FormField, data: Record<string, any>): boolean => {
+  if (field.required) return true
+  if (!field.required_if) return false
+  return matchFieldCondition(field.required_if, data)
+}
+
 interface FormSchema {
   type: string
   properties: Record<string, FormField>
@@ -289,6 +367,17 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    if (!readOnly && schema) {
+      const missing = Object.entries(schema.properties || {}).find(([key, field]) => {
+        if (field.type === 'info' || !isFieldVisible(field, formData) || !isFieldRequired(field, formData)) return false
+        const value = formData[key]
+        return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+      })
+      if (missing) {
+        setError(t('formRenderer.requiredFieldsMissing', { field: missing[1].title || missing[0] }))
+        return
+      }
+    }
     setSubmitting(true)
 
     try {
@@ -355,12 +444,13 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
       ? (referenceOptions[key] || [])
       : []
     const selectOptions = Array.from(new Set([...(field.options || []), ...refValues]))
+    const required = isFieldRequired(field, formData)
 
     return (
       <div className="form-group">
         <label className="form-label">
           {field.title}
-          {field.required && <span style={{ color: 'red' }}> *</span>}
+          {required && <span style={{ color: 'red' }}> *</span>}
         </label>
 
         {field.type === 'lookup' ? (
@@ -370,7 +460,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             value={formData[key]}
             onChange={(v) => handleInputChange(key, v)}
             disabled={readOnly}
-            required={field.required}
+            required={required}
           />
         ) : field.type === 'textarea' ? (
           <textarea
@@ -379,6 +469,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             onChange={(e) => handleInputChange(key, e.target.value)}
             disabled={readOnly}
             rows={4}
+            required={required}
           />
         ) : field.type === 'boolean' ? (
           <input
@@ -386,6 +477,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             checked={!!formData[key]}
             onChange={(e) => handleInputChange(key, e.target.checked)}
             disabled={readOnly}
+            required={required}
           />
         ) : field.type === 'select' && (field.options?.length || field.source === 'reference') ? (
           <select
@@ -393,6 +485,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             value={formData[key] || ''}
             onChange={(e) => handleInputChange(key, e.target.value)}
             disabled={readOnly}
+            required={required}
           >
             <option value="">{t('formRenderer.select')}</option>
             {selectOptions.map(opt => (
@@ -406,6 +499,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             value={formData[key] || ''}
             onChange={(e) => handleInputChange(key, e.target.value)}
             disabled={readOnly}
+            required={required}
           />
         ) : field.type === 'date-time' ? (
           <input
@@ -414,6 +508,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             value={formData[key] || ''}
             onChange={(e) => handleInputChange(key, e.target.value)}
             disabled={readOnly}
+            required={required}
           />
         ) : field.type === 'file' ? (
           readOnly ? (
@@ -431,14 +526,32 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
               onChange={(e) => handleFileChange(key, e)}
             />
           )
+        ) : field.type === 'currency' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>{field.currency || 'USD'}</span>
+            <input
+              type="number"
+              step="0.01"
+              className="form-input"
+              value={formData[key] ?? ''}
+              onChange={(e) => handleInputChange(key, e.target.value === '' ? '' : Number(e.target.value))}
+              disabled={readOnly}
+              required={required}
+            />
+          </div>
         ) : (
           <input
             type={field.type === 'email' ? 'email' : field.type === 'number' || field.type === 'integer' ? 'number' : 'text'}
             className="form-input"
             value={formData[key] || ''}
-            onChange={(e) => handleInputChange(key, e.target.value)}
+            onChange={(e) => handleInputChange(
+              key,
+              field.type === 'number' || field.type === 'integer'
+                ? (e.target.value === '' ? '' : Number(e.target.value))
+                : e.target.value
+            )}
             disabled={readOnly}
-            required={field.required}
+            required={required}
           />
         )}
 
@@ -490,7 +603,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
   }
 
   const renderLayout = () => {
-    const entries = Object.entries(schema.properties || {})
+    const entries = Object.entries(schema.properties || {}).filter(([, field]) => isFieldVisible(field, formData))
     if (colCount === 1) return renderFieldBlocks(entries)
 
     const groups: [string, FormField][][] = []

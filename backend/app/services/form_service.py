@@ -16,9 +16,100 @@ logger = logging.getLogger(__name__)
 
 VALID_FIELD_TYPES = [
     "string", "number", "integer", "boolean", "object", "array",
-    "email", "textarea", "select", "info",
+    "email", "textarea", "select", "info", "currency",
     "date", "date-time", "file",
 ]
+
+CONDITION_OPERATORS = {
+    "equals", "not_equals", "in", "not_in", "contains",
+    "gt", "gte", "lt", "lte", "truthy", "falsy",
+}
+
+
+def _values_equal(actual: Any, expected: Any) -> bool:
+    """Compare a form value to a condition value, with numeric tolerance."""
+    if actual == expected:
+        return True
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return False
+    try:
+        return float(actual) == float(expected)
+    except (TypeError, ValueError):
+        return False
+
+
+def match_field_condition(condition: Any, data: Dict[str, Any]) -> bool:
+    """Evaluate a form field condition safely.
+
+    Condition shape: ``{"field": "tier", "operator": "equals", "value": "Gold"}``.
+    Missing fields and malformed conditions return False; they never raise.
+    """
+    if not isinstance(condition, dict):
+        return False
+    field = condition.get("field")
+    operator = condition.get("operator")
+    expected = condition.get("value")
+    if not isinstance(field, str) or operator not in CONDITION_OPERATORS:
+        return False
+    actual = data.get(field, "")
+    if actual is None:
+        actual = ""
+    if operator == "equals":
+        return _values_equal(actual, expected)
+    if operator == "not_equals":
+        return not _values_equal(actual, expected)
+    if operator in ("in", "not_in"):
+        if not isinstance(expected, (list, tuple, set)):
+            return False
+        found = any(_values_equal(actual, item) for item in expected)
+        return found if operator == "in" else not found
+    if operator == "contains":
+        if isinstance(actual, str):
+            return str(expected) in actual
+        if isinstance(actual, (list, tuple, set)):
+            return any(_values_equal(item, expected) for item in actual)
+        if isinstance(actual, dict):
+            return expected in actual
+        return False
+    if operator in ("gt", "gte", "lt", "lte"):
+        try:
+            left, right = float(actual), float(expected)
+        except (TypeError, ValueError):
+            return False
+        if operator == "gt":
+            return left > right
+        if operator == "gte":
+            return left >= right
+        if operator == "lt":
+            return left < right
+        return left <= right
+    if operator == "truthy":
+        return bool(actual)
+    if operator == "falsy":
+        return not bool(actual)
+    return False
+
+
+def is_field_visible(field_def: Dict[str, Any], data: Dict[str, Any]) -> bool:
+    """Return whether a field should be shown for this form data."""
+    if not isinstance(field_def, dict) or "visible_if" not in field_def:
+        return True
+    condition = field_def.get("visible_if")
+    if condition in (None, {}):
+        return True
+    return match_field_condition(condition, data)
+
+
+def is_field_required(field_def: Dict[str, Any], data: Dict[str, Any]) -> bool:
+    """Return whether a visible field is required for this form data."""
+    if not isinstance(field_def, dict):
+        return False
+    if field_def.get("required"):
+        return True
+    condition = field_def.get("required_if")
+    if condition in (None, {}):
+        return False
+    return match_field_condition(condition, data)
 
 STRING_FIELD_TYPES = {"string", "email", "textarea", "select", "info", "date", "date-time", "file"}
 
@@ -338,27 +429,55 @@ class FormService:
                 raise ValueError(f"Field '{field_name}' has invalid type: {field_def['type']}")
 
     def _validate_submission(self, schema: Dict[str, Any], data: Dict[str, Any]) -> None:
-        """Validate submission data against schema"""
+        """Validate submission data against schema.
+
+        Hidden fields (``visible_if`` false) are not required and their values
+        are not type-checked. Visible fields enforce static ``required`` and
+        matching ``required_if`` rules. ``currency`` is validated as a number.
+        """
         properties = schema.get("properties", {})
         required_fields = schema.get("required", [])
 
-        # Check required fields
-        for field in required_fields:
-            if field not in data:
-                raise ValueError(f"Missing required field: {field}")
+        def _is_missing(field_name: str) -> bool:
+            if field_name not in data:
+                return True
+            value = data.get(field_name)
+            return value is None or (isinstance(value, str) and value.strip() == "")
 
-        # Validate field types
+        # Check required fields only when the field is visible.
+        checked: set[str] = set()
+        for field_name in required_fields:
+            field_def = properties.get(field_name, {})
+            if not is_field_visible(field_def, data):
+                continue
+            checked.add(field_name)
+            if _is_missing(field_name):
+                raise ValueError(f"Missing required field: {field_name}")
+
+        for field_name, field_def in properties.items():
+            if field_name in checked or not isinstance(field_def, dict):
+                continue
+            if not is_field_visible(field_def, data):
+                continue
+            if is_field_required(field_def, data) and _is_missing(field_name):
+                raise ValueError(f"Missing required field: {field_name}")
+
+        # Validate field types for visible fields only.
         for field_name, value in data.items():
-            if field_name in properties:
-                expected_type = properties[field_name].get("type")
-                if expected_type in STRING_FIELD_TYPES and not isinstance(value, str):
-                    raise ValueError(f"Field '{field_name}' must be a string")
-                elif expected_type == "number" and (not isinstance(value, (int, float)) or isinstance(value, bool)):
-                    raise ValueError(f"Field '{field_name}' must be a number")
-                elif expected_type == "integer" and (not isinstance(value, int) or isinstance(value, bool)):
-                    raise ValueError(f"Field '{field_name}' must be an integer")
-                elif expected_type == "boolean" and not isinstance(value, bool):
-                    raise ValueError(f"Field '{field_name}' must be a boolean")
+            if field_name not in properties:
+                continue
+            field_def = properties[field_name]
+            if not isinstance(field_def, dict) or not is_field_visible(field_def, data):
+                continue
+            expected_type = field_def.get("type")
+            if expected_type in STRING_FIELD_TYPES and not isinstance(value, str):
+                raise ValueError(f"Field '{field_name}' must be a string")
+            elif expected_type in ("number", "currency") and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+                raise ValueError(f"Field '{field_name}' must be a number")
+            elif expected_type == "integer" and (not isinstance(value, int) or isinstance(value, bool)):
+                raise ValueError(f"Field '{field_name}' must be an integer")
+            elif expected_type == "boolean" and not isinstance(value, bool):
+                raise ValueError(f"Field '{field_name}' must be a boolean")
 
 
 # Singleton instance

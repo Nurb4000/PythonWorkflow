@@ -12,10 +12,13 @@ import { listItems } from '../utils/listItems'
 
 interface FormField {
   name: string
-  type: 'string' | 'number' | 'integer' | 'boolean' | 'email' | 'textarea' | 'select' | 'info' | 'date' | 'date-time' | 'file' | 'lookup'
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'email' | 'textarea' | 'select' | 'info' | 'date' | 'date-time' | 'file' | 'lookup' | 'currency'
   title: string
   description?: string
   required: boolean
+  currency?: string
+  visible_if?: { field: string; operator: string; value?: any } | null
+  required_if?: { field: string; operator: string; value?: any } | null
   options?: string[]
   content?: string
   text_align?: 'left' | 'center' | 'right'
@@ -95,6 +98,7 @@ interface Form {
 const FIELD_TYPES = [
   { value: 'string', labelKey: 'formDesigner.typeString' },
   { value: 'number', labelKey: 'formDesigner.typeNumber' },
+  { value: 'currency', labelKey: 'formDesigner.typeCurrency' },
   { value: 'integer', labelKey: 'formDesigner.typeInteger' },
   { value: 'boolean', labelKey: 'formDesigner.typeBoolean' },
   { value: 'email', labelKey: 'formDesigner.typeEmail' },
@@ -106,6 +110,57 @@ const FIELD_TYPES = [
   { value: 'lookup', labelKey: 'formDesigner.typeLookup' },
   { value: 'info', labelKey: 'formDesigner.typeInfo' },
 ]
+
+const ConditionJsonEditor: React.FC<{
+  label: string
+  placeholder: string
+  invalidText: string
+  value: { field: string; operator: string; value?: any } | null | undefined
+  onChange: (value: { field: string; operator: string; value?: any } | undefined) => void
+}> = ({ label, placeholder, invalidText, value, onChange }) => {
+  const [draft, setDraft] = useState(value ? JSON.stringify(value) : '')
+  const [invalid, setInvalid] = useState(false)
+
+  useEffect(() => {
+    setDraft(value ? JSON.stringify(value) : '')
+    setInvalid(false)
+  }, [value])
+
+  const handleChange = (text: string) => {
+    setDraft(text)
+    if (!text.trim()) {
+      setInvalid(false)
+      onChange(undefined)
+      return
+    }
+    try {
+      const parsed = JSON.parse(text)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.field === 'string' && typeof parsed.operator === 'string') {
+        setInvalid(false)
+        onChange(parsed)
+      } else {
+        setInvalid(true)
+      }
+    } catch {
+      setInvalid(true)
+    }
+  }
+
+  return (
+    <div className="form-group" style={{ marginBottom: 0 }}>
+      <label className="form-label" style={{ fontSize: '0.75rem' }}>{label}</label>
+      <textarea
+        className="form-textarea"
+        rows={2}
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => handleChange(e.target.value)}
+        style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
+      />
+      {invalid && <small style={{ color: '#e74c3c', fontSize: '0.7rem' }}>{invalidText}</small>}
+    </div>
+  )
+}
 
 export const FormDesigner: React.FC = () => {
   const { user } = useAuth()
@@ -630,6 +685,11 @@ export const FormDesigner: React.FC = () => {
               <option key={j} value={opt}>{opt}</option>
             ))}
           </select>
+        ) : field.type === 'currency' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontWeight: 600 }}>{field.currency || 'USD'}</span>
+            <input type="number" step="0.01" className="form-input" placeholder={field.title} />
+          </div>
         ) : field.type === 'number' || field.type === 'integer' ? (
           <input type="number" className="form-input" placeholder={field.title} />
         ) : field.type === 'email' ? (
@@ -1003,6 +1063,19 @@ export const FormDesigner: React.FC = () => {
                         </select>
                       )}
                       
+                      {field.type === 'currency' && (
+                        <div style={{ marginTop: '0.5rem', flex: 1 }}>
+                          <label className="form-label" style={{ fontSize: '0.75rem' }}>{t('formDesigner.currencyCode')}</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={field.currency || ''}
+                            onChange={(e) => handleUpdateField(index, { currency: e.target.value.toUpperCase() })}
+                            placeholder={t('formDesigner.currencyCodePlaceholder')}
+                          />
+                        </div>
+                      )}
+
                       {/* Lookup configuration */}
                       {field.type === 'lookup' && field.lookup_config && (
                         <div style={{ marginTop: '0.5rem', padding: '0.75rem', backgroundColor: 'var(--surface-alt)', borderRadius: '4px', gridColumn: '1 / -1' }}>
@@ -1116,6 +1189,24 @@ export const FormDesigner: React.FC = () => {
                           className="form-input"
                           value={field.description || ''}
                           onChange={(e) => handleUpdateField(index, { description: e.target.value })}
+                        />
+                      </div>
+                    )}
+                    {field.type !== 'info' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
+                        <ConditionJsonEditor
+                          label={t('formDesigner.visibleIf')}
+                          placeholder='{"field":"tier","operator":"equals","value":"Tier 3 — Strategic"}'
+                          invalidText={t('formDesigner.conditionInvalid')}
+                          value={field.visible_if}
+                          onChange={(v) => handleUpdateField(index, { visible_if: v || null })}
+                        />
+                        <ConditionJsonEditor
+                          label={t('formDesigner.requiredIf')}
+                          placeholder='{"field":"tier","operator":"equals","value":"Tier 3 — Strategic"}'
+                          invalidText={t('formDesigner.conditionInvalid')}
+                          value={field.required_if}
+                          onChange={(v) => handleUpdateField(index, { required_if: v || null })}
                         />
                       </div>
                     )}

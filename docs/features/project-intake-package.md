@@ -16,7 +16,7 @@ It is useful out of the box for PMOs, operations teams, product teams, and any c
 - numeric fields (`estimated_budget`, `approved_budget`, `percent_complete`, `actual_cost`, `budget_spent`);
 - tiered approval paths: small projects skip approval; standard projects use sponsor approval; strategic projects add finance review and portfolio board approval;
 - multiple rejection paths that end in one decline notification;
-- a project date target created from `target_end_date`;
+- multiple date targets: project completion from `target_end_date`, plus UAT and go-live milestone dates;
 - a bounded rework cycle with separate “Rework Delivery” and “Final Acceptance” steps;
 - project closure with lessons learned and a final notification to the requester.
 
@@ -50,7 +50,7 @@ The workflow imports unpublished in `test` environment, like the ITSM packages. 
                                                                                    [9] Project Planning (human task — PMO)
                                                                                             │
                                                                                             ▼
-                                                                               [10] Set Project End Date Target (calculation)
+                                                                               [10] Set Project Date Targets (calculation)
                                                                                             │
                                                                                             ▼
                                                                                [11] Project Delivery Execution (human task — Delivery Team)
@@ -81,7 +81,7 @@ The workflow imports unpublished in `test` environment, like the ITSM packages. 
 | 7 | approval | Finance Review Team | Governance Approval Form | Approves or rejects funding |
 | 8 | approval | Portfolio Board | Governance Approval Form | Final approval for strategic projects |
 | 9 | human_task | Project Management Office | Project Plan Form | Creates the delivery plan |
-| 10 | calculation | — | — | Creates the `project_target_completion` date target from `target_end_date` |
+| 10 | calculation | — | — | Creates `project_target_completion` from `target_end_date` and milestone targets `project_milestone_uat` and `project_milestone_go_live` |
 | 11 | human_task | Delivery Team | Project Delivery Update Form | Executes the plan and reports progress |
 | 12 | human_task | Business Acceptance Team | Business Acceptance Form | Accepts the work or starts one rework cycle |
 | 13 | human_task | Delivery Team | Project Delivery Update Form | Completes requested rework |
@@ -145,6 +145,8 @@ One shared form for sponsor, finance, and portfolio board approvals.
 | `risk_level` | select | Yes | `Low`, `Medium`, or `High` |
 | `plan_summary` | textarea | Yes | Delivery approach |
 | `milestones` | textarea | Yes | Key deliverables and dates |
+| `milestone_uat_date` | date-time | Yes | UAT date; creates the `project_milestone_uat` date target |
+| `milestone_go_live_date` | date-time | Yes | Go-live date; creates the `project_milestone_go_live` date target |
 | `resourcing_plan` | textarea | No | Team and resources |
 | `dependencies` | textarea | No | External dependencies |
 | `plan_notes` | textarea | No | Additional planning notes |
@@ -218,6 +220,23 @@ One shared form for initial delivery and rework delivery.
 }
 ```
 
+### Step 10 — Project Date Targets
+
+```json
+{
+  "expression": "data['target_end_date']",
+  "date_target_key": "project_target_completion",
+  "date_targets": [
+    {"key": "project_milestone_uat", "expression": "data['milestone_uat_date']"},
+    {"key": "project_milestone_go_live", "expression": "data['milestone_go_live_date']"}
+  ]
+}
+```
+
+Step 10 creates all three targets in order. The output `date_targets_created` lists
+each created target as `{target_key, id}`. A missing or invalid milestone date is
+logged and skipped.
+
 ### Approval steps
 
 Each approval step uses the same route pattern:
@@ -256,7 +275,7 @@ The package uses `environment="test"` and `isPublished="false"` on the workflow,
 
 | Test | Expected result |
 |---|---|
-| Tier 1 — Small, PMO proceeds | Skips all approvals → planning → date target → delivery → acceptance → closure → closure email |
+| Tier 1 — Small, PMO proceeds | Skips all approvals → planning → three date targets → delivery → acceptance → closure → closure email |
 | Tier 2 — Standard, sponsor approves | Sponsor approval → planning → delivery → acceptance → closure |
 | Tier 3 — Strategic, all approvals approve | Sponsor → finance → portfolio board → planning → delivery → acceptance → closure |
 | PMO declines request | No planning; decline email is sent |
@@ -273,12 +292,12 @@ The package works with current features, but it exposed gaps worth addressing:
 | Gap | Effect in this package | Possible improvement |
 |---|---|---|
 | No project or portfolio entity | Project data lives in workflow run data and form submissions; there is no project record, portfolio view, or rollup across projects. | Add a projects entity or a reporting view that groups project runs. |
-| Currency is plain numeric data | Budget fields are numbers with no currency, formatting, conversion, or budget-vs-actual summary. | Add a currency/money field type and project budget reports. |
-| Static forms only | Fields cannot be shown, hidden, or made required based on tier, budget, or another answer. | Add conditional visibility and required rules to form schemas. |
+| Currency has no project budget rollup | Forms now support `currency` fields with a currency code. The package still has no currency conversion or budget-vs-actual report across projects. | Add project budget reports and currency conversion. |
+| Conditional rules are simple only | Forms now support single-condition `visible_if` and `required_if` rules. Grouped AND/OR conditions and rule templates are still missing. | Add a grouped condition builder and reusable rule sets. |
 | Sequential approvals only | Sponsor, finance, and portfolio board are separate sequential steps; there is no multi-approver quorum or single task that needs N approvals. | Add approval policies or parallel approval tasks with fan-in. |
-| Static task group assignment | Owner groups are fixed in the XML; routing depends on select values set by a reviewer, not on department, manager lookup, or budget thresholds. | Add dynamic assignment rules and lookup-based routing. |
-| Single notification recipient | Each email step has one `to` value; there is no CC/BCC or multi-recipient template for requester, sponsor, and PMO together. | Extend email steps with recipients and reusable templates. |
-| No milestone or calendar tracking | Only one date target is created from `target_end_date`; milestones are free text. | Add milestone records, due dates, and calendar notifications. |
+| Dynamic assignment needs designer support | Human-task and approval steps now support ordered `assignment_rules` with `when` expressions. Rules use internal IDs, and there is no designer UI or lookup-based routing yet. | Add designer controls and lookup-based routing. |
+| Email templates and reusable recipient groups | Email steps now support multiple `to` recipients plus `cc` and `bcc`; reusable templates and named recipient groups are still not available. | Add a shared email template library and recipient groups. |
+| No milestone entity or calendar UI | Milestone dates now create multiple date targets (`project_milestone_uat`, `project_milestone_go_live`), but there is no milestone entity, calendar view, or due-soon notification. | Add milestone records, a calendar view, and scheduled notifications. |
 | No reusable loop step in graph mode | The rework path needs separate Rework Delivery and Final Acceptance steps because graph nodes run at most once per run. | Add bounded loop or counter support for repeated review cycles. |
 
 ---
@@ -291,7 +310,7 @@ The package works with current features, but it exposed gaps worth addressing:
 | Task is assigned to nobody | Add users to the project groups, or confirm the imported group names match your production groups. |
 | Tier 1 still asks for approval | Confirm the PMO selected exactly `Tier 1 — Small` in the tier field. |
 | Tier 3 skips finance or portfolio board | Confirm the PMO selected exactly `Tier 3 — Strategic`; conditions compare exact option text. |
-| Project date target is missing | Confirm `target_end_date` is a valid `date-time` value and step 10 is enabled. |
+| Project date target is missing | Confirm `target_end_date` and the milestone dates are valid `date-time` values and step 10 is enabled. |
 | Notification not received | Check SMTP settings, the `requester_email` value, and spam filters. |
 | Import succeeds but forms are unpublished | Publish the forms or re-import with the current package; package forms include `isPublished="true"`. |
 
