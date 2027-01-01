@@ -504,7 +504,8 @@ export const WorkflowDetail: React.FC = () => {
                       boxShadow: '0 2px 8px rgba(0,0,0,0.15)', zIndex: 10, minWidth: '120px'
                     }}>
                       <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%', marginBottom: '0.25rem' }} onClick={() => { handleExport('xml'); setShowExportMenu(false); }}>{t('workflowDetail.exportXml')}</button>
-                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%' }} onClick={() => { handleExport('json'); setShowExportMenu(false); }}>{t('workflowDetail.exportJson')}</button>
+                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%', marginBottom: '0.25rem' }} onClick={() => { handleExport('json'); setShowExportMenu(false); }}>{t('workflowDetail.exportJson')}</button>
+                      <button className="btn btn-sm btn-secondary" style={{ display: 'block', width: '100%' }} onClick={() => { handleExport('yaml'); setShowExportMenu(false); }}>{t('workflowDetail.exportYaml')}</button>
                     </div>
                   )}
                 </div>

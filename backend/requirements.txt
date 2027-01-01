@@ -43,6 +43,8 @@ bcrypt==4.1.2
 ldap3==2.9.1
 # Safe XML parsing for workflow import/export and marketplace packages (bandit B314/B318).
 defusedxml==0.7.1
+# Git-friendly YAML workflow export/import (safe_load/safe_dump only).
+PyYAML==6.0.5
 # T3.4 SAML 2.0 SSO: XML signature verification (signxml) and XML parsing (lxml).
 signxml==5.6.1
 lxml==6.2.1

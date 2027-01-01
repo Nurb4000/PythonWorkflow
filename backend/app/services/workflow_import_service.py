@@ -1,10 +1,11 @@
 """
-Workflow import service — parses XML/JSON packages and creates workflows with dependencies.
+Workflow import service — parses XML/JSON/YAML packages and creates workflows with dependencies.
 """
 import json
 import logging
 from typing import Any, Dict, List, Optional
 
+import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -71,11 +72,7 @@ class WorkflowImportService:
         """
         result = ImportResult()
 
-        # Detect format
-        if filename.endswith(".json") or content.strip().startswith("{"):
-            data = self._parse_json(content, result)
-        else:
-            data = self._parse_xml(content, result)
+        data = self.parse_package(content, filename, result)
 
         if result.errors:
             return result
@@ -544,6 +541,31 @@ class WorkflowImportService:
 
         return data
 
+    def parse_package(self, content: str, filename: str, result: ImportResult) -> Dict[str, Any]:
+        """Detect the package format (XML/JSON/YAML) and parse it to the internal shape."""
+        name = (filename or "").lower()
+        stripped = content.lstrip()
+        if name.endswith((".yaml", ".yml")):
+            return self._parse_yaml(content, result)
+        if name.endswith(".json") or stripped.startswith("{"):
+            return self._parse_json(content, result)
+        if name.endswith(".xml") or stripped.startswith("<") or not stripped:
+            return self._parse_xml(content, result)
+        # Unknown extension without JSON/XML markers: accept YAML by content.
+        return self._parse_yaml(content, result)
+
+    def _parse_yaml(self, content: str, result: ImportResult) -> Dict[str, Any]:
+        """Parse a YAML workflow package (safe_load only)."""
+        try:
+            data = yaml.safe_load(content)
+        except yaml.YAMLError as e:
+            result.errors.append(f"Invalid YAML: {e}")
+            return {}
+        if not isinstance(data, dict):
+            result.errors.append("YAML package must be a mapping")
+            return {}
+        return self._normalize_mapping(data, result)
+
     def _parse_json(self, content: str, result: ImportResult) -> Dict[str, Any]:
         """Parse JSON workflow package."""
         try:
@@ -551,13 +573,21 @@ class WorkflowImportService:
         except json.JSONDecodeError as e:
             result.errors.append(f"Invalid JSON: {e}")
             return {}
+        if not isinstance(data, dict):
+            result.errors.append("JSON package must be an object")
+            return {}
+        return self._normalize_mapping(data, result)
 
-        # Normalize JSON structure to match internal format
+    def _normalize_mapping(self, data: Dict[str, Any], result: ImportResult) -> Dict[str, Any]:
+        """Normalize a parsed JSON/YAML package to the internal format."""
         if "workflow" not in data:
-            result.errors.append("Missing 'workflow' key in JSON package")
+            result.errors.append("Missing 'workflow' key in JSON/YAML package")
             return {}
 
         wf = data["workflow"]
+        if not isinstance(wf, dict):
+            result.errors.append("'workflow' must be an object")
+            return {}
         wf_config = wf.get("config", {})
         if wf_config and wf_config.get("start_step_ids"):
             logger.info(f"Import JSON parsed start_step_ids: {wf_config['start_step_ids']}")

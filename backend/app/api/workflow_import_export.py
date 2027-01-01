@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 @router.get("/{workflow_id}/export")
 async def export_workflow(
     workflow_id: int,
-    fmt: str = Query(default="xml", description="Export format: xml or json"),
+    fmt: str = Query(default="xml", description="Export format: xml, json or yaml"),
     include_forms: bool = Query(default=True),
     include_groups: bool = Query(default=True),
     include_schedules: bool = Query(default=True),
@@ -28,8 +28,11 @@ async def export_workflow(
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    """Export a workflow with dependencies as XML or JSON."""
+    """Export a workflow with dependencies as XML, JSON or YAML."""
     from app.models.schemas import Workflow
+    fmt = (fmt or "xml").lower()
+    if fmt not in ("xml", "json", "yaml", "yml"):
+        raise HTTPException(status_code=400, detail="fmt must be 'xml', 'json' or 'yaml'")
     if await db.get(Workflow, workflow_id) is not None and not await user_can_access_workflow(db, current_user, workflow_id):
         raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
     try:
@@ -43,7 +46,12 @@ async def export_workflow(
             include_permissions=include_permissions,
         )
 
-        content_type = "application/xml" if fmt == "xml" else "application/json"
+        if fmt == "xml":
+            content_type = "application/xml"
+        elif fmt == "json":
+            content_type = "application/json"
+        else:
+            content_type = "application/yaml"
         return Response(
             content=content.encode("utf-8"),
             media_type=content_type,
@@ -70,7 +78,7 @@ async def import_workflow(
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
-    """Import a workflow package from XML or JSON content.
+    """Import a workflow package from XML, JSON or YAML content.
 
     The file_content is passed as a query parameter (URL-encoded).
     For large files, consider using the body instead.

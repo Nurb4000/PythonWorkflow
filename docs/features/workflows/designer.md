@@ -334,6 +334,7 @@ The command palette lists only the pages your roles can open. The **Commands** b
 
 - [Step Types Reference](#step-types-reference)
 - [Condition](#condition)
+- [Git-Friendly Export and CI CLI](./git-export-cli.md)
 - [Human Tasks](./human-tasks.md)
 - [Field Library](../field-library/overview.md)
 - [Lookup Fields](../forms/lookup-fields.md)

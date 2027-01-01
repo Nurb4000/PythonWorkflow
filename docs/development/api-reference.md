@@ -20,6 +20,8 @@ GET    /workflows/{id}               # Get workflow details
 PUT    /workflows/{id}               # Update workflow
 DELETE /workflows/{id}               # Delete workflow
 POST   /workflows/{id}/run           # Trigger run
+GET    /workflows/{id}/export        # Export XML/JSON/YAML package (?fmt=yaml)
+POST   /workflows/import-body        # Import XML/JSON/YAML package
 ```
 
 ### Runs

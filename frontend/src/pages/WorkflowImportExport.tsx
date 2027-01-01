@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowExportApi } from '../services/api'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from '../i18n'
+import { isWorkflowPackageFile, WORKFLOW_PACKAGE_ACCEPT } from '../utils/workflowFiles'
 
 interface ImportOptions {
   environment: string
@@ -47,7 +48,7 @@ export const WorkflowImportExport: React.FC = () => {
   })
 
   const handleFileSelect = (file: File) => {
-    if (!file.name.endsWith('.xml') && !file.name.endsWith('.json')) {
+    if (!isWorkflowPackageFile(file.name)) {
       void alertDialog(t('workflowImport.invalidFileAlert'))
       return
     }
@@ -98,7 +99,7 @@ export const WorkflowImportExport: React.FC = () => {
           <input
             id="file-input"
             type="file"
-            accept=".xml,.json"
+            accept={WORKFLOW_PACKAGE_ACCEPT}
             style={{ display: 'none' }}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileSelect(f) }}
           />

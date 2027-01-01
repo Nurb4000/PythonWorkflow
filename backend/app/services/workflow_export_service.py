@@ -1,5 +1,5 @@
 """
-Workflow export service — generates XML and JSON packages for workflow portability.
+Workflow export service — generates XML, JSON and YAML packages for workflow portability.
 """
 import json
 import logging
@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Set, Tuple
 from xml.etree import ElementTree as ET
 
+import yaml
 from defusedxml import minidom
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class WorkflowExportService:
-    """Export workflows and dependencies to XML or JSON."""
+    """Export workflows and dependencies to XML, JSON or YAML."""
 
     # Step definition fields that may contain user/group/form/step references
     REF_FIELDS = {
@@ -123,10 +124,14 @@ class WorkflowExportService:
         for uid, email in user_emails.items():
             id_map["user"][uid] = f"user-{uid}"
 
-        if format == "xml":
+        fmt = (format or "xml").lower()
+        if fmt == "xml":
             return self._to_xml(workflow, workflow.steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups)
-        else:
+        if fmt == "json":
             return self._to_json(workflow, workflow.steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups)
+        if fmt in ("yaml", "yml"):
+            return self._to_yaml(workflow, workflow.steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups)
+        raise ValueError(f"Unsupported export format: {format}")
 
     def _remap_definition(self, definition: Dict[str, Any], id_map: Dict[str, Dict[int, str]]) -> Dict[str, Any]:
         """Replace real IDs with symbolic refIds in step definition."""
@@ -291,7 +296,8 @@ class WorkflowExportService:
         filename = f"workflow-{workflow.name.lower().replace(' ', '-')}-{workflow.id}.xml"
         return xml_output, filename
 
-    def _to_json(self, workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups) -> Tuple[str, str]:
+    def _build_package_data(self, workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups) -> Dict[str, Any]:
+        """Build the JSON-compatible package used by both JSON and YAML exports."""
         data: Dict[str, Any] = {
             "version": "1.0",
             "exportedAt": datetime.utcnow().isoformat() + "Z",
@@ -376,8 +382,18 @@ class WorkflowExportService:
                     "description": g.description or "",
                 })
 
+        return data
+
+    def _to_json(self, workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups) -> Tuple[str, str]:
+        data = self._build_package_data(workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups)
         filename = f"workflow-{workflow.name.lower().replace(' ', '-')}-{workflow.id}.json"
         return json.dumps(data, indent=2), filename
+
+    def _to_yaml(self, workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups) -> Tuple[str, str]:
+        """Export the same package as JSON in YAML for a Git-friendly diff."""
+        data = self._build_package_data(workflow, steps, schedules, forms, groups, user_emails, id_map, include_forms, include_groups)
+        filename = f"workflow-{workflow.name.lower().replace(' ', '-')}-{workflow.id}.yaml"
+        return yaml.safe_dump(data, sort_keys=False, allow_unicode=True), filename
 
 
 workflow_export_service = WorkflowExportService()
