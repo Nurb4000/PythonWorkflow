@@ -92,6 +92,11 @@ class MetricsRegistry:
         self.latency: Dict[Tuple[str, str], _Histogram] = defaultdict(
             lambda: _Histogram()
         )
+        # Workflow step metrics (finding: per-step duration and failure rate).
+        self.workflow_steps: Dict[Tuple[str, str], int] = defaultdict(int)
+        self.workflow_step_latency: Dict[Tuple[str, str], _Histogram] = defaultdict(
+            lambda: _Histogram()
+        )
 
     def record_request(
         self, method: str, path: str, status: int, duration_seconds: float
@@ -100,6 +105,15 @@ class MetricsRegistry:
         with self._lock:
             self.requests[(method, norm, str(status))] += 1
             self.latency[(method, norm)].observe(duration_seconds)
+
+    def record_workflow_step(
+        self, step_type: str, status: str, duration_seconds: float
+    ) -> None:
+        """Count one workflow step execution and observe its duration."""
+        key = (step_type or "unknown", status or "unknown")
+        with self._lock:
+            self.workflow_steps[key] += 1
+            self.workflow_step_latency[key].observe(max(0.0, duration_seconds))
 
     def enter(self, method: str) -> None:
         with self._lock:
@@ -129,6 +143,20 @@ class MetricsRegistry:
                 )
                 lines.append(
                     f'http_request_duration_seconds{labels}_count {hist.count}'
+                )
+            for (step_type, status), value in sorted(self.workflow_steps.items()):
+                lines.append(
+                    f'workflow_steps_total{{step_type="{step_type}",status="{status}"}} {value}'
+                )
+            for (step_type, status), hist in sorted(self.workflow_step_latency.items()):
+                labels = f'{{step_type="{step_type}",status="{status}"}}'
+                for bl in hist.rendered_buckets():
+                    lines.append(f"workflow_step_duration_seconds{labels}_bucket {bl}")
+                lines.append(
+                    f"workflow_step_duration_seconds{labels}_sum {hist.sum_:.6f}"
+                )
+                lines.append(
+                    f"workflow_step_duration_seconds{labels}_count {hist.count}"
                 )
             for method, value in sorted(self.active.items()):
                 lines.append(f'active_requests{{method="{method}"}} {value}')

@@ -205,6 +205,9 @@ async def lifespan(fastapi_app: FastAPI):
     """Initialize database and scheduler on startup; cleanup on shutdown."""
     # Fail fast in production when required settings are missing or unsafe.
     validate_startup_config()
+    # Optional OpenTelemetry run/step tracing (OTEL_TRACING_ENABLED=true).
+    from app.services.tracing import configure_tracing, shutdown_tracing
+    configure_tracing()
     try:
         await init_db()
     except Exception:
@@ -332,6 +335,7 @@ async def lifespan(fastapi_app: FastAPI):
         logger.exception("Failed to drain running workflow runs at shutdown")
     await scheduler_leader.stop()
     scheduler_service.stop()
+    shutdown_tracing()
     await close_db()
     logger.info("Application stopped")
 

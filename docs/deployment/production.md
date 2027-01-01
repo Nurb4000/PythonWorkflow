@@ -369,12 +369,21 @@ services:
 docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f backend
 ```
 
+### Tracing
+
+Set `OTEL_TRACING_ENABLED=true` to send workflow run and step spans with
+OpenTelemetry. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to your OTLP/HTTP collector
+endpoint; when it is empty, spans print to stdout. Tracing is off by default.
+See [Monitoring](../administration/monitoring.md#workflow-run-traces-opentelemetry).
+
 ### Metrics
 
 `GET /metrics` is not anonymous. Set `METRICS_TOKEN` and configure Prometheus with
 `authorization: { credentials: <token> }` (sent as `Authorization: Bearer <token>`),
 or scrape it with a logged-in admin/developer access token. Useful dashboards:
 - Request latency and error rates
+- Workflow step counts and durations (`workflow_steps_total`,
+  `workflow_step_duration_seconds`) by step type and status
 - Workflow run success/failure rates
 - Database query performance
 - CPU/memory usage

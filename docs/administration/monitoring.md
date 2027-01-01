@@ -283,6 +283,27 @@ Send alerts to external systems (Slack, PagerDuty, etc.):
 
 ## Performance Monitoring
 
+### Workflow Run Traces (OpenTelemetry)
+
+Run and step traces are optional. Set `OTEL_TRACING_ENABLED=true` to emit a
+`workflow.run` span for each run execution and a `workflow.step` child span for
+each step attempt. Spans include the run ID, workflow ID/name, tenant ID, step
+ID, step type, title, attempt number and final status. Failed steps record the
+exception and an error status.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OTEL_TRACING_ENABLED` | `false` | Turn on OpenTelemetry run/step spans |
+| `OTEL_SERVICE_NAME` | `instant-workflow` | `service.name` resource attribute |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/HTTP trace endpoint, for example `http://otel-collector:4318/v1/traces`. When empty, spans print to stdout |
+
+Per-step metrics are always recorded in `GET /metrics`:
+
+- `workflow_steps_total{step_type,status}`: completed, failed, paused and other
+  step outcomes.
+- `workflow_step_duration_seconds{step_type,status}`: step duration histogram
+  (`_bucket`, `_sum`, `_count`) in seconds.
+
 ### Database Queries
 
 Monitor slow queries:

@@ -294,6 +294,14 @@ class Settings(BaseSettings):
     # Database echo (separate from debug to avoid SQL spam in prod)
     sql_echo: bool = False
 
+    # OpenTelemetry run/step tracing. Off by default so tests and small local
+    # installs have no exporter overhead. Set OTEL_TRACING_ENABLED=true to emit
+    # spans for each workflow run and step; when OTEL_EXPORTER_OTLP_ENDPOINT is
+    # set spans go to that OTLP/HTTP endpoint, otherwise they print to stdout.
+    otel_tracing_enabled: bool = False
+    otel_service_name: str = "instant-workflow"
+    otel_exporter_otlp_endpoint: str = ""
+
     # Logging — "text" for human-readable, "json" for structured logs
     log_format: str = "text"
     # N11: console log level for the root logger (stdout), read at startup.

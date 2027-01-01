@@ -29,6 +29,12 @@ from app.services.interpolation import (
 )
 from app.services.retry_backoff import RetryPolicy, extract_retry_after
 from app.services.tenant_scoping import resolve_creation_tenant_id
+from app.services.tracing import (
+    annotate_run_span,
+    run_span,
+    set_run_span_status,
+    step_span,
+)
 from app.services.workflow_version_service import snapshot_workflow
 
 logger = logging.getLogger(__name__)
@@ -1359,17 +1365,19 @@ class WorkflowEngine:
             return
         heartbeat = asyncio.create_task(self._heartbeat_loop(run_id))
         try:
-            try:
-                await self._execute_workflow_locked(run_id)
-            except asyncio.CancelledError:
-                # Graceful shutdown timeout cancelled this run: mark it failed
-                # before the lock is released so it does not stay "running".
-                await asyncio.shield(
-                    self._mark_run_interrupted(
-                        run_id, "Run was interrupted by server shutdown"
+            with run_span(run_id):
+                try:
+                    await self._execute_workflow_locked(run_id)
+                except asyncio.CancelledError:
+                    # Graceful shutdown timeout cancelled this run: mark it failed
+                    # before the lock is released so it does not stay "running".
+                    await asyncio.shield(
+                        self._mark_run_interrupted(
+                            run_id, "Run was interrupted by server shutdown"
+                        )
                     )
-                )
-                raise
+                    set_run_span_status("failed")
+                    raise
         finally:
             heartbeat.cancel()
             try:
@@ -1419,6 +1427,11 @@ class WorkflowEngine:
                 wf_result = await db.execute(wf_stmt)
                 workflow = wf_result.scalar_one()
                 step_lookup = {s.id: s for s in workflow.steps}
+                annotate_run_span(
+                    workflow_id=workflow.id,
+                    workflow_name=workflow.name,
+                    tenant_id=getattr(run, "tenant_id", None),
+                )
 
                 # Load instances fresh from DB (not from identity map)
                 instances_stmt = select(StepInstance).where(StepInstance.workflow_run_id == run_id)
@@ -1573,6 +1586,7 @@ class WorkflowEngine:
                         run.sla_resolution_met = elapsed_hours <= run.sla_resolution_target_hours
 
                 run.output_data = run.input_data.copy()
+                set_run_span_status(run.status)
 
                 # Only commit the run, not the instances (they were committed by branch sessions)
                 await db.commit()
@@ -1602,6 +1616,7 @@ class WorkflowEngine:
                     run.error_message = f"Run {run_id}: {str(e)}"
                     run.completed_at = datetime.utcnow()
                     await db.commit()
+                    set_run_span_status("failed")
                 except Exception:
                     pass
                 await self._maybe_schedule_run_retry(db, run)
@@ -1684,7 +1699,9 @@ class WorkflowEngine:
 
                 # Handle human_task and approval steps specially
                 if step.step_type in ["human_task", "approval"]:
-                    await self._handle_human_step(db, run, instance, step)
+                    with step_span(run.id, step, instance, attempt) as trace_step:
+                        trace_step.set_status("paused")
+                        await self._handle_human_step(db, run, instance, step)
                     return StepOutcome("paused")
 
                 executor = self.step_executors.get(step.step_type)
@@ -1707,25 +1724,33 @@ class WorkflowEngine:
 
                 # Engine item 4: a pause request, cancellation or run timeout
                 # cancels the in-flight step instead of waiting for it to finish.
-                state, output_data = await self._await_with_interrupt(
-                    run.id, executor.execute(step_input, step_definition, db=db)
-                )
+                with step_span(run.id, step, instance, attempt) as trace_step:
+                    state, output_data = await self._await_with_interrupt(
+                        run.id, executor.execute(step_input, step_definition, db=db)
+                    )
+                    if state:
+                        trace_step.set_status(state)
+                    else:
+                        try:
+                            # T4.3: cap per-step output and the accumulated run
+                            # context so a runaway step cannot bloat the database
+                            # or downstream inputs.
+                            _check_payload_size(
+                                output_data,
+                                settings.max_step_output_bytes,
+                                f"Step {step.id} output",
+                            )
+                            merged_context = {**(run.input_data or {}), **output_data}
+                            _check_payload_size(
+                                merged_context,
+                                settings.max_run_context_bytes,
+                                f"Run context after step {step.id}",
+                            )
+                        except Exception:
+                            trace_step.set_status("failed")
+                            raise
                 if state:
                     return await self._stop_for_interrupt(db, run, instance, state)
-
-                # T4.3: cap per-step output and the accumulated run context so a
-                # runaway step cannot bloat the database or downstream inputs.
-                _check_payload_size(
-                    output_data,
-                    settings.max_step_output_bytes,
-                    f"Step {step.id} output",
-                )
-                merged_context = {**(run.input_data or {}), **output_data}
-                _check_payload_size(
-                    merged_context,
-                    settings.max_run_context_bytes,
-                    f"Run context after step {step.id}",
-                )
 
                 instance.status = "completed"
                 instance.output_data = output_data
