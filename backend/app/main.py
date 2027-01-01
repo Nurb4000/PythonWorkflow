@@ -61,7 +61,7 @@ from app.api import (
     workflow_testing,
     workflows,
 )
-from app.core.config import settings
+from app.core.config import settings, validate_startup_config
 from app.core.database import async_session_factory, close_db, engine, get_db, init_db
 from app.middleware.active_tenant import ActiveTenantMiddleware
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
@@ -203,6 +203,8 @@ async def _check_migrations() -> None:
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
     """Initialize database and scheduler on startup; cleanup on shutdown."""
+    # Fail fast in production when required settings are missing or unsafe.
+    validate_startup_config()
     try:
         await init_db()
     except Exception:

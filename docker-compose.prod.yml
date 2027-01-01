@@ -58,6 +58,7 @@ services:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
       - DEBUG=False
+      - ENVIRONMENT=production
       - PYTHONPATH=/app
       - RATE_LIMITER_BACKEND=redis
       - REDIS_URL=redis://redis:6379/0

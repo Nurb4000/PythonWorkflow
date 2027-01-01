@@ -17,6 +17,19 @@ class Settings(BaseSettings):
     # L3 fix: default to False; set DEBUG=True explicitly for development.
     # When False, the JWT secret key validator raises on the default value.
     debug: bool = False
+    # Deployment mode. "production" enables the fail-fast startup checks in
+    # validate_startup_config() (strong SECRET_KEY, shared rate limiter, explicit
+    # CORS and frontend URL, durable scheduler job store). Defaults to development
+    # so local runs and the test suite keep working without production secrets.
+    environment: str = "development"
+
+    @field_validator("environment")
+    @classmethod
+    def check_environment(cls, v):
+        value = (v or "development").strip().lower()
+        if value not in ("development", "production"):
+            raise ValueError("ENVIRONMENT must be 'development' or 'production'")
+        return value
 
     # Database (PostgreSQL only).
     # L3 fix: no shipped credentials. In deployment DATABASE_URL is provided via
@@ -346,6 +359,53 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def validate_startup_config(config: Settings | None = None) -> None:
+    """Fail fast on missing or unsafe settings in production deployments.
+
+    Runs at application startup (see ``app.main.lifespan``). In development the
+    checks are skipped so local runs and tests need no production secrets. In
+    production (``ENVIRONMENT=production``) every problem is collected and raised
+    as one ``RuntimeError`` so the operator fixes all of them at once:
+
+    * ``DEBUG`` must be off.
+    * ``SECRET_KEY`` must be at least 32 characters long.
+    * ``RATE_LIMITER_BACKEND`` must be ``redis`` and ``REDIS_URL`` must be set, so
+      rate limits are shared across workers instead of multiplied per process.
+    * ``CORS_ORIGINS`` must list explicit origins (no wildcard ``*``).
+    * ``FRONTEND_URL`` must be set, so email links (for example password reset)
+      never depend on a request origin header.
+    * ``SCHEDULER_JOB_STORE_URL`` must not be the in-memory SQLite store, so
+      schedules survive restarts.
+    """
+    cfg = config or settings
+    if (getattr(cfg, "environment", "development") or "development").strip().lower() != "production":
+        return
+
+    problems: list[str] = []
+    if getattr(cfg, "debug", False):
+        problems.append("DEBUG must be False when ENVIRONMENT=production")
+    if len((getattr(cfg, "secret_key", "") or "").strip()) < 32:
+        problems.append("SECRET_KEY must be at least 32 characters long")
+    limiter = (getattr(cfg, "rate_limiter_backend", "") or "").strip().lower()
+    if limiter != "redis":
+        problems.append("RATE_LIMITER_BACKEND must be 'redis' in production")
+    elif not (getattr(cfg, "redis_url", None) or "").strip():
+        problems.append("REDIS_URL must be set when RATE_LIMITER_BACKEND=redis")
+    cors = getattr(cfg, "cors_origins", None) or []
+    if any(str(origin).strip() == "*" for origin in cors):
+        problems.append("CORS_ORIGINS must not contain the wildcard '*'")
+    if not (getattr(cfg, "frontend_url", "") or "").strip():
+        problems.append("FRONTEND_URL must be set in production")
+    job_store = (getattr(cfg, "scheduler_job_store_url", "") or "").strip()
+    if not job_store or job_store in ("sqlite://", "sqlite:///:memory:"):
+        problems.append("SCHEDULER_JOB_STORE_URL must be a persistent job store in production")
+
+    if problems:
+        message = "Invalid production configuration:\n- " + "\n- ".join(problems)
+        logger.error(message)
+        raise RuntimeError(message)
 
 
 def resolve_project_root() -> Path:

@@ -77,6 +77,22 @@ OPENAI_API_KEY=sk-...
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
+### Startup Configuration Checks
+
+`docker-compose.prod.yml` sets `ENVIRONMENT=production`. In that mode the
+backend checks its configuration at startup and stops with a clear error when a
+required production setting is missing or unsafe:
+
+- `DEBUG` must be `False`.
+- `SECRET_KEY` must be at least 32 characters long.
+- `RATE_LIMITER_BACKEND` must be `redis` and `REDIS_URL` must be set.
+- `CORS_ORIGINS` must not contain the wildcard `*`.
+- `FRONTEND_URL` must be set (used for email links such as password reset).
+- `SCHEDULER_JOB_STORE_URL` must not be the in-memory SQLite store.
+
+All problems are listed in one error message, so you can fix them together.
+Local development (`ENVIRONMENT=development`, the default) skips these checks.
+
 The production compose override (`docker-compose.prod.yml`):
 
 - requires `SECRET_KEY` and `POSTGRES_PASSWORD` (`${VAR:?message}` fails fast when unset)
