@@ -95,11 +95,17 @@ class WorkflowImportService:
                 ref_to_id[grp_data["refId"]] = existing.id
                 result.groups_matched.append(grp_name)
             elif create_groups:
+                creator = await db.execute(select(User).where(User.id == user_id)) \
+                    if user_id is not None else None
+                tenant_id = await resolve_creation_tenant_id(
+                    db, creator.scalar_one_or_none() if creator is not None else None
+                )
                 new_grp = Group(
                     name=grp_name,
                     description=grp_data.get("description", ""),
                     group_type=grp_data.get("groupType", "internal"),
                     is_active=grp_data.get("isActive", True),
+                    tenant_id=tenant_id,
                 )
                 db.add(new_grp)
                 await db.flush()

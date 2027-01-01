@@ -1,0 +1,128 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<WorkflowPackage version="1.0" exportedAt="2027-01-01T00:00:00Z" sourceSystem="PythonWorkflow">
+  <Metadata>
+    <Name>Access Request and Review</Name>
+    <Description>Production-ready access request workflow: Identity Access intake review, manager and application owner approvals, privileged access security review, provisioning or access removal, periodic access review, access expiry and review date targets, confirmation, rejection path, and outcome notifications.</Description>
+    <Author>PythonWorkflow Business Operations Packages</Author>
+  </Metadata>
+  <Workflow name="Access Request and Review" isPublished="false" environment="test" isActive="true" version="1">
+    <Portal icon="🔐" order="11" visible="true" />
+    <Config>
+      <StartStepIds>step-1</StartStepIds>
+    </Config>
+    <EntryForm refId="form-access-request" />
+    <Steps>
+      <Step id="step-1" type="form" position="0" isEnabled="true">
+        <Title>Submit Access Request</Title>
+        <Description>Portal form to request new access, an access change, access removal, or an access review.</Description>
+        <Definition>{"form_id":"form-access-request","next_step_ids":["step-2"]}</Definition>
+      </Step>
+      <Step id="step-2" type="human_task" position="1" isEnabled="true">
+        <Title>Identity Access Intake Review</Title>
+        <Description>Identity Access Team validates the request, confirms the manager and application, and accepts or declines it.</Description>
+        <Definition>{"form_id":"form-intake-review","assigned_group_id":"group-identity","description":"Review the access request. Confirm the requester, manager, application, access type, access level, and business justification. Select Proceed or Decline.","next_step_ids":["step-3"]}</Definition>
+      </Step>
+      <Step id="step-3" type="condition" position="2" isEnabled="true">
+        <Title>Intake Decision</Title>
+        <Description>Declined requests go to a rejection email; accepted requests go to access type routing.</Description>
+        <Definition>{"routes":[{"expression":"data['intake_decision'] == 'Decline'","target_step_id":"step-14"}],"default_target_step_id":"step-4"}</Definition>
+      </Step>
+      <Step id="step-4" type="condition" position="3" isEnabled="true">
+        <Title>Route by Access Type</Title>
+        <Description>Periodic reviews go to the application owner review task; other requests go to manager approval.</Description>
+        <Definition>{"routes":[{"expression":"data['access_type'] == 'Periodic Review'","target_step_id":"step-13"}],"default_target_step_id":"step-5"}</Definition>
+      </Step>
+      <Step id="step-5" type="approval" position="4" isEnabled="true">
+        <Title>Manager Approval</Title>
+        <Description>Managers approve or reject the access request before application owner review.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-managers","description":"Review the business justification and approve or reject the access request.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-6"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-14"}],"default_target_step_id":"step-14"}</Definition>
+      </Step>
+      <Step id="step-6" type="condition" position="5" isEnabled="true">
+        <Title>Privileged Access?</Title>
+        <Description>Privileged access needs Security Reviewers approval; standard access goes directly to the application owner.</Description>
+        <Definition>{"routes":[{"expression":"data['access_level'] == 'Privileged'","target_step_id":"step-7"}],"default_target_step_id":"step-8"}</Definition>
+      </Step>
+      <Step id="step-7" type="approval" position="6" isEnabled="true">
+        <Title>Security Review</Title>
+        <Description>Security Reviewers assess risk for privileged access and approve or reject it.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-security","description":"Review the privileged access request for security risk and approve or reject it.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-8"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-14"}],"default_target_step_id":"step-14"}</Definition>
+      </Step>
+      <Step id="step-8" type="approval" position="7" isEnabled="true">
+        <Title>Application Owner Approval</Title>
+        <Description>Application Owners confirm the access scope and approve or reject the request.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-appowners","description":"Review the requested access for the application and approve or reject it.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-9"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-14"}],"default_target_step_id":"step-14"}</Definition>
+      </Step>
+      <Step id="step-9" type="human_task" position="8" isEnabled="true">
+        <Title>Provision, Change, or Remove Access</Title>
+        <Description>Identity Access Team provisions, changes, or removes the access and records the action taken.</Description>
+        <Definition>{"form_id":"form-provisioning","assigned_group_id":"group-identity","description":"Perform the approved access action and record the action, status, and details.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-10" type="calculation" position="9" isEnabled="true">
+        <Title>Set Access Date Targets</Title>
+        <Description>Create date targets for access expiry and periodic access review.</Description>
+        <Definition>{"expression":"data['access_expiry_date']","date_target_key":"access_expiry_date","date_targets":[{"key":"periodic_access_review","expression":"data['next_review_date']"}],"next_step_ids":["step-11"]}</Definition>
+      </Step>
+      <Step id="step-11" type="human_task" position="10" isEnabled="true">
+        <Title>Access Confirmation and Review</Title>
+        <Description>Identity Access Team confirms the access state and records follow-up actions.</Description>
+        <Definition>{"form_id":"form-confirmation","assigned_group_id":"group-identity","description":"Confirm the access state with the requester and application owner, record the confirmation status, and note any follow-up actions.","next_step_ids":["step-12"]}</Definition>
+      </Step>
+      <Step id="step-12" type="email" position="11" isEnabled="true">
+        <Title>Notify Access Outcome</Title>
+        <Description>Email the requester and manager with the completed access outcome.</Description>
+        <Definition>{"to":"$input.requester_email","cc":"$input.manager_email","subject":"Access Request Completed — $input.application_name","body":"Hello $input.requester_name, the access request for $input.application_name ($input.access_type, $input.access_level) is complete. Confirmation status: $input.confirmation_status. Notes: $input.confirmation_notes. Thank you, Identity Access Team","next_step_ids":[]}</Definition>
+      </Step>
+      <Step id="step-13" type="human_task" position="12" isEnabled="true">
+        <Title>Periodic Access Review</Title>
+        <Description>Application Owners review the existing access and record retain, modify, or revoke decisions.</Description>
+        <Definition>{"form_id":"form-periodic-review","assigned_group_id":"group-appowners","description":"Review the current access for the application. Record the review decision, review notes, and updated review date.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-14" type="email" position="13" isEnabled="true">
+        <Title>Notify Access Request Declined</Title>
+        <Description>Email the requester and manager with the declined access decision.</Description>
+        <Definition>{"to":"$input.requester_email","cc":"$input.manager_email","subject":"Access Request Declined — $input.application_name","body":"Hello $input.requester_name, the access request for $input.application_name was declined. Reason: $input.approval_notes $input.review_notes. Please contact Identity Access Team if you need to revise and resubmit the request. Thank you, Identity Access Team","next_step_ids":[]}</Definition>
+      </Step>
+    </Steps>
+    <Schedules />
+  </Workflow>
+  <Forms>
+    <Form id="form-access-request" name="Access Request Form" isPublished="true" environment="test">
+      <Description>Portal entry form for new access, access changes, access removal, and periodic access reviews.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"request_heading":{"name":"request_heading","type":"info","title":"Access Request","required":false,"content":"Request access to an application or system. Identity Access Team validates the request, then the manager, application owner, and security team approve it as needed. Privileged access requires Security Reviewers approval.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester Name","required":true,"column":0,"data_size":"medium","description":"Name of the person who needs access."},"requester_email":{"name":"requester_email","type":"email","title":"Requester Email","required":true,"column":1,"data_size":"medium","description":"Outcome notifications go to this address."},"department":{"name":"department","type":"select","title":"Department","required":true,"column":0,"data_size":"medium","options":["Engineering","Finance","HR","IT","Legal","Operations","Product","Sales","Security","Other"]},"manager_name":{"name":"manager_name","type":"string","title":"Manager Name","required":true,"column":1,"data_size":"medium"},"manager_email":{"name":"manager_email","type":"email","title":"Manager Email","required":true,"column":0,"data_size":"medium","description":"Manager receives the outcome copy and approves the request."},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":true,"column":1,"data_size":"medium","description":"Application, system, or shared resource that needs access."},"access_type":{"name":"access_type","type":"select","title":"Access Type","required":true,"column":0,"data_size":"medium","options":["New Access","Access Change","Access Removal","Periodic Review"],"description":"Periodic Review skips manager approval and goes to the application owner review task."},"access_level":{"name":"access_level","type":"select","title":"Access Level","required":true,"column":1,"data_size":"small","options":["Standard","Privileged"],"description":"Privileged access needs Security Reviewers approval."},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":true,"column":0,"data_size":"long","description":"Explain why this access is needed for the role or task."},"access_start_date":{"name":"access_start_date","type":"date-time","title":"Access Start Date","required":true,"column":1,"data_size":"medium"},"access_expiry_date":{"name":"access_expiry_date","type":"date-time","title":"Access Expiry Date","required":true,"column":0,"data_size":"medium","description":"Date when the access should expire or be reviewed. Creates the access_expiry_date date target."},"next_review_date":{"name":"next_review_date","type":"date-time","title":"Next Review Date","required":true,"column":1,"data_size":"medium","description":"Date for the next periodic access review. Creates the periodic_access_review date target."}},"required":["requester_name","requester_email","department","manager_name","manager_email","application_name","access_type","access_level","business_justification","access_start_date","access_expiry_date","next_review_date"]}</Schema>
+    </Form>
+    <Form id="form-intake-review" name="Access Intake Review Form" isPublished="true" environment="test">
+      <Description>Identity Access Team intake review form to accept or decline an access request.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"review_heading":{"name":"review_heading","type":"info","title":"Access Intake Review","required":false,"content":"Validate the access request. Confirm the requester, manager, application, access type, access level, and business justification. Select Proceed to continue or Decline to send a rejection notification.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":0,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":1,"data_size":"medium"},"manager_name":{"name":"manager_name","type":"string","title":"Manager","required":false,"column":0,"data_size":"medium"},"manager_email":{"name":"manager_email","type":"string","title":"Manager Email","required":false,"column":1,"data_size":"medium"},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":false,"column":0,"data_size":"medium"},"access_type":{"name":"access_type","type":"string","title":"Access Type","required":false,"column":1,"data_size":"medium"},"access_level":{"name":"access_level","type":"string","title":"Access Level","required":false,"column":0,"data_size":"small"},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":false,"column":1,"data_size":"long"},"intake_decision":{"name":"intake_decision","type":"select","title":"Intake Decision","required":true,"column":0,"data_size":"small","options":["Proceed","Decline"]},"review_notes":{"name":"review_notes","type":"textarea","title":"Intake Review Notes","required":false,"column":1,"data_size":"long"}},"required":["intake_decision"]}</Schema>
+    </Form>
+    <Form id="form-approval" name="Access Approval Form" isPublished="true" environment="test">
+      <Description>Shared approval form for manager, security, and application owner decisions.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"approval_heading":{"name":"approval_heading","type":"info","title":"Access Approval","required":false,"content":"Review the access request and approve or reject it. A rejected request stops here and sends a decline notification to the requester and manager.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":0,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":1,"data_size":"medium"},"manager_name":{"name":"manager_name","type":"string","title":"Manager","required":false,"column":0,"data_size":"medium"},"manager_email":{"name":"manager_email","type":"string","title":"Manager Email","required":false,"column":1,"data_size":"medium"},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":false,"column":0,"data_size":"medium"},"access_type":{"name":"access_type","type":"string","title":"Access Type","required":false,"column":1,"data_size":"medium"},"access_level":{"name":"access_level","type":"string","title":"Access Level","required":false,"column":0,"data_size":"small"},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":false,"column":1,"data_size":"long"},"approval_decision":{"name":"approval_decision","type":"select","title":"Decision","required":true,"column":0,"data_size":"small","options":["approved","rejected"]},"approval_notes":{"name":"approval_notes","type":"textarea","title":"Approval Notes or Rationale","required":false,"column":1,"data_size":"long"}},"required":["approval_decision"]}</Schema>
+    </Form>
+    <Form id="form-provisioning" name="Access Provisioning Form" isPublished="true" environment="test">
+      <Description>Identity Access Team form to record provisioning, modification, or removal of access.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"provisioning_heading":{"name":"provisioning_heading","type":"info","title":"Access Provisioning or Removal","required":false,"content":"Perform the approved access action. For removal, record when the access was removed. For new or changed access, record the role or group granted.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":0,"data_size":"medium"},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":false,"column":1,"data_size":"medium"},"access_type":{"name":"access_type","type":"string","title":"Access Type","required":false,"column":0,"data_size":"medium"},"access_level":{"name":"access_level","type":"string","title":"Access Level","required":false,"column":1,"data_size":"small"},"provisioning_action":{"name":"provisioning_action","type":"select","title":"Provisioning Action","required":true,"column":0,"data_size":"small","options":["Provisioned","Modified","Removed"]},"provisioning_status":{"name":"provisioning_status","type":"select","title":"Provisioning Status","required":true,"column":1,"data_size":"small","options":["Completed","Pending"]},"provisioning_details":{"name":"provisioning_details","type":"textarea","title":"Provisioning Details","required":true,"column":0,"data_size":"long","description":"Record the role, group, account, or removal details."},"provisioning_notes":{"name":"provisioning_notes","type":"textarea","title":"Provisioning Notes","required":false,"column":1,"data_size":"long"}},"required":["provisioning_action","provisioning_status","provisioning_details"]}</Schema>
+    </Form>
+    <Form id="form-periodic-review" name="Periodic Access Review Form" isPublished="true" environment="test">
+      <Description>Application Owner form for periodic access review and review date update.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"periodic_heading":{"name":"periodic_heading","type":"info","title":"Periodic Access Review","required":false,"content":"Review the current access. Decide to retain, modify, or revoke it, record notes, and set the next review date. The workflow then creates access expiry and review date targets.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":0,"data_size":"medium"},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":false,"column":1,"data_size":"medium"},"access_type":{"name":"access_type","type":"string","title":"Access Type","required":false,"column":0,"data_size":"medium"},"access_level":{"name":"access_level","type":"string","title":"Access Level","required":false,"column":1,"data_size":"small"},"periodic_review_decision":{"name":"periodic_review_decision","type":"select","title":"Review Decision","required":true,"column":0,"data_size":"small","options":["Retain Access","Modify Access","Revoke Access"]},"updated_review_date":{"name":"updated_review_date","type":"date-time","title":"Updated Review Date","required":true,"column":1,"data_size":"medium"},"review_notes":{"name":"review_notes","type":"textarea","title":"Review Notes","required":true,"column":0,"data_size":"long"}},"required":["periodic_review_decision","updated_review_date","review_notes"]}</Schema>
+    </Form>
+    <Form id="form-confirmation" name="Access Confirmation Form" isPublished="true" environment="test">
+      <Description>Identity Access Team confirmation of final access state and follow-up actions.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"confirmation_heading":{"name":"confirmation_heading","type":"info","title":"Access Confirmation","required":false,"content":"Confirm the final access state with the requester or application owner. Record any follow-up action needed before the outcome notification is sent.","text_align":"left"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":0,"data_size":"medium"},"application_name":{"name":"application_name","type":"string","title":"System or Application","required":false,"column":1,"data_size":"medium"},"access_type":{"name":"access_type","type":"string","title":"Access Type","required":false,"column":0,"data_size":"medium"},"access_level":{"name":"access_level","type":"string","title":"Access Level","required":false,"column":1,"data_size":"small"},"confirmation_status":{"name":"confirmation_status","type":"select","title":"Confirmation Status","required":true,"column":0,"data_size":"small","options":["Confirmed","Follow-up Required"]},"confirmation_notes":{"name":"confirmation_notes","type":"textarea","title":"Confirmation Notes","required":true,"column":1,"data_size":"long"}},"required":["confirmation_status","confirmation_notes"]}</Schema>
+    </Form>
+  </Forms>
+  <Groups>
+    <Group id="group-identity" name="Identity Access Team" groupType="internal" isActive="true">
+      <Description>Owns access intake, provisioning, removal, and confirmation.</Description>
+    </Group>
+    <Group id="group-appowners" name="Application Owners" groupType="internal" isActive="true">
+      <Description>Owns application access approval and periodic access review.</Description>
+    </Group>
+    <Group id="group-security" name="Security Reviewers" groupType="internal" isActive="true">
+      <Description>Reviews privileged access requests for security risk.</Description>
+    </Group>
+    <Group id="group-managers" name="Managers" groupType="internal" isActive="true">
+      <Description>Department managers who approve access requests for their teams.</Description>
+    </Group>
+  </Groups>
+</WorkflowPackage>

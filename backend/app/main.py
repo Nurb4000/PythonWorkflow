@@ -183,6 +183,42 @@ DEMO_METADATA = {
         "category": "Business Operations",
         "tags": ["project", "intake", "portfolio", "approval", "delivery", "governance", "reference"],
     },
+    "vendor-onboarding-risk-review.xml": {
+        "name": "Vendor Onboarding and Risk Review",
+        "description": "Production-ready vendor onboarding workflow: procurement intake, risk assessment, high-risk security and legal approvals, finance review by contract value, contract renewal date targets, vendor activation verification loop, and outcome notifications.",
+        "category": "Business Operations",
+        "tags": ["vendor", "onboarding", "risk", "procurement", "approval", "reference"],
+    },
+    "employee-onboarding-offboarding.xml": {
+        "name": "Employee Onboarding and Offboarding",
+        "description": "Production-ready employee lifecycle workflow: HR review, onboarding and offboarding branches, manager checklists, IT provisioning and access removal, asset recovery, date targets, and completion notifications.",
+        "category": "Human Resources",
+        "tags": ["employee", "onboarding", "offboarding", "hr", "provisioning", "reference"],
+    },
+    "access-request-review.xml": {
+        "name": "Access Request and Review",
+        "description": "Production-ready access workflow: intake review, manager and application owner approvals, privileged security review, provisioning or removal, periodic access review, expiry date targets, and outcome notifications.",
+        "category": "IT Operations",
+        "tags": ["access", "identity", "review", "approval", "security", "reference"],
+    },
+    "contract-legal-review.xml": {
+        "name": "Contract and Legal Review",
+        "description": "Production-ready contract workflow: procurement intake, legal review with bounded rework loop, value-based finance and executive approval, signature execution, contract expiry date targets, archive, and outcome notifications.",
+        "category": "Legal & Compliance",
+        "tags": ["contract", "legal", "review", "approval", "rework", "reference"],
+    },
+    "privacy-request-dsar.xml": {
+        "name": "Privacy Request Handling",
+        "description": "Production-ready privacy request workflow: intake verification, response deadline date targets, data search, legal review, response preparation, data action, response delivery, archive, and outcome notifications.",
+        "category": "Legal & Compliance",
+        "tags": ["privacy", "dsar", "data", "legal", "deadline", "reference"],
+    },
+    "procurement-purchase-request.xml": {
+        "name": "Procurement Purchase Request",
+        "description": "Production-ready purchase workflow: procurement review with bounded revision loop, amount-based manager and finance approvals, purchase order, delivery date targets, goods receipt and invoice matching loops, closure, and exception notifications.",
+        "category": "Business Operations",
+        "tags": ["procurement", "purchase", "approval", "invoice", "receiving", "reference"],
+    },
 }
 
 _demo_seeded = False

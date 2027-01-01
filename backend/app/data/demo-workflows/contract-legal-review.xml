@@ -1,0 +1,281 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<WorkflowPackage version="1.0" exportedAt="2027-01-01T00:00:00Z" sourceSystem="PythonWorkflow">
+  <Metadata>
+    <Name>Contract and Legal Review</Name>
+    <Description>Production-ready contract intake and legal review workflow: procurement intake, legal review with a bounded two-cycle rework loop, value-based approval routing, signature execution, contract date targets, archive and closure, and outcome notifications.</Description>
+    <Author>PythonWorkflow Business Operations Packages</Author>
+  </Metadata>
+  <Workflow name="Contract and Legal Review" isPublished="false" environment="test" isActive="true" version="1">
+    <Portal icon="📄" order="12" visible="true" />
+    <Config>
+      <StartStepIds>step-1</StartStepIds>
+    </Config>
+    <EntryForm refId="form-intake" />
+    <Steps>
+      <Step id="step-1" type="form" position="0" isEnabled="true">
+        <Title>Submit Contract Request</Title>
+        <Description>Entry form: capture the counterparty, contract type, owner, value, dates, risk, summary, and contact email.</Description>
+        <Definition>{"form_id":"form-intake","next_step_ids":["step-2"]}</Definition>
+      </Step>
+      <Step id="step-2" type="human_task" position="1" isEnabled="true">
+        <Title>Procurement Intake Review</Title>
+        <Description>Procurement Team checks the request, counterparty details, commercial terms, and completeness before legal review.</Description>
+        <Definition>{"form_id":"form-procurement-review","assigned_group_id":"group-procurement","description":"Review the contract request for completeness and commercial fit. Proceed to legal review or reject the request.","next_step_ids":["step-3"]}</Definition>
+      </Step>
+      <Step id="step-3" type="condition" position="2" isEnabled="true">
+        <Title>Procurement Decision</Title>
+        <Description>Rejected requests go to the rejection notification; accepted requests go to legal review.</Description>
+        <Definition>{"routes":[{"expression":"data['procurement_decision'] == 'Reject'","target_step_id":"step-15"}],"default_target_step_id":"step-4"}</Definition>
+      </Step>
+      <Step id="step-4" type="human_task" position="3" isEnabled="true">
+        <Title>Legal Review</Title>
+        <Description>Legal Review Team reviews the contract terms and records approval, rework, or rejection.</Description>
+        <Definition>{"form_id":"form-legal-review","assigned_group_id":"group-legal","description":"Review the contract terms, risk, and compliance obligations. Approve, request rework, or reject the contract.","next_step_ids":["step-5"]}</Definition>
+      </Step>
+      <Step id="step-5" type="condition" position="4" isEnabled="true">
+        <Title>Legal Decision</Title>
+        <Description>Rejected contracts go to the rejection notification; rework goes to the rework task; approved contracts go to value-based routing.</Description>
+        <Definition>{"routes":[{"expression":"data['legal_decision'] == 'Rejected'","target_step_id":"step-15"},{"expression":"data['legal_decision'] == 'Rework Required'","target_step_id":"step-6"},{"expression":"data['legal_decision'] == 'Approved'","target_step_id":"step-7"}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-6" type="human_task" position="5" isEnabled="true">
+        <Title>Rework Request</Title>
+        <Description>Procurement Team coordinates the requested contract changes, then sends the contract back to legal review within a bounded loop.</Description>
+        <Definition>{"form_id":"form-rework","assigned_group_id":"group-procurement","description":"Record the requested contract changes and resubmit the contract for legal review. The loop allows at most two rework cycles.","routes":[{"expression":"True","target_step_id":"step-4","max_traversals":2}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-7" type="condition" position="6" isEnabled="true">
+        <Title>Route by Contract Value</Title>
+        <Description>Contracts above USD 50,000 need finance review and executive sponsor approval; smaller contracts use contract approver approval.</Description>
+        <Definition>{"routes":[{"expression":"data['contract_value'] > 50000","target_step_id":"step-8"}],"default_target_step_id":"step-10"}</Definition>
+      </Step>
+      <Step id="step-8" type="approval" position="7" isEnabled="true">
+        <Title>Finance Review</Title>
+        <Description>Finance Review Team validates the contract value, budget impact, and payment terms.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-finance","description":"Review the financial terms and budget impact. Approve to send the contract to the executive sponsors, or reject it.","routes":[{"expression":"data['approval_decision'] == 'Approved'","target_step_id":"step-9"},{"expression":"data['approval_decision'] == 'Rejected'","target_step_id":"step-15"}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-9" type="approval" position="8" isEnabled="true">
+        <Title>Executive Sponsor Approval</Title>
+        <Description>Executive Sponsors approve high-value contracts before signature execution.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-sponsors","description":"Review the strategic and financial commitment. Approve to proceed to signature execution, or reject the contract.","routes":[{"expression":"data['approval_decision'] == 'Approved'","target_step_id":"step-11"},{"expression":"data['approval_decision'] == 'Rejected'","target_step_id":"step-15"}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-10" type="approval" position="9" isEnabled="true">
+        <Title>Contract Approver Approval</Title>
+        <Description>Contract Approvers approve contracts at or below the finance review threshold.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-approvers","description":"Approve the contract terms and commercial commitment before signature execution.","routes":[{"expression":"data['approval_decision'] == 'Approved'","target_step_id":"step-11"},{"expression":"data['approval_decision'] == 'Rejected'","target_step_id":"step-15"}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-11" type="human_task" position="10" isEnabled="true">
+        <Title>Signature Execution</Title>
+        <Description>Contract Approvers record the signature outcome for the counterparty.</Description>
+        <Definition>{"form_id":"form-signature","assigned_group_id":"group-approvers","description":"Record the signature date and outcome. Signed contracts proceed to date targets and archive; declined contracts go to the rejection notification.","routes":[{"expression":"data['signature_status'] == 'Declined'","target_step_id":"step-15"}],"default_target_step_id":"step-12"}</Definition>
+      </Step>
+      <Step id="step-12" type="calculation" position="11" isEnabled="true">
+        <Title>Set Contract Date Targets</Title>
+        <Description>Create date targets for the contract expiry date and the contract review date.</Description>
+        <Definition>{"expression":"data['contract_expiry_date']","date_target_key":"contract_expiry_date","date_targets":[{"key":"contract_review_date","expression":"data['contract_review_date']"}],"next_step_ids":["step-13"]}</Definition>
+      </Step>
+      <Step id="step-13" type="human_task" position="12" isEnabled="true">
+        <Title>Archive and Closure</Title>
+        <Description>Procurement Team records the archive location, closure summary, final status, and lessons learned.</Description>
+        <Definition>{"form_id":"form-closure","assigned_group_id":"group-procurement","description":"Archive the executed contract and record the final status, archive location, closure summary, and lessons learned.","next_step_ids":["step-14"]}</Definition>
+      </Step>
+      <Step id="step-14" type="email" position="13" isEnabled="true">
+        <Title>Notify Contract Closure</Title>
+        <Description>Email the contract contact with the executed contract and archive details.</Description>
+        <Definition>{"to":"$input.contact_email","subject":"Contract Executed — $input.contract_title","body":"Hello $input.contract_owner,\n\nContract: $input.contract_title\nCounterparty: $input.counterparty_name\nContract value: $input.contract_value\nSignature date: $input.signature_date\nFinal status: $input.final_status\nArchive location: $input.archive_location\n\nClosure summary:\n$input.closure_summary\n\nThank you,\nProcurement Team","next_step_ids":[]}</Definition>
+      </Step>
+      <Step id="step-15" type="email" position="14" isEnabled="true">
+        <Title>Notify Contract Rejected</Title>
+        <Description>Email the contract contact with the rejection or stopped-review decision and notes.</Description>
+        <Definition>{"to":"$input.contact_email","subject":"Contract Review Stopped — $input.contract_title","body":"Hello $input.contract_owner,\n\nContract: $input.contract_title\nCounterparty: $input.counterparty_name\nStatus: Review stopped or rejected\n\nProcurement notes:\n$input.procurement_notes\n\nLegal notes:\n$input.legal_notes\n\nApproval notes:\n$input.approval_notes\n\nSignature notes:\n$input.signature_notes\n\nPlease contact the Procurement Team if you want to revise and resubmit the request.\n\nThank you,\nProcurement Team","next_step_ids":[]}</Definition>
+      </Step>
+    </Steps>
+    <Schedules />
+  </Workflow>
+  <Forms>
+    <Form id="form-intake" name="Contract Request Form" isPublished="true" environment="test">
+      <Description>Entry form for a contract request: counterparty, contract type, owner, value, dates, risk, summary, and contact email.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "intake_heading": {"name": "intake_heading", "type": "info", "title": "Contract Intake", "required": false, "content": "Submit a contract request for procurement and legal review. Legal approval starts the bounded rework loop, value-based approval routing, signature execution, and archive steps.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": true, "column": 0, "data_size": "medium", "description": "Short name used in tasks and notifications."},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": true, "column": 1, "data_size": "medium", "description": "Legal name of the vendor, customer, or partner."},
+          "contract_type": {"name": "contract_type", "type": "select", "title": "Contract Type", "required": true, "column": 0, "data_size": "medium", "options": ["Software License", "Professional Services", "Goods Supply", "Facilities", "Consulting", "Other"]},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": true, "column": 1, "data_size": "medium", "description": "Internal owner accountable for the contract."},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": true, "column": 0, "data_size": "small", "description": "Total contract value in USD."},
+          "risk_level": {"name": "risk_level", "type": "select", "title": "Risk Level", "required": true, "column": 1, "data_size": "small", "options": ["Low", "Medium", "High"]},
+          "contract_effective_date": {"name": "contract_effective_date", "type": "date-time", "title": "Effective Date", "required": true, "column": 0, "data_size": "medium"},
+          "contract_expiry_date": {"name": "contract_expiry_date", "type": "date-time", "title": "Expiry Date", "required": true, "column": 1, "data_size": "medium", "description": "Creates the contract_expiry_date date target."},
+          "contract_review_date": {"name": "contract_review_date", "type": "date-time", "title": "Review Date", "required": true, "column": 0, "data_size": "medium", "description": "Creates the contract_review_date renewal or review date target."},
+          "contact_email": {"name": "contact_email", "type": "email", "title": "Contact Email", "required": true, "column": 1, "data_size": "medium", "description": "Contract status and decision notifications go to this address."},
+          "contract_summary": {"name": "contract_summary", "type": "textarea", "title": "Contract Summary", "required": true, "column": 0, "data_size": "long", "description": "Scope, deliverables, commercial terms, and key obligations."},
+          "request_notes": {"name": "request_notes", "type": "textarea", "title": "Request Notes", "required": false, "column": 1, "data_size": "long"}
+        },
+        "required": ["contract_title", "counterparty_name", "contract_type", "contract_owner", "contract_value", "risk_level", "contract_effective_date", "contract_expiry_date", "contract_review_date", "contact_email", "contract_summary"]
+      }</Schema>
+    </Form>
+    <Form id="form-procurement-review" name="Procurement Intake Review Form" isPublished="true" environment="test">
+      <Description>Procurement review form to proceed to legal review or reject the contract request.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "procurement_heading": {"name": "procurement_heading", "type": "info", "title": "Procurement Intake Review", "required": false, "content": "Check the request for completeness, commercial fit, and counterparty details. Proceed to legal review or reject the request.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_type": {"name": "contract_type", "type": "string", "title": "Contract Type", "required": false, "column": 0, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 1, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 0, "data_size": "small"},
+          "risk_level": {"name": "risk_level", "type": "string", "title": "Risk Level", "required": false, "column": 1, "data_size": "small"},
+          "contract_effective_date": {"name": "contract_effective_date", "type": "string", "title": "Effective Date", "required": false, "column": 0, "data_size": "medium"},
+          "contract_expiry_date": {"name": "contract_expiry_date", "type": "string", "title": "Expiry Date", "required": false, "column": 1, "data_size": "medium"},
+          "contract_review_date": {"name": "contract_review_date", "type": "string", "title": "Review Date", "required": false, "column": 0, "data_size": "medium"},
+          "contact_email": {"name": "contact_email", "type": "string", "title": "Contact Email", "required": false, "column": 1, "data_size": "medium"},
+          "contract_summary": {"name": "contract_summary", "type": "textarea", "title": "Contract Summary", "required": false, "column": 0, "data_size": "long"},
+          "request_notes": {"name": "request_notes", "type": "textarea", "title": "Request Notes", "required": false, "column": 1, "data_size": "long"},
+          "procurement_decision": {"name": "procurement_decision", "type": "select", "title": "Procurement Decision", "required": true, "column": 0, "data_size": "medium", "options": ["Proceed", "Reject"]},
+          "procurement_notes": {"name": "procurement_notes", "type": "textarea", "title": "Procurement Notes", "required": false, "column": 1, "data_size": "long"}
+        },
+        "required": ["procurement_decision"]
+      }</Schema>
+    </Form>
+    <Form id="form-legal-review" name="Legal Review Form" isPublished="true" environment="test">
+      <Description>Legal review form with approve, rework request, or reject decision and legal notes.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "legal_heading": {"name": "legal_heading", "type": "info", "title": "Legal Review", "required": false, "content": "Review contract terms, liability, compliance, and risk. Rework returns the contract through the bounded two-cycle loop; approve sends it to value-based approval routing.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_type": {"name": "contract_type", "type": "string", "title": "Contract Type", "required": false, "column": 0, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 1, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 0, "data_size": "small"},
+          "risk_level": {"name": "risk_level", "type": "string", "title": "Risk Level", "required": false, "column": 1, "data_size": "small"},
+          "contract_effective_date": {"name": "contract_effective_date", "type": "string", "title": "Effective Date", "required": false, "column": 0, "data_size": "medium"},
+          "contract_expiry_date": {"name": "contract_expiry_date", "type": "string", "title": "Expiry Date", "required": false, "column": 1, "data_size": "medium"},
+          "contract_review_date": {"name": "contract_review_date", "type": "string", "title": "Review Date", "required": false, "column": 0, "data_size": "medium"},
+          "contact_email": {"name": "contact_email", "type": "string", "title": "Contact Email", "required": false, "column": 1, "data_size": "medium"},
+          "contract_summary": {"name": "contract_summary", "type": "textarea", "title": "Contract Summary", "required": false, "column": 0, "data_size": "long"},
+          "request_notes": {"name": "request_notes", "type": "textarea", "title": "Request Notes", "required": false, "column": 1, "data_size": "long"},
+          "procurement_decision": {"name": "procurement_decision", "type": "string", "title": "Procurement Decision", "required": false, "column": 0, "data_size": "medium"},
+          "procurement_notes": {"name": "procurement_notes", "type": "textarea", "title": "Procurement Notes", "required": false, "column": 1, "data_size": "long"},
+          "legal_decision": {"name": "legal_decision", "type": "select", "title": "Legal Decision", "required": true, "column": 0, "data_size": "medium", "options": ["Approved", "Rework Required", "Rejected"]},
+          "legal_notes": {"name": "legal_notes", "type": "textarea", "title": "Legal Notes", "required": true, "column": 1, "data_size": "long"}
+        },
+        "required": ["legal_decision", "legal_notes"]
+      }</Schema>
+    </Form>
+    <Form id="form-rework" name="Contract Rework Request Form" isPublished="true" environment="test">
+      <Description>Rework task form to record requested contract changes and resubmit for legal review.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "rework_heading": {"name": "rework_heading", "type": "info", "title": "Contract Rework", "required": false, "content": "Record the contract changes requested by Legal. After this task, the workflow returns to Legal Review. The loop stops after two rework cycles.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 0, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 1, "data_size": "small"},
+          "legal_decision": {"name": "legal_decision", "type": "string", "title": "Legal Decision", "required": false, "column": 0, "data_size": "medium"},
+          "legal_notes": {"name": "legal_notes", "type": "textarea", "title": "Legal Notes", "required": false, "column": 1, "data_size": "long"},
+          "rework_summary": {"name": "rework_summary", "type": "textarea", "title": "Rework Summary", "required": true, "column": 0, "data_size": "long", "description": "Changes made in response to the legal review."},
+          "revised_terms_summary": {"name": "revised_terms_summary", "type": "textarea", "title": "Revised Terms Summary", "required": false, "column": 1, "data_size": "long"},
+          "rework_completion_notes": {"name": "rework_completion_notes", "type": "textarea", "title": "Completion Notes", "required": false, "column": 0, "data_size": "long"}
+        },
+        "required": ["rework_summary"]
+      }</Schema>
+    </Form>
+    <Form id="form-approval" name="Contract Approval Form" isPublished="true" environment="test">
+      <Description>Shared approval form for finance review, executive sponsors, and contract approvers.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "approval_heading": {"name": "approval_heading", "type": "info", "title": "Contract Approval", "required": false, "content": "Review the contract request and approve or reject it. A rejected contract stops and sends the rejection notification to the contact email.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_type": {"name": "contract_type", "type": "string", "title": "Contract Type", "required": false, "column": 0, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 1, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 0, "data_size": "small"},
+          "risk_level": {"name": "risk_level", "type": "string", "title": "Risk Level", "required": false, "column": 1, "data_size": "small"},
+          "contract_effective_date": {"name": "contract_effective_date", "type": "string", "title": "Effective Date", "required": false, "column": 0, "data_size": "medium"},
+          "contract_expiry_date": {"name": "contract_expiry_date", "type": "string", "title": "Expiry Date", "required": false, "column": 1, "data_size": "medium"},
+          "contract_review_date": {"name": "contract_review_date", "type": "string", "title": "Review Date", "required": false, "column": 0, "data_size": "medium"},
+          "contact_email": {"name": "contact_email", "type": "string", "title": "Contact Email", "required": false, "column": 1, "data_size": "medium"},
+          "contract_summary": {"name": "contract_summary", "type": "textarea", "title": "Contract Summary", "required": false, "column": 0, "data_size": "long"},
+          "procurement_decision": {"name": "procurement_decision", "type": "string", "title": "Procurement Decision", "required": false, "column": 1, "data_size": "medium"},
+          "procurement_notes": {"name": "procurement_notes", "type": "textarea", "title": "Procurement Notes", "required": false, "column": 0, "data_size": "long"},
+          "legal_decision": {"name": "legal_decision", "type": "string", "title": "Legal Decision", "required": false, "column": 1, "data_size": "medium"},
+          "legal_notes": {"name": "legal_notes", "type": "textarea", "title": "Legal Notes", "required": false, "column": 0, "data_size": "long"},
+          "rework_summary": {"name": "rework_summary", "type": "textarea", "title": "Rework Summary", "required": false, "column": 1, "data_size": "long"},
+          "approval_decision": {"name": "approval_decision", "type": "select", "title": "Approval Decision", "required": true, "column": 0, "data_size": "medium", "options": ["Approved", "Rejected"]},
+          "approval_notes": {"name": "approval_notes", "type": "textarea", "title": "Approval Notes", "required": false, "column": 1, "data_size": "long"}
+        },
+        "required": ["approval_decision"]
+      }</Schema>
+    </Form>
+    <Form id="form-signature" name="Contract Signature Form" isPublished="true" environment="test">
+      <Description>Signature execution form for recording the signature outcome and date.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "signature_heading": {"name": "signature_heading", "type": "info", "title": "Signature Execution", "required": false, "content": "Record whether the contract was signed. Signed contracts create date targets and move to archive; declined contracts send the rejection notification.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 0, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 1, "data_size": "small"},
+          "contact_email": {"name": "contact_email", "type": "string", "title": "Contact Email", "required": false, "column": 0, "data_size": "medium"},
+          "procurement_notes": {"name": "procurement_notes", "type": "textarea", "title": "Procurement Notes", "required": false, "column": 1, "data_size": "long"},
+          "legal_notes": {"name": "legal_notes", "type": "textarea", "title": "Legal Notes", "required": false, "column": 0, "data_size": "long"},
+          "approval_notes": {"name": "approval_notes", "type": "textarea", "title": "Approval Notes", "required": false, "column": 1, "data_size": "long"},
+          "signature_status": {"name": "signature_status", "type": "select", "title": "Signature Status", "required": true, "column": 0, "data_size": "medium", "options": ["Signed", "Pending Counterparty", "Declined"]},
+          "signature_date": {"name": "signature_date", "type": "date-time", "title": "Signature Date", "required": true, "column": 1, "data_size": "medium"},
+          "signature_notes": {"name": "signature_notes", "type": "textarea", "title": "Signature Notes", "required": false, "column": 0, "data_size": "long"}
+        },
+        "required": ["signature_status", "signature_date"]
+      }</Schema>
+    </Form>
+    <Form id="form-closure" name="Contract Archive and Closure Form" isPublished="true" environment="test">
+      <Description>Archive and closure form for the executed contract.</Description>
+      <Schema>{
+        "type": "object",
+        "columns": 2,
+        "properties": {
+          "closure_heading": {"name": "closure_heading", "type": "info", "title": "Contract Archive and Closure", "required": false, "content": "Record the archive location, final status, archive date, closure summary, and lessons learned. The closure notification is sent after this form is submitted.", "text_align": "left"},
+          "contract_title": {"name": "contract_title", "type": "string", "title": "Contract Title", "required": false, "column": 0, "data_size": "medium"},
+          "counterparty_name": {"name": "counterparty_name", "type": "string", "title": "Counterparty", "required": false, "column": 1, "data_size": "medium"},
+          "contract_owner": {"name": "contract_owner", "type": "string", "title": "Contract Owner", "required": false, "column": 0, "data_size": "medium"},
+          "contract_value": {"name": "contract_value", "type": "currency", "currency": "USD", "title": "Contract Value", "required": false, "column": 1, "data_size": "small"},
+          "contact_email": {"name": "contact_email", "type": "string", "title": "Contact Email", "required": false, "column": 0, "data_size": "medium"},
+          "signature_date": {"name": "signature_date", "type": "string", "title": "Signature Date", "required": false, "column": 1, "data_size": "medium"},
+          "signature_notes": {"name": "signature_notes", "type": "textarea", "title": "Signature Notes", "required": false, "column": 0, "data_size": "long"},
+          "closure_summary": {"name": "closure_summary", "type": "textarea", "title": "Closure Summary", "required": true, "column": 1, "data_size": "long"},
+          "final_status": {"name": "final_status", "type": "select", "title": "Final Status", "required": true, "column": 0, "data_size": "medium", "options": ["Executed", "Terminated"]},
+          "archive_location": {"name": "archive_location", "type": "string", "title": "Archive Location", "required": true, "column": 1, "data_size": "medium"},
+          "archive_date": {"name": "archive_date", "type": "date-time", "title": "Archive Date", "required": true, "column": 0, "data_size": "medium"},
+          "lessons_learned": {"name": "lessons_learned", "type": "textarea", "title": "Lessons Learned", "required": false, "column": 1, "data_size": "long"}
+        },
+        "required": ["closure_summary", "final_status", "archive_location", "archive_date"]
+      }</Schema>
+    </Form>
+  </Forms>
+  <Groups>
+    <Group id="group-legal" name="Legal Review Team" groupType="internal" isActive="true">
+      <Description>Legal reviewers who assess contract terms, risk, and compliance obligations.</Description>
+    </Group>
+    <Group id="group-approvers" name="Contract Approvers" groupType="internal" isActive="true">
+      <Description>Business approvers for contracts below the finance review threshold and owners of signature execution.</Description>
+    </Group>
+    <Group id="group-procurement" name="Procurement Team" groupType="internal" isActive="true">
+      <Description>Procurement reviewers who handle intake, rework coordination, and contract archive.</Description>
+    </Group>
+    <Group id="group-sponsors" name="Executive Sponsors" groupType="internal" isActive="true">
+      <Description>Executive sponsors who approve high-value contract commitments.</Description>
+    </Group>
+    <Group id="group-finance" name="Finance Review Team" groupType="internal" isActive="true">
+      <Description>Finance reviewers who validate contract value, budget impact, and payment terms.</Description>
+    </Group>
+  </Groups>
+</WorkflowPackage>

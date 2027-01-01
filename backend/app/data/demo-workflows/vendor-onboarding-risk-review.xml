@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WorkflowPackage version="1.0" exportedAt="2027-01-01T00:00:00Z" sourceSystem="PythonWorkflow">
+  <Metadata>
+    <Name>Vendor Onboarding and Risk Review</Name>
+    <Description>Production-ready vendor onboarding workflow: procurement intake, vendor risk assessment, security and legal approvals for high-risk vendors, finance approval for large contracts, contract finalization, renewal and review date targets, vendor activation with bounded verification rework, activation notification, and decline notification.</Description>
+    <Author>PythonWorkflow Business Operations Packages</Author>
+  </Metadata>
+  <Workflow name="Vendor Onboarding and Risk Review" isPublished="false" environment="test" isActive="true" version="1">
+    <Portal icon="🏢" order="9" visible="true" />
+    <Config>
+      <StartStepIds>step-1</StartStepIds>
+    </Config>
+    <EntryForm refId="form-intake" />
+    <Steps>
+      <Step id="step-1" type="form" position="0" isEnabled="true">
+        <Title>Submit Vendor Request</Title>
+        <Description>Entry form: capture the vendor request, contacts, contract value, dates, data access, and business justification.</Description>
+        <Definition>{"form_id":"form-intake","next_step_ids":["step-2"]}</Definition>
+      </Step>
+      <Step id="step-2" type="human_task" position="1" isEnabled="true">
+        <Title>Procurement Intake Review</Title>
+        <Description>Procurement validates the request, confirms the contract owner, and accepts or declines the request.</Description>
+        <Definition>{"form_id":"form-procurement-review","assigned_group_id":"group-procurement","description":"Review the vendor request. Confirm the business need and contract owner, then proceed to risk assessment or decline the request.","next_step_ids":["step-3"]}</Definition>
+      </Step>
+      <Step id="step-3" type="condition" position="2" isEnabled="true">
+        <Title>Procurement Decision</Title>
+        <Description>Declined requests go to the decline notification; accepted requests go to risk assessment.</Description>
+        <Definition>{"routes":[{"expression":"data['intake_decision'] == 'Decline'","target_step_id":"step-16"}],"default_target_step_id":"step-4"}</Definition>
+      </Step>
+      <Step id="step-4" type="human_task" position="3" isEnabled="true">
+        <Title>Vendor Risk Assessment</Title>
+        <Description>Vendor Risk Team assigns the vendor risk tier and records risk findings.</Description>
+        <Definition>{"form_id":"form-risk","assigned_group_id":"group-vendor-risk","description":"Assess the vendor risk level, data access, and contract value. Record the risk tier and a mitigation plan for high-risk vendors.","next_step_ids":["step-5"]}</Definition>
+      </Step>
+      <Step id="step-5" type="condition" position="4" isEnabled="true">
+        <Title>High-Risk Review Required?</Title>
+        <Description>High-risk vendors need security and legal review before finance checks.</Description>
+        <Definition>{"routes":[{"expression":"data['risk_tier'] == 'High'","target_step_id":"step-6"}],"default_target_step_id":"step-8"}</Definition>
+      </Step>
+      <Step id="step-6" type="approval" position="5" isEnabled="true">
+        <Title>Security Review</Title>
+        <Description>Information Security Reviewers review data access and security controls.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-security","description":"Review the vendor's data access and security safeguards. Approve to send the request to legal review, or reject to stop the request.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-7"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-16"}],"default_target_step_id":"step-16"}</Definition>
+      </Step>
+      <Step id="step-7" type="approval" position="6" isEnabled="true">
+        <Title>Legal Review</Title>
+        <Description>Legal Review Team reviews contract and compliance terms for high-risk vendors.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-legal","description":"Review contract terms, compliance obligations, and data protection requirements. Approve to continue, or reject to stop the request.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-8"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-16"}],"default_target_step_id":"step-16"}</Definition>
+      </Step>
+      <Step id="step-8" type="condition" position="7" isEnabled="true">
+        <Title>Finance Approval Required?</Title>
+        <Description>Contracts at or above USD 50,000 need finance approval.</Description>
+        <Definition>{"routes":[{"expression":"data['contract_value'] &gt;= 50000","target_step_id":"step-9"}],"default_target_step_id":"step-10"}</Definition>
+      </Step>
+      <Step id="step-9" type="approval" position="8" isEnabled="true">
+        <Title>Finance Review</Title>
+        <Description>Finance Review Team validates the contract value and budget.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-finance","description":"Review the contract value, budget, and payment terms. Approve to finalize the contract, or reject to stop the request.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-10"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-16"}],"default_target_step_id":"step-16"}</Definition>
+      </Step>
+      <Step id="step-10" type="human_task" position="9" isEnabled="true">
+        <Title>Contract Finalization</Title>
+        <Description>Procurement records the contract reference, payment terms, renewal date, and review date.</Description>
+        <Definition>{"form_id":"form-contract","assigned_group_id":"group-procurement","description":"Finalize the contract details, payment terms, contract end date, and next vendor review date.","next_step_ids":["step-11"]}</Definition>
+      </Step>
+      <Step id="step-11" type="calculation" position="10" isEnabled="true">
+        <Title>Set Vendor Date Targets</Title>
+        <Description>Create contract renewal and vendor review date targets.</Description>
+        <Definition>{"expression":"data['contract_end_date']","date_target_key":"contract_renewal_date","date_targets":[{"key":"vendor_review_date","expression":"data['next_review_date']"}],"next_step_ids":["step-12"]}</Definition>
+      </Step>
+      <Step id="step-12" type="human_task" position="11" isEnabled="true">
+        <Title>Activate Vendor</Title>
+        <Description>Procurement activates the vendor and records access and activation details.</Description>
+        <Definition>{"form_id":"form-activation","assigned_group_id":"group-procurement","description":"Activate the vendor, grant portal access if needed, and record activation date and notes.","next_step_ids":["step-13"]}</Definition>
+      </Step>
+      <Step id="step-13" type="human_task" position="12" isEnabled="true">
+        <Title>Verify Vendor Activation</Title>
+        <Description>Vendor Risk Team verifies the activation and can request bounded rework.</Description>
+        <Definition>{"form_id":"form-verification","assigned_group_id":"group-vendor-risk","description":"Verify the vendor activation records and access. Mark Verified to send the activation notice, or Rework Required to return to activation. The rework loop is bounded to two traversals.","next_step_ids":["step-14"]}</Definition>
+      </Step>
+      <Step id="step-14" type="condition" position="13" isEnabled="true">
+        <Title>Activation Verification Decision</Title>
+        <Description>Rework requests return to activation with a bounded limit; verified activations send the activation notice.</Description>
+        <Definition>{"routes":[{"expression":"data['verification_outcome'] == 'Rework Required'","target_step_id":"step-12","max_traversals":2}],"default_target_step_id":"step-15"}</Definition>
+      </Step>
+      <Step id="step-15" type="email" position="14" isEnabled="true">
+        <Title>Notify Vendor Activated</Title>
+        <Description>Email the requester and vendor contact with activation details.</Description>
+        <Definition>{"to":"$input.requester_email","cc":"$input.vendor_contact_email","subject":"Vendor Activated — $input.vendor_name","body":"Hello $input.requester_name,\n\nVendor: $input.vendor_name\nContract reference: $input.contract_reference\nContract end date: $input.contract_end_date\nNext review date: $input.next_review_date\n\nActivation notes:\n$input.activation_notes\n\nVerification notes:\n$input.verification_notes\n\nThe vendor is now active. Renewal and review dates are tracked in the calendar.\n\nThank you,\nProcurement Team","next_step_ids":[]}</Definition>
+      </Step>
+      <Step id="step-16" type="email" position="15" isEnabled="true">
+        <Title>Notify Vendor Declined</Title>
+        <Description>Email the requester and vendor contact that the vendor request was declined.</Description>
+        <Definition>{"to":"$input.requester_email","cc":"$input.vendor_contact_email","subject":"Vendor Request Declined — $input.vendor_name","body":"Hello $input.requester_name,\n\nVendor: $input.vendor_name\nStatus: Declined\n\nProcurement notes:\n$input.procurement_notes\n\nApproval notes:\n$input.approval_notes\n\nPlease contact Procurement if you want to revise and resubmit the request.\n\nThank you,\nProcurement Team","next_step_ids":[]}</Definition>
+      </Step>
+    </Steps>
+    <Schedules />
+  </Workflow>
+  <Forms>
+    <Form id="form-intake" name="Vendor Request Form" isPublished="true" environment="test">
+      <Description>Entry form for a new vendor request: requester, vendor contact, service category, contract value, dates, and data access.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"intake_heading":{"name":"intake_heading","type":"info","title":"Vendor Onboarding Request","required":false,"content":"Submit a vendor request for procurement review. Procurement checks the business need, evaluates vendor risk, and routes the request through security, legal, and finance approvals when required.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":true,"column":0,"data_size":"medium","description":"Legal name of the vendor."},"requester_name":{"name":"requester_name","type":"string","title":"Requester Name","required":true,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"email","title":"Requester Email","required":true,"column":0,"data_size":"medium","description":"Vendor status and decision notifications go to this address."},"department":{"name":"department","type":"select","title":"Department","required":true,"column":1,"options":["Engineering","Finance","HR","IT","Legal","Operations","Procurement","Product","Sales","Other"]},"vendor_contact_name":{"name":"vendor_contact_name","type":"string","title":"Vendor Contact Name","required":true,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"email","title":"Vendor Contact Email","required":true,"column":1,"data_size":"medium","description":"Activation and decline notifications copy this address."},"vendor_website":{"name":"vendor_website","type":"string","title":"Vendor Website","required":false,"column":0,"data_size":"medium"},"service_category":{"name":"service_category","type":"select","title":"Service Category","required":true,"column":1,"options":["Software","Hardware","Consulting","Facilities","Staffing","Other"]},"contract_value":{"name":"contract_value","type":"currency","title":"Estimated Contract Value","required":true,"column":0,"currency":"USD","data_size":"small","description":"Estimated total contract value in USD."},"contract_start_date":{"name":"contract_start_date","type":"date-time","title":"Contract Start Date","required":true,"column":1},"contract_end_date":{"name":"contract_end_date","type":"date-time","title":"Contract End Date","required":true,"column":0,"description":"Creates the contract renewal date target."},"data_access":{"name":"data_access","type":"select","title":"Vendor Data Access","required":true,"column":1,"options":["No","Limited","Sensitive"]},"security_notes":{"name":"security_notes","type":"textarea","title":"Data Access Notes","required":false,"column":0,"data_size":"long","visible_if":{"field":"data_access","operator":"not_equals","value":"No"},"required_if":{"field":"data_access","operator":"not_equals","value":"No"},"description":"Describe the data the vendor will access and the safeguards in place."},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":true,"column":1,"data_size":"long"}},"required":["vendor_name","requester_name","requester_email","department","vendor_contact_name","vendor_contact_email","service_category","contract_value","contract_start_date","contract_end_date","data_access","business_justification"]}</Schema>
+    </Form>
+    <Form id="form-procurement-review" name="Procurement Review Form" isPublished="true" environment="test">
+      <Description>Procurement validates the vendor request, confirms ownership, and accepts or declines it.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"review_heading":{"name":"review_heading","type":"info","title":"Procurement Intake Review","required":false,"content":"Validate the vendor request, confirm the business need, record the contract owner, and accept or decline the request. Declined requests stop here and send a notification to the requester.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"string","title":"Vendor Contact Email","required":false,"column":1,"data_size":"medium"},"department":{"name":"department","type":"string","title":"Department","required":false,"column":0,"data_size":"medium"},"service_category":{"name":"service_category","type":"string","title":"Service Category","required":false,"column":1,"data_size":"medium"},"contract_value":{"name":"contract_value","type":"currency","title":"Contract Value","required":false,"column":0,"currency":"USD","data_size":"small"},"contract_owner":{"name":"contract_owner","type":"string","title":"Contract Owner","required":true,"column":1,"data_size":"medium"},"intake_decision":{"name":"intake_decision","type":"select","title":"Intake Decision","required":true,"column":0,"options":["Proceed","Decline"]},"procurement_notes":{"name":"procurement_notes","type":"textarea","title":"Procurement Review Notes","required":false,"column":1,"data_size":"long"}},"required":["contract_owner","intake_decision"]}</Schema>
+    </Form>
+    <Form id="form-risk" name="Vendor Risk Assessment Form" isPublished="true" environment="test">
+      <Description>Risk team records the vendor risk tier, risk findings, and review notes.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"risk_heading":{"name":"risk_heading","type":"info","title":"Vendor Risk Assessment","required":false,"content":"Assess the vendor risk level. High-risk vendors require security and legal review. Record the risk tier and supporting notes.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"service_category":{"name":"service_category","type":"string","title":"Service Category","required":false,"column":1,"data_size":"medium"},"data_access":{"name":"data_access","type":"string","title":"Data Access","required":false,"column":0,"data_size":"medium"},"contract_value":{"name":"contract_value","type":"currency","title":"Contract Value","required":false,"column":1,"currency":"USD","data_size":"small"},"risk_tier":{"name":"risk_tier","type":"select","title":"Vendor Risk Tier","required":true,"column":0,"options":["Low","Medium","High"]},"risk_notes":{"name":"risk_notes","type":"textarea","title":"Risk Assessment Notes","required":true,"column":1,"data_size":"long"},"high_risk_notes":{"name":"high_risk_notes","type":"textarea","title":"High-Risk Mitigation Plan","required":false,"column":0,"data_size":"long","visible_if":{"field":"risk_tier","operator":"equals","value":"High"},"required_if":{"field":"risk_tier","operator":"equals","value":"High"}}},"required":["risk_tier","risk_notes"]}</Schema>
+    </Form>
+    <Form id="form-approval" name="Vendor Approval Form" isPublished="true" environment="test">
+      <Description>Shared approval form for security, legal, and finance vendor decisions.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"approval_heading":{"name":"approval_heading","type":"info","title":"Vendor Approval","required":false,"content":"Review the vendor request for your area. Approve to continue the onboarding process, or reject to stop the request and notify the requester.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"string","title":"Vendor Contact Email","required":false,"column":1,"data_size":"medium"},"department":{"name":"department","type":"string","title":"Department","required":false,"column":0,"data_size":"medium"},"service_category":{"name":"service_category","type":"string","title":"Service Category","required":false,"column":1,"data_size":"medium"},"contract_value":{"name":"contract_value","type":"currency","title":"Contract Value","required":false,"column":0,"currency":"USD","data_size":"small"},"risk_tier":{"name":"risk_tier","type":"string","title":"Vendor Risk Tier","required":false,"column":1,"data_size":"medium"},"approval_decision":{"name":"approval_decision","type":"select","title":"Decision","required":true,"column":0,"options":["approved","rejected"]},"approval_notes":{"name":"approval_notes","type":"textarea","title":"Approval Notes / Rationale","required":false,"column":1,"data_size":"long"}},"required":["approval_decision"]}</Schema>
+    </Form>
+    <Form id="form-contract" name="Contract Finalization Form" isPublished="true" environment="test">
+      <Description>Procurement records contract details, payment terms, renewal date, and next vendor review date.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"contract_heading":{"name":"contract_heading","type":"info","title":"Contract Finalization","required":false,"content":"Record the contract reference, payment terms, contract dates, and the next vendor review date. The workflow creates date targets for renewal and review.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"string","title":"Vendor Contact Email","required":false,"column":1,"data_size":"medium"},"contract_value":{"name":"contract_value","type":"currency","title":"Final Contract Value","required":false,"column":0,"currency":"USD","data_size":"small"},"contract_reference":{"name":"contract_reference","type":"string","title":"Contract Reference","required":true,"column":1,"data_size":"medium"},"contract_end_date":{"name":"contract_end_date","type":"date-time","title":"Contract End Date","required":true,"column":1,"description":"Creates the contract renewal date target."},"next_review_date":{"name":"next_review_date","type":"date-time","title":"Next Vendor Review Date","required":true,"column":0,"description":"Creates the vendor review date target."},"payment_terms":{"name":"payment_terms","type":"select","title":"Payment Terms","required":true,"column":1,"options":["Net 30","Net 45","Net 60","Annual Prepay"]},"contract_summary":{"name":"contract_summary","type":"textarea","title":"Contract Summary","required":true,"column":0,"data_size":"long"}},"required":["contract_reference","contract_end_date","next_review_date","payment_terms","contract_summary"]}</Schema>
+    </Form>
+    <Form id="form-activation" name="Vendor Activation Form" isPublished="true" environment="test">
+      <Description>Procurement records vendor activation details, access status, and activation notes.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"activation_heading":{"name":"activation_heading","type":"info","title":"Vendor Activation","required":false,"content":"Record the activation details for the approved vendor. Vendor Risk will verify the activation before the final notification is sent.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"string","title":"Vendor Contact Email","required":false,"column":1,"data_size":"medium"},"contract_reference":{"name":"contract_reference","type":"string","title":"Contract Reference","required":false,"column":0,"data_size":"medium"},"activated_by":{"name":"activated_by","type":"string","title":"Activated By","required":true,"column":1,"data_size":"medium"},"activation_date":{"name":"activation_date","type":"date-time","title":"Activation Date","required":true,"column":0},"portal_access_granted":{"name":"portal_access_granted","type":"select","title":"Vendor Portal Access","required":true,"column":1,"options":["Yes","No","Not Applicable"]},"activation_notes":{"name":"activation_notes","type":"textarea","title":"Activation Notes","required":true,"column":0,"data_size":"long"}},"required":["activated_by","activation_date","portal_access_granted","activation_notes"]}</Schema>
+    </Form>
+    <Form id="form-verification" name="Vendor Activation Verification Form" isPublished="true" environment="test">
+      <Description>Risk team verifies the vendor activation and can request one bounded rework cycle.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"verification_heading":{"name":"verification_heading","type":"info","title":"Verify Vendor Activation","required":false,"content":"Check that the vendor is activated correctly and all required records are complete. Select Verified to finish, or Rework Required to send the activation back for correction. The rework loop is bounded.","text_align":"left"},"vendor_name":{"name":"vendor_name","type":"string","title":"Vendor Name","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"string","title":"Requester Email","required":false,"column":0,"data_size":"medium"},"vendor_contact_email":{"name":"vendor_contact_email","type":"string","title":"Vendor Contact Email","required":false,"column":1,"data_size":"medium"},"contract_reference":{"name":"contract_reference","type":"string","title":"Contract Reference","required":false,"column":0,"data_size":"medium"},"activation_notes":{"name":"activation_notes","type":"textarea","title":"Activation Notes","required":false,"column":1,"data_size":"long"},"verification_outcome":{"name":"verification_outcome","type":"select","title":"Verification Decision","required":true,"column":0,"options":["Verified","Rework Required"]},"verification_notes":{"name":"verification_notes","type":"textarea","title":"Verification Notes","required":true,"column":1,"data_size":"long"}},"required":["verification_outcome","verification_notes"]}</Schema>
+    </Form>
+  </Forms>
+  <Groups>
+    <Group id="group-procurement" name="Procurement Team" groupType="internal" isActive="true">
+      <Description>Owns vendor intake, contract finalization, and activation.</Description>
+    </Group>
+    <Group id="group-vendor-risk" name="Vendor Risk Team" groupType="internal" isActive="true">
+      <Description>Assesses vendor risk and verifies activation.</Description>
+    </Group>
+    <Group id="group-security" name="Information Security Reviewers" groupType="internal" isActive="true">
+      <Description>Reviews security and data access for high-risk vendors.</Description>
+    </Group>
+    <Group id="group-legal" name="Legal Review Team" groupType="internal" isActive="true">
+      <Description>Reviews contract, compliance, and data protection terms.</Description>
+    </Group>
+    <Group id="group-finance" name="Finance Review Team" groupType="internal" isActive="true">
+      <Description>Validates contract value and budget for vendor spend.</Description>
+    </Group>
+  </Groups>
+</WorkflowPackage>

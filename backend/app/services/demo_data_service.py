@@ -214,6 +214,142 @@ GROUPS = [
             "closure_hours": {"default": 40, "1": 16},
         },
     },
+    {
+        "name": "Procurement Team",
+        "description": "Owns vendor, contract, and purchase request intake and purchase orders.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Vendor Risk Team",
+        "description": "Assesses vendor risk and verifies vendor activation.",
+        "ola_targets": {
+            "pickup_hours": {"default": 16, "1": 4},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "Information Security Reviewers",
+        "description": "Reviews security and data access risks for vendors and contracts.",
+        "ola_targets": {
+            "pickup_hours": {"default": 16, "1": 4},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Legal Review Team",
+        "description": "Reviews contract, privacy, and compliance obligations.",
+        "ola_targets": {
+            "pickup_hours": {"default": 16, "1": 4},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "HR Operations Team",
+        "description": "Owns employee lifecycle review, completion, and closure.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "IT Onboarding Team",
+        "description": "Provisions accounts, equipment, and access for new employees.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "IT Offboarding Team",
+        "description": "Removes access and recovers assets for departing employees.",
+        "ola_targets": {
+            "pickup_hours": {"default": 4, "1": 1},
+            "closure_hours": {"default": 24, "1": 8},
+        },
+    },
+    {
+        "name": "Hiring Managers",
+        "description": "Completes onboarding and exit checklists for their team members.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "Identity Access Team",
+        "description": "Reviews access requests and executes access provisioning or removal.",
+        "ola_targets": {
+            "pickup_hours": {"default": 4, "1": 1},
+            "closure_hours": {"default": 24, "1": 8},
+        },
+    },
+    {
+        "name": "Application Owners",
+        "description": "Approves access to their applications and performs periodic access reviews.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Security Reviewers",
+        "description": "Reviews privileged access requests and security exceptions.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 32, "1": 16},
+        },
+    },
+    {
+        "name": "Contract Approvers",
+        "description": "Reviews lower-value contracts and executes signatures.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Privacy Office",
+        "description": "Owns privacy request verification, response preparation, and closure.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Data Search Team",
+        "description": "Searches systems and records for privacy request data.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "IT Records Team",
+        "description": "Applies approved data correction, deletion, or export actions.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Receiving Team",
+        "description": "Receives purchased goods and records receipt condition.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 24, "1": 8},
+        },
+    },
+    {
+        "name": "Accounts Payable Team",
+        "description": "Matches invoices to purchase orders and resolves invoice issues.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
 ]
 
 
