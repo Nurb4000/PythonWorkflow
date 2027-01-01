@@ -3373,6 +3373,20 @@ const en = {
   'escalationRules.colActions': 'Actions',
   'escalationRules.target': 'Target',
   'escalationRules.offsetSuffix': 'min',
+  'commandPalette.title': 'Command palette',
+  'commandPalette.placeholder': 'Jump to a page…',
+  'commandPalette.noResults': 'No matching commands',
+  'commandPalette.open': 'Open command palette (Ctrl+K)',
+  'commandPalette.button': 'Commands',
+  'commandPalette.hint': 'Use ↑ ↓ to move, Enter to open, Esc to close',
+  'commandPalette.groupNavigation': 'Navigation',
+  'commandPalette.search': 'Search',
+  'commandPalette.notifications': 'Notifications',
+  'workflowDesigner.saveShortcut': 'Save workflow (Ctrl+S)',
+  'runMonitor.refresh': 'Refresh',
+  'runMonitor.refreshShortcut': 'Refresh run (R)',
+  'runMonitor.jumpFailureShortcut': 'Jump to first failure (F)',
+  'runMonitor.shortcutsHint': 'Shortcuts: R refresh, F jump to first failure, Ctrl+K command palette',
 } as const
 
 export default en

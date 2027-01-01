@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
+import { useModKeyShortcut } from '../hooks/useShortcuts'
 import { confirmDialog } from '../components/AppDialogs'
 import { StepEditorPanel } from './workflowDesigner/StepEditorPanel'
 import { WorkflowTestingPanel } from './workflowDesigner/WorkflowTestingPanel'
@@ -1373,6 +1374,11 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     }
   }
 
+  // Ctrl/Cmd+S saves the workflow when there are unsaved changes.
+  useModKeyShortcut('s', !readOnly && isDirty && !saving, () => {
+    void handleSave()
+  })
+
   const handleCancel = async () => {
     if (isDirty && !(await confirmDialog(t('workflowDesigner.discardConfirm')))) return
     navigate(`/workflows/${workflowId}`)
@@ -1581,7 +1587,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
               <button className="btn btn-info" onClick={() => setShowTestingPanel(!showTestingPanel)}>
                 {t('workflowDesigner.testingButton')}
               </button>
-              <button className="btn btn-success" onClick={handleSave} disabled={saving || !isDirty}>
+              <button className="btn btn-success" onClick={handleSave} disabled={saving || !isDirty} title={t('workflowDesigner.saveShortcut')}>
                 {saving ? t('workflowDesigner.saving') : t('workflowDesigner.saveWorkflow')}
               </button>
               <button className="btn btn-secondary" onClick={handleCancel}>

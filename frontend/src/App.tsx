@@ -13,6 +13,7 @@ import { SsoCallback } from './components/SsoCallback'
 import { ThemeToggle } from './components/ThemeToggle'
 import { NavDropdown } from './components/NavDropdown'
 import { AppDialogHost } from './components/AppDialogs'
+import { CommandPalette, buildAppCommands } from './components/CommandPalette'
 import { useDialogA11y } from './hooks/useDialogA11y'
 import { LanguageSelector } from './components/LanguageSelector'
 import { I18nProvider, useTranslation } from './i18n'
@@ -348,6 +349,18 @@ const Navbar: React.FC = () => {
           />
         </form>
       )}
+      {user && (
+        <button
+          type="button"
+          className="btn btn-sm btn-secondary nav-palette-button"
+          title={t('commandPalette.open')}
+          aria-label={t('commandPalette.open')}
+          onClick={() => window.dispatchEvent(new Event('pw:open-command-palette'))}
+          style={{ marginRight: '0.5rem' }}
+        >
+          {t('commandPalette.button')} <kbd style={{ marginLeft: '0.25rem' }}>Ctrl K</kbd>
+        </button>
+      )}
       <button
         type="button"
         className="nav-toggle"
@@ -623,6 +636,7 @@ const NotificationBell: React.FC = () => {
 const AppContent: React.FC = () => {
   const { user, isAuthenticated, initializing } = useAuth()
   const { t } = useTranslation()
+  const navigate = useNavigate()
 
   if (initializing) {
     return <div className="loading">{t('common.loading')}</div>
@@ -706,6 +720,12 @@ const AppContent: React.FC = () => {
           <Route path="*" element={<Navigate to={roleDefaultPath(user)} replace />} />
         </Routes>
       </main>
+      {user && (
+        <CommandPalette
+          commands={buildAppCommands(user, t)}
+          onNavigate={(path) => navigate(path)}
+        />
+      )}
     </div>
   )
 }

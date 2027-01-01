@@ -3370,6 +3370,20 @@ const de: Record<string, string> = {
   'escalationRules.colActions': 'Aktionen',
   'escalationRules.target': 'Ziel',
   'escalationRules.offsetSuffix': 'Min.',
+  'commandPalette.title': 'Befehlspalette',
+  'commandPalette.placeholder': 'Zu einer Seite springen…',
+  'commandPalette.noResults': 'Keine passenden Befehle',
+  'commandPalette.open': 'Befehlspalette öffnen (Strg+K)',
+  'commandPalette.button': 'Befehle',
+  'commandPalette.hint': 'Mit ↑ ↓ bewegen, Enter öffnet, Esc schließt',
+  'commandPalette.groupNavigation': 'Navigation',
+  'commandPalette.search': 'Suche',
+  'commandPalette.notifications': 'Benachrichtigungen',
+  'workflowDesigner.saveShortcut': 'Workflow speichern (Strg+S)',
+  'runMonitor.refresh': 'Aktualisieren',
+  'runMonitor.refreshShortcut': 'Lauf aktualisieren (R)',
+  'runMonitor.jumpFailureShortcut': 'Zum ersten Fehler springen (F)',
+  'runMonitor.shortcutsHint': 'Tastenkürzel: R aktualisieren, F zum ersten Fehler, Strg+K Befehlspalette',
 }
 
 export default de

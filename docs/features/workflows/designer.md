@@ -303,6 +303,21 @@ Or view in Admin Dashboard → System Logs.
 
 ---
 
+## Keyboard Shortcuts
+
+| Shortcut | Where | Action |
+|----------|-------|--------|
+| `Ctrl+K` / `Cmd+K` | Any page | Open the command palette to jump to a page |
+| `Ctrl+S` / `Cmd+S` | Workflow Designer | Save the workflow when there are unsaved changes |
+| `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` | Workflow Designer | Undo / redo (outside text fields) |
+| `R` | Run Monitor | Refresh the run details |
+| `F` | Run Monitor | Jump to the first failed step |
+| `Esc` | Dialogs and palette | Close the dialog or palette |
+
+The command palette lists only the pages your roles can open. The **Commands** button in the navbar opens the same palette.
+
+---
+
 ## Best Practices
 
 1. **Name clearly:** `employee_onboarding`, not `workflow_1`

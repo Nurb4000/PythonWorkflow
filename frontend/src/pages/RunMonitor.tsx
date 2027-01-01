@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react'
 import { useDialogA11y } from '../hooks/useDialogA11y'
+import { usePlainKeyShortcut } from '../hooks/useShortcuts'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { runApi, aiApi, dateTargetsApi } from '../services/api'
@@ -60,6 +61,7 @@ export const RunMonitor: React.FC = () => {
   const failedSteps = steps.filter((s: any) => s.status === 'failed')
   const runningSteps = steps.filter((s: any) => s.status === 'running')
   const skippedSteps = steps.filter((s: any) => s.status === 'skipped')
+  const firstFailedStepId = failedSteps[0]?.step_id
 
   // Cancel mutation
   const cancelMutation = useMutation({
@@ -94,6 +96,17 @@ export const RunMonitor: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['run-inspector', runIdNum] })
     queryClient.invalidateQueries({ queryKey: ['admin-runs'] })
   }
+  const refreshRun = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['run-inspector', runIdNum] })
+    queryClient.invalidateQueries({ queryKey: ['run-date-targets', runIdNum] })
+    queryClient.invalidateQueries({ queryKey: ['admin-runs'] })
+  }, [queryClient, runIdNum])
+
+  // Run monitor shortcuts: R refreshes the run, F jumps to the first failure.
+  usePlainKeyShortcut('r', true, refreshRun)
+  usePlainKeyShortcut('f', firstFailedStepId != null && !focusStepId, () => {
+    if (firstFailedStepId != null) navigate(`/runs/${runIdNum}?focus=${firstFailedStepId}`)
+  })
   const pauseMutation = useMutation({
     mutationFn: () => runApi.pause(runIdNum),
     onSuccess: invalidateRun,
@@ -178,9 +191,6 @@ export const RunMonitor: React.FC = () => {
   if (!run) {
     return <div className="error">{t('runMonitor.notFound')}</div>
   }
-
-  // Find first failed step for focus
-  const firstFailedStepId = failedSteps[0]?.step_id
 
   return (
     <div>
@@ -306,10 +316,21 @@ export const RunMonitor: React.FC = () => {
           </Link>
         )}
         {firstFailedStepId && !focusStepId && (
-          <Link to={`/runs/${run.id}?focus=${firstFailedStepId}`} className="btn btn-warning">
+          <Link to={`/runs/${run.id}?focus=${firstFailedStepId}`} className="btn btn-warning" title={t('runMonitor.jumpFailureShortcut')}>
             {t('runMonitor.jumpToFailure')}
           </Link>
         )}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={refreshRun}
+          title={t('runMonitor.refreshShortcut')}
+        >
+          {t('runMonitor.refresh')}
+        </button>
+      </div>
+      <div style={{ fontSize: '0.75rem', color: '#7f8c8d', marginBottom: '1rem' }}>
+        {t('runMonitor.shortcutsHint')}
       </div>
 
       {replayMutation.isError && (
