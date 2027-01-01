@@ -10,6 +10,7 @@ interface ApiToken {
   user_id: number
   name: string
   permissions: string[]
+  workflow_ids: number[]
   is_active: boolean
   is_expired: boolean
   expires_at: string | null
@@ -42,6 +43,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [permissions, setPermissions] = useState<string[]>(['cmdb_read'])
+  const [workflowIdsInput, setWorkflowIdsInput] = useState('')
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
   const dialogRef = useDialogA11y(onClose)
@@ -54,12 +56,24 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
     },
   })
 
+  const parseWorkflowIds = (): number[] => {
+    const parts = workflowIdsInput.split(/[\s,]+/).map((p) => p.trim()).filter(Boolean)
+    const ids: number[] = []
+    for (const part of parts) {
+      const value = Number(part)
+      if (!Number.isInteger(value) || value <= 0) return []
+      ids.push(value)
+    }
+    return Array.from(new Set(ids))
+  }
+
   const createMutation = useMutation({
-    mutationFn: () => authApi.createApiToken(userId, name.trim(), permissions),
+    mutationFn: (scope: number[]) => authApi.createApiToken(userId, name.trim(), permissions, scope),
     onSuccess: (res) => {
       setCreatedToken(res.data.token)
       setName('')
       setPermissions(['cmdb_read'])
+      setWorkflowIdsInput('')
       setFormError('')
       queryClient.invalidateQueries({ queryKey: ['api-tokens', userId] })
     },
@@ -94,7 +108,11 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
       setFormError(t('apiTokens.needPermission'))
       return
     }
-    createMutation.mutate()
+    if (workflowIdsInput.trim() && parseWorkflowIds().length === 0) {
+      setFormError(t('apiTokens.workflowIdsInvalid'))
+      return
+    }
+    createMutation.mutate(parseWorkflowIds())
   }
 
   const tokenStatus = (tok: ApiToken) => {
@@ -130,6 +148,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
               <tr>
                 <th>{t('apiTokens.colName')}</th>
                 <th>{t('apiTokens.colPermissions')}</th>
+                <th>{t('apiTokens.colWorkflows')}</th>
                 <th>{t('apiTokens.colStatus')}</th>
                 <th>{t('apiTokens.colCreated')}</th>
                 <th>{t('apiTokens.colExpires')}</th>
@@ -146,6 +165,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
                       <span key={p} className="badge badge-secondary" style={{ marginRight: '0.25rem' }}>{p}</span>
                     ))}
                   </td>
+                  <td>{(tok.workflow_ids || []).length > 0 ? tok.workflow_ids.join(', ') : '—'}</td>
                   <td>{tokenStatus(tok)}</td>
                   <td>{tok.created_at ? new Date(tok.created_at).toLocaleString() : t('apiTokens.never')}</td>
                   <td>{tok.expires_at ? new Date(tok.expires_at).toLocaleString() : t('apiTokens.never')}</td>
@@ -193,6 +213,18 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
               placeholder={t('apiTokens.namePlaceholder')}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="api-token-workflow-ids">{t('apiTokens.workflowIdsLabel')}</label>
+            <input
+              id="api-token-workflow-ids"
+              type="text"
+              className="form-input"
+              value={workflowIdsInput}
+              placeholder={t('apiTokens.workflowIdsPlaceholder')}
+              onChange={(e) => setWorkflowIdsInput(e.target.value)}
+            />
+            <small style={{ color: '#7f8c8d' }}>{t('apiTokens.workflowIdsHint')}</small>
           </div>
           <div className="form-group">
             <label className="form-label">{t('apiTokens.permissionsLabel')}</label>

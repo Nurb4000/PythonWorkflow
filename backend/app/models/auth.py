@@ -153,6 +153,9 @@ class APIToken(Base):
     # re-issued (their plaintext is unrecoverable from the bcrypt hash).
     token_index = Column(String(64), index=True, nullable=True)
     permissions = Column(String(500))  # JSON string of allowed actions
+    # Optional workflow scope: comma-separated workflow ids this token may
+    # trigger (empty/NULL = any workflow the token owner can access).
+    workflow_ids = Column(String(500), nullable=True)
     is_active = Column(Boolean, default=True)
     expires_at = Column(DateTime(timezone=True))
     last_used_at = Column(DateTime(timezone=True))

@@ -104,7 +104,7 @@ curl -X POST http://localhost:8000/api/trigger/1 \
 ## Security Considerations
 
 1. **Webhook Authentication**: Set `WEBHOOK_SECRET` and send the same value in `X-Webhook-Secret`; requests fail closed when the secret is not configured
-2. **API Key Authentication**: Use `X-Api-Key` with a personal API token for external triggers
+2. **API Key Authentication**: Use `X-Api-Key` with a personal API token for external triggers. Tokens need the `workflow_trigger` permission. When a token is created with one or more `workflow_ids`, it can trigger only those workflows; other workflows return 403. A token without `workflow_ids` can trigger any workflow the token owner can access in their tenants.
 3. **Workflow Validation**: Only active workflows can be triggered
 4. **Rate Limiting**: Inbound `/webhook/*` and `/api/trigger/*` calls are rate limited per source IP (120 requests per 60 seconds, in-process)
 

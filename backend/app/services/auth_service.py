@@ -785,7 +785,8 @@ class AuthService:
         return result.scalars().all()
 
     async def create_api_token(self, db: AsyncSession, user_id: int, name: str,
-                              permissions: List[str]) -> APIToken:
+                              permissions: List[str],
+                              workflow_ids: Optional[List[int]] = None) -> APIToken:
         """Create an API token for a user.
 
         L2 fix: uses bcrypt instead of unsalted SHA256 so that a DB breach
@@ -805,6 +806,10 @@ class AuthService:
             # Indexed lookup key for O(log n) verification (findings #4).
             token_index=refresh_token_index(token),
             permissions=",".join(permissions),
+            workflow_ids=(
+                ",".join(str(w) for w in sorted({int(w) for w in workflow_ids}))
+                if workflow_ids else None
+            ),
             is_active=True,
             expires_at=datetime.utcnow() + timedelta(days=90)
         )
@@ -900,6 +905,25 @@ class AuthService:
         """Verify an API token and return the active user, or ``None``."""
         record = await self.verify_api_token_record(db, token)
         return record[0] if record else None
+
+
+def api_token_workflow_ids(api_token: APIToken) -> set[int]:
+    """Return the workflow ids an API token is limited to (empty = no scope)."""
+    out: set[int] = set()
+    for part in (getattr(api_token, "workflow_ids", None) or "").split(","):
+        part = part.strip()
+        if part:
+            try:
+                out.add(int(part))
+            except ValueError:
+                continue
+    return out
+
+
+def api_token_allows_workflow(api_token: APIToken, workflow_id: int) -> bool:
+    """True when the token has no workflow scope or includes *workflow_id*."""
+    allowed = api_token_workflow_ids(api_token)
+    return not allowed or int(workflow_id) in allowed
 
 
 def api_token_has_permission(api_token: APIToken, permission: str) -> bool:

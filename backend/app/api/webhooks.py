@@ -19,7 +19,11 @@ from app.models.auth import User
 from app.models.schemas import Workflow
 from app.models.webhook_log import WebhookLog
 from app.services import webhook_log_service as webhook_logs
-from app.services.auth_service import api_token_has_permission, auth_service
+from app.services.auth_service import (
+    api_token_allows_workflow,
+    api_token_has_permission,
+    auth_service,
+)
 from app.services.scheduler import scheduler_service
 from app.services.tenant_scoping import member_tenant_ids
 
@@ -478,6 +482,13 @@ async def external_trigger(
             allowed_tenants = await member_tenant_ids(db, user)
             if workflow.tenant_id not in allowed_tenants:
                 raise HTTPException(status_code=404, detail="Workflow not found or inactive")
+
+        # Per-workflow token scope: a scoped token may only trigger listed ids.
+        if not api_token_allows_workflow(api_token, workflow_id):
+            raise HTTPException(
+                status_code=403,
+                detail="API token is not allowed to trigger this workflow",
+            )
 
         # Trigger the workflow via scheduler
         run = await scheduler_service.trigger_external_api(workflow_id, input_data, x_api_key)

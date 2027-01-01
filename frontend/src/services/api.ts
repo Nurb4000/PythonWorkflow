@@ -234,10 +234,11 @@ export const authApi = {
   resetPassword: (token: string, new_password: string) =>
     api.post('/auth/reset-password', { token, new_password }),
   listApiTokens: (userId: number) => api.get(`/auth/${userId}/tokens`),
-  createApiToken: (userId: number, name: string, permissions: string[]) => {
+  createApiToken: (userId: number, name: string, permissions: string[], workflowIds: number[] = []) => {
     const params = new URLSearchParams()
     params.append('name', name)
     permissions.forEach(p => params.append('permissions', p))
+    workflowIds.forEach(id => params.append('workflow_ids', String(id)))
     return api.post(`/auth/${userId}/tokens?${params.toString()}`)
   },
   revokeApiToken: (userId: number, tokenId: number) =>

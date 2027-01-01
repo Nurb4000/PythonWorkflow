@@ -26,6 +26,7 @@ from app.services import mfa_service, oidc_service, saml_service
 from app.services.auth_service import (
     _as_aware,
     _utcnow,
+    api_token_workflow_ids,
     auth_service,
     pwd_context,
     refresh_token_index,
@@ -1723,6 +1724,7 @@ async def remove_user_from_group(
 def _serialize_api_token(api_token: APIToken) -> dict:
     """Public API token metadata. Never includes the plaintext or hashes."""
     permissions = [p.strip() for p in (api_token.permissions or "").split(",") if p.strip()]
+    workflow_ids = sorted(api_token_workflow_ids(api_token))
     expires_at = _as_aware(api_token.expires_at) if api_token.expires_at else None
     is_expired = bool(expires_at and expires_at < _utcnow())
     return {
@@ -1730,6 +1732,7 @@ def _serialize_api_token(api_token: APIToken) -> dict:
         "user_id": api_token.user_id,
         "name": api_token.name,
         "permissions": permissions,
+        "workflow_ids": workflow_ids,
         "is_active": bool(api_token.is_active),
         "is_expired": is_expired,
         "expires_at": api_token.expires_at,
@@ -1743,16 +1746,22 @@ async def create_api_token(
     user_id: int,
     name: str = Query(...),
     permissions: List[str] = Query(...),
+    workflow_ids: Optional[List[int]] = Query(None),
     admin_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
-    """Create API token for user (admin only)"""
+    """Create API token for user (admin only). Optional workflow_ids limits the token to those workflows."""
     if not name.strip():
         raise HTTPException(status_code=400, detail="Token name is required")
     if not permissions:
         raise HTTPException(status_code=400, detail="At least one permission is required")
+    scope = sorted({int(w) for w in (workflow_ids or [])})
+    if any(w <= 0 for w in scope):
+        raise HTTPException(status_code=400, detail="Workflow ids must be positive integers")
     try:
-        result = await auth_service.create_api_token(db, user_id, name.strip(), permissions)
+        result = await auth_service.create_api_token(
+            db, user_id, name.strip(), permissions, workflow_ids=scope or None
+        )
         return {
             "message": "API token created. Save this token - it won't be shown again.",
             "token": result["token"],
