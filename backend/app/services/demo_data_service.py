@@ -166,6 +166,54 @@ GROUPS = [
             "closure_hours": {"default": 48, "1": 8},
         },
     },
+    {
+        "name": "Project Management Office",
+        "description": "Owns project intake review, planning, and closure.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
+    {
+        "name": "Executive Sponsors",
+        "description": "Business sponsors who approve project business cases.",
+        "ola_targets": {
+            "pickup_hours": {"default": 24, "1": 8},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "Finance Review Team",
+        "description": "Finance reviewers who validate project budgets and funding.",
+        "ola_targets": {
+            "pickup_hours": {"default": 16, "1": 4},
+            "closure_hours": {"default": 32, "1": 16},
+        },
+    },
+    {
+        "name": "Portfolio Board",
+        "description": "Senior portfolio board for strategic project prioritization.",
+        "ola_targets": {
+            "pickup_hours": {"default": 24, "1": 8},
+            "closure_hours": {"default": 48, "1": 24},
+        },
+    },
+    {
+        "name": "Delivery Team",
+        "description": "Cross-functional team that executes approved project work.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 120, "1": 80},
+        },
+    },
+    {
+        "name": "Business Acceptance Team",
+        "description": "Business owners who accept delivered project outcomes.",
+        "ola_targets": {
+            "pickup_hours": {"default": 8, "1": 2},
+            "closure_hours": {"default": 40, "1": 16},
+        },
+    },
 ]
 
 

@@ -168,6 +168,33 @@ class TestCalculationStepStamping:
         assert target.step_id == step.id
 
     @pytest.mark.asyncio
+    async def test_executor_inherits_run_tenant(self, session):
+        from app.models.schemas import Workflow
+        from app.models.tenancy import Tenant
+        from app.services.step_executors import CalculationExecutor
+
+        tenant = Tenant(name="Acme", slug="acme-date-target", is_active=True)
+        session.add(tenant)
+        await session.flush()
+        wf = Workflow(name="Tenant Target WF", tenant_id=tenant.id)
+        session.add(wf)
+        await session.flush()
+        run = WorkflowRun(status="running", triggered_by="manual", tenant_id=tenant.id, workflow_id=wf.id)
+        session.add(run)
+        await session.flush()
+
+        due = datetime.now(timezone.utc) + timedelta(days=2)
+        output = await CalculationExecutor().execute(
+            {"target_end_date": due.isoformat(), "_workflow_run_id": run.id},
+            {"expression": "data['target_end_date']", "date_target_key": "project_target_completion"},
+            db=session,
+        )
+
+        target = await session.get(DateTarget, output["date_target_created"])
+        assert target is not None
+        assert target.tenant_id == tenant.id
+
+    @pytest.mark.asyncio
     async def test_executor_without_step_ref_stays_run_level(self, session):
         from app.services.step_executors import CalculationExecutor
 

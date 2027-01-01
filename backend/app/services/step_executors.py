@@ -1949,7 +1949,19 @@ class CalculationExecutor(BaseExecutor):
             logger.error(f"date_target_key '{target_key}' — failed to parse result as datetime: {e}")
             return -1
 
+        # Inherit the run's tenant: date_targets.tenant_id is NOT NULL in
+        # production and the executor has no request context of its own.
+        from sqlalchemy import select
+
+        from app.models.schemas import WorkflowRun
+
+        tenant_result = await db.execute(
+            select(WorkflowRun.tenant_id).where(WorkflowRun.id == int(run_id))
+        )
+        tenant_id = tenant_result.scalar_one_or_none()
+
         target = DateTarget(
+            tenant_id=tenant_id,
             workflow_run_id=int(run_id),
             step_id=step_id,
             target_key=target_key,

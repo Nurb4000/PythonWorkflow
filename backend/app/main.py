@@ -175,6 +175,12 @@ DEMO_METADATA = {
         "category": "IT Operations",
         "tags": ["itsm", "itil", "service-request", "fulfilment", "approval", "reference"],
     },
+    "project-intake-management.xml": {
+        "name": "Project Intake and Management",
+        "description": "Production-ready non-ITSM project workflow: PMO intake review, tiered sponsor/finance/portfolio approvals, project planning, date target, delivery, business acceptance with one rework cycle, closure and lessons learned, and outcome notifications. Also a documented learning reference.",
+        "category": "Business Operations",
+        "tags": ["project", "intake", "portfolio", "approval", "delivery", "governance", "reference"],
+    },
 }
 
 _demo_seeded = False

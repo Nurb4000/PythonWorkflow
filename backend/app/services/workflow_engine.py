@@ -2582,14 +2582,19 @@ class WorkflowEngine:
         only makes a node wait for predecessors that will resolve anyway."""
         d = step.definition or {}
         ids: set = set()
-        if step.step_type in ("condition", "ai_condition"):
-            for r in d.get("routes") or []:
-                t = r.get("target_step_id")
-                if t is not None:
-                    ids.add(t)
-            for key in ("on_true", "on_false"):
-                if d.get(key) is not None:
-                    ids.add(d[key])
+        # Any step type can route on its result (approval, human_task, condition):
+        # routes[] plus default_target_step_id are real graph edges. Omitting them
+        # makes the scheduler treat the routed branch as unreachable and drop it.
+        for r in d.get("routes") or []:
+            t = r.get("target_step_id")
+            if t is not None:
+                ids.add(t)
+        default_target = d.get("default_target_step_id")
+        if default_target is not None:
+            ids.add(default_target)
+        for key in ("on_true", "on_false"):
+            if d.get(key) is not None:
+                ids.add(d[key])
         ids.update(d.get("next_step_ids") or [])
         if d.get("next_step_id") is not None:
             ids.add(d["next_step_id"])
@@ -2621,8 +2626,9 @@ class WorkflowEngine:
     def _get_targets(self, step: WorkflowStep, input_data: Dict[str, Any]) -> List[int]:
         """Return the target step ids a step connects to based on its definition."""
         d = step.definition or {}
-        if step.step_type == "condition":
-            routes, default = self._normalize_condition(step)
+        routes, default = self._normalize_condition(step)
+        has_routes = bool(routes) or default is not None or "routes" in d or "default_target_step_id" in d
+        if step.step_type == "condition" or has_routes:
             for route in routes:
                 expr = route.get("expression") or ""
                 target = route.get("target_step_id")
@@ -2636,7 +2642,10 @@ class WorkflowEngine:
                     return [target]
             if default is not None:
                 return [default]
-            return []
+            if step.step_type in ("condition", "ai_condition"):
+                return []
+            # For approval/human_task steps with routes but no match and no
+            # default, fall through to plain next-step links if any exist.
         ids = d.get("next_step_ids") or []
         if not ids and d.get("next_step_id"):
             ids = [d["next_step_id"]]

@@ -833,6 +833,39 @@ class TestRouting:
         )
         assert WorkflowEngine()._get_targets(step, {"x": 0}) == [9]
 
+    def test_approval_routes_and_default(self):
+        step = self.mk_step(
+            "approval",
+            {
+                "routes": [
+                    {"expression": "data['approval_decision'] == 'approved'", "target_step_id": 2},
+                    {"expression": "data['approval_decision'] == 'rejected'", "target_step_id": 3},
+                ],
+                "default_target_step_id": 3,
+            },
+        )
+        assert WorkflowEngine()._get_targets(step, {"approval_decision": "approved"}) == [2]
+        assert WorkflowEngine()._get_targets(step, {"approval_decision": "rejected"}) == [3]
+        assert WorkflowEngine()._get_targets(step, {"approval_decision": "other"}) == [3]
+
+    def test_static_targets_include_routes_default_for_all_step_types(self):
+        step = self.mk_step(
+            "approval",
+            {
+                "routes": [{"expression": "data['x'] == 1", "target_step_id": 2}],
+                "default_target_step_id": 3,
+            },
+        )
+        assert set(WorkflowEngine()._static_targets(step)) == {2, 3}
+        cond = self.mk_step(
+            "condition",
+            {
+                "routes": [{"expression": "data['x'] == 1", "target_step_id": 2}],
+                "default_target_step_id": 3,
+            },
+        )
+        assert set(WorkflowEngine()._static_targets(cond)) == {2, 3}
+
     def test_condition_legacy_on_true_on_false(self):
         step = self.mk_step(
             "condition",
@@ -1019,6 +1052,40 @@ class TestEngineGraph:
         assert by_step[b.id].output_data.get("delayed_by") == 0
         assert by_step[c.id].output_data.get("delayed_by") == 0
         assert {by_step[s.id].status for s in (a, b, c)} == {"completed"}
+
+    @pytest.mark.asyncio
+    async def test_condition_default_route_runs_default_branch(self, engine, session):
+        wf = await create_workflow(
+            engine, session,
+            [
+                {"step_type": "condition", "definition": {}},  # cond
+                {"step_type": "delay", "definition": {"seconds": 0}},  # true branch
+                {"step_type": "delay", "definition": {"seconds": 0}},  # default branch
+            ],
+        )
+        await session.refresh(wf, attribute_names=["steps"])
+        cond, true_step, default_step = sorted(wf.steps, key=lambda s: s.position)
+        cond.definition = {
+            "routes": [{"expression": "data['tier'] == 'A'", "target_step_id": true_step.id}],
+            "default_target_step_id": default_step.id,
+        }
+        wf.config = {"start_step_ids": [cond.id]}
+        await session.commit()
+
+        run = await engine.trigger_workflow(
+            session, wf.id, WorkflowRunCreate(input_data={"tier": "B"})
+        )
+        run = await wait_run(session, run.id)
+        assert run.status == "completed", f"run failed: {run.error_message}"
+
+        instances = (await session.execute(
+            select(StepInstance).where(StepInstance.workflow_run_id == run.id)
+        )).scalars().all()
+        by_step = {i.step_id: i for i in instances}
+        assert by_step[cond.id].status == "completed"
+        assert by_step[true_step.id].status == "skipped"
+        assert by_step[default_step.id].status == "completed"
+        assert by_step[default_step.id].output_data.get("delayed_by") == 0
 
     @pytest.mark.asyncio
     async def test_condition_route_error_fails_run(self, engine, session):
