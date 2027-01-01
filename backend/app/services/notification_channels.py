@@ -78,6 +78,7 @@ async def _log_webhook_attempt(attempt: WebhookAttempt) -> None:
         detail=attempt.detail,
         response_snippet="" if attempt.success else attempt.detail,
         request_payload=attempt.payload,
+        alert_on_dead_letter=not bool(ctx.get("_skip_dead_letter_alert")),
     )
 
 
@@ -96,6 +97,9 @@ class NotificationType(str, Enum):
     # G7: operator-facing data-export events.
     EXPORT_CAP_REACHED = "export_cap_reached"
     EXPORT_RATE_LIMITED = "export_rate_limited"
+    # Operability: dead-letter webhooks and failed scheduled jobs.
+    WEBHOOK_DEAD_LETTER = "webhook_dead_letter"
+    SCHEDULE_FAILED = "schedule_failed"
 
 
 class ChannelType(str, Enum):
@@ -185,6 +189,18 @@ DEFAULT_ROUTING: dict[str, list[str]] = {
         ChannelType.WEBHOOK.value,
     ],
     NotificationType.EXPORT_RATE_LIMITED.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+        ChannelType.WEBHOOK.value,
+    ],
+    NotificationType.WEBHOOK_DEAD_LETTER.value: [
+        ChannelType.EMAIL.value,
+        ChannelType.SLACK.value,
+        ChannelType.TEAMS.value,
+        ChannelType.WEBHOOK.value,
+    ],
+    NotificationType.SCHEDULE_FAILED.value: [
         ChannelType.EMAIL.value,
         ChannelType.SLACK.value,
         ChannelType.TEAMS.value,

@@ -196,6 +196,7 @@ async def log_webhook_event(
     response_snippet: str = "",
     request_payload: Any = None,
     retry_url: Optional[str] = None,
+    alert_on_dead_letter: bool = True,
 ) -> Optional[int]:
     """Persist one webhook event. Never raises; returns the row id on success.
 
@@ -252,6 +253,19 @@ async def log_webhook_event(
             _last_prune = now
             retention = max(1, int(getattr(settings, "webhook_log_retention_days", 30)))
             await prune_webhook_logs(retention)
+
+        if (
+            alert_on_dead_letter
+            and is_outgoing
+            and not success
+            and not will_retry
+            and idempotency_key
+            and event_type
+            not in (EVENT_NOTIFICATION_SLACK, EVENT_NOTIFICATION_TEAMS)
+        ):
+            from app.services import ops_alert_service
+
+            await ops_alert_service.alert_webhook_dead_letter(row_id)
         return row_id
     except Exception as e:  # audit logging must never break webhook delivery
         logger.debug("Could not persist webhook log: %s", e)

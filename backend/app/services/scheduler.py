@@ -35,6 +35,30 @@ def _make_aware(dt: datetime) -> datetime:
     return dt
 
 
+async def _alert_schedule_failure(
+    schedule_id: int,
+    message: str,
+    *,
+    workflow_id: Optional[int] = None,
+    tenant_id: Optional[int] = None,
+) -> None:
+    """Send in-app + external admin alerts for a failed scheduled job; never raises."""
+    from app.core.database import async_session_factory
+    from app.services import ops_alert_service
+
+    try:
+        async with async_session_factory() as adb:
+            await ops_alert_service.alert_schedule_failed(
+                adb,
+                schedule_id=schedule_id,
+                message=message,
+                workflow_id=workflow_id,
+                tenant_id=tenant_id,
+            )
+    except Exception:
+        logger.exception("Could not send alert for failed schedule %s", schedule_id)
+
+
 async def _run_scheduled_workflow(schedule_id: int):
     """Module-level job callable for a scheduled workflow run.
 
@@ -45,17 +69,27 @@ async def _run_scheduled_workflow(schedule_id: int):
     from app.core.database import async_session_factory
 
     async with async_session_factory() as db:
+        schedule = None
         try:
             stmt = select(Schedule).where(Schedule.id == schedule_id)
-            schedule = await db.execute(stmt).scalar_one_or_none()
+            schedule = (await db.execute(stmt)).scalar_one_or_none()
             if not schedule:
                 logger.warning(f"Scheduled workflow run: schedule {schedule_id} not found")
+                await _alert_schedule_failure(
+                    schedule_id, f"Schedule {schedule_id} was not found"
+                )
                 return
 
             stmt = select(Workflow).where(Workflow.id == schedule.workflow_id)
-            workflow = await db.execute(stmt).scalar_one_or_none()
+            workflow = (await db.execute(stmt)).scalar_one_or_none()
             if not workflow or not workflow.is_active:
                 logger.warning(f"Workflow {schedule.workflow_id} not found or inactive")
+                await _alert_schedule_failure(
+                    schedule_id,
+                    f"Workflow {schedule.workflow_id} was not found or is inactive",
+                    workflow_id=schedule.workflow_id,
+                    tenant_id=schedule.tenant_id,
+                )
                 return
 
             run_data = WorkflowRunCreate(triggered_by="schedule")
@@ -67,6 +101,12 @@ async def _run_scheduled_workflow(schedule_id: int):
             logger.info(f"Scheduled workflow {workflow.id} run {run.id}")
         except Exception as e:
             logger.error(f"Scheduled run failed: {str(e)}")
+            await _alert_schedule_failure(
+                schedule_id,
+                f"Scheduled run failed: {e}",
+                workflow_id=getattr(schedule, "workflow_id", None),
+                tenant_id=getattr(schedule, "tenant_id", None),
+            )
 
 
 class SchedulerService:
