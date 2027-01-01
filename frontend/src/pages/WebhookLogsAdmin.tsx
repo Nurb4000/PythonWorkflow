@@ -85,6 +85,8 @@ interface InboundWorkflow {
   name: string
   description: string
   endpoint: string
+  has_workflow_secret?: boolean
+  secret_source?: 'workflow' | 'shared' | 'none'
 }
 
 interface InboundWebhooksResponse {
@@ -522,6 +524,8 @@ const InboundWebhookPanel: React.FC = () => {
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [newSecret, setNewSecret] = useState('')
+  const [workflowSecretInput, setWorkflowSecretInput] = useState('')
+  const [newWorkflowSecret, setNewWorkflowSecret] = useState('')
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-inbound-webhooks'],
@@ -590,6 +594,26 @@ const InboundWebhookPanel: React.FC = () => {
     onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.rotateFailed')),
   })
 
+  const setWorkflowSecretMutation = useMutation({
+    mutationFn: (workflowId: number) =>
+      adminApi.setInboundWebhookSecret(workflowId, workflowSecretInput.trim() || undefined),
+    onSuccess: (response) => {
+      setNewWorkflowSecret(response.data?.secret || '')
+      setWorkflowSecretInput('')
+      queryClient.invalidateQueries({ queryKey: ['admin-inbound-webhooks'] })
+    },
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.workflowSecretFailed')),
+  })
+
+  const clearWorkflowSecretMutation = useMutation({
+    mutationFn: (workflowId: number) => adminApi.clearInboundWebhookSecret(workflowId),
+    onSuccess: () => {
+      setNewWorkflowSecret('')
+      queryClient.invalidateQueries({ queryKey: ['admin-inbound-webhooks'] })
+    },
+    onError: (err: any) => void alertDialog(err.response?.data?.detail || t('webhooks.workflowSecretFailed')),
+  })
+
   const webhookSecretState = secretStatus?.secrets?.find((s) => s.key === 'webhook_secret')
   const fullUrl = selected ? `${window.location.origin}${selected.endpoint}` : ''
 
@@ -650,6 +674,55 @@ const InboundWebhookPanel: React.FC = () => {
                   </p>
                 )}
 
+                <div style={{ borderTop: '1px solid var(--border, #ddd)', paddingTop: '0.75rem', display: 'grid', gap: '0.5rem' }}>
+                  <strong>{t('webhooks.workflowSecretTitle')}</strong>
+                  <small style={{ color: '#7f8c8d' }}>
+                    {t('webhooks.workflowSecretSource', { source: selected.secret_source || (data.webhook_secret_configured ? 'shared' : 'none') })}
+                  </small>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <span>{t('webhooks.workflowSecretInput')}</span>
+                    <input
+                      type="text"
+                      className="form-input"
+                      aria-label={t('webhooks.workflowSecretInput')}
+                      value={workflowSecretInput}
+                      onChange={(e) => setWorkflowSecretInput(e.target.value)}
+                    />
+                  </label>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={setWorkflowSecretMutation.isPending}
+                      onClick={() => { setNewWorkflowSecret(''); setWorkflowSecretMutation.mutate(selected.id) }}
+                    >
+                      {selected.has_workflow_secret ? t('webhooks.workflowSecretRotate') : t('webhooks.workflowSecretSet')}
+                    </button>
+                    {selected.has_workflow_secret && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-warning"
+                        disabled={clearWorkflowSecretMutation.isPending}
+                        onClick={async () => {
+                          if (await confirmDialog(t('webhooks.workflowSecretClearConfirm', { name: selected.name }))) {
+                            clearWorkflowSecretMutation.mutate(selected.id)
+                          }
+                        }}
+                      >
+                        {t('webhooks.workflowSecretClear')}
+                      </button>
+                    )}
+                  </div>
+                  {newWorkflowSecret && (
+                    <div>
+                      <strong>{t('webhooks.workflowSecretSaved')}</strong>
+                      <pre style={{ background: '#f4f6f7', padding: '0.75rem', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                        {newWorkflowSecret}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                   <span>{t('webhooks.inboundPayload')}</span>
                   <textarea
@@ -666,7 +739,7 @@ const InboundWebhookPanel: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={testMutation.isPending || !data.webhook_secret_configured}
+                    disabled={testMutation.isPending || selected.secret_source === 'none' || (!data.webhook_secret_configured && !selected.has_workflow_secret)}
                     onClick={() => { setTestResult(null); testMutation.mutate() }}
                   >
                     {testMutation.isPending ? t('webhooks.inboundSending') : t('webhooks.inboundSendTest')}

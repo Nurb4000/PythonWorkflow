@@ -33,7 +33,8 @@ tab. The tab lists active workflows in your tenant so you can:
 - **Show the webhook URL**: `<origin>/api/webhook/{workflow_id}` (the public
   `/api` prefix is removed by the proxy before it reaches the backend route
   `POST /webhook/{workflow_id}`).
-- **See the authentication rule**: send the shared signing secret in the
+- **Use a per-workflow secret**: in **Inbound**, select a workflow and use **Set workflow secret** / **Rotate workflow secret** / **Clear workflow secret**. A per-workflow secret takes precedence over the shared secret for that workflow only. The list shows whether the workflow uses its own secret, the shared secret or none.
+- **See the authentication rule**: send the effective signing secret (workflow secret if set, otherwise the shared secret) in the
   `X-Webhook-Secret` header. Requests fail closed when no secret is configured
   (HTTP 401) or when the header does not match (HTTP 403).
 - **Edit a sample JSON payload** and click **Send test request** to start a test
@@ -48,6 +49,8 @@ tab. The tab lists active workflows in your tenant so you can:
 |--------|----------|-------------|
 | `GET` | `/api/admin/inbound-webhooks` | List active tenant workflows with their inbound webhook endpoint and whether a signing secret is configured |
 | `POST` | `/api/admin/inbound-webhooks/{workflow_id}/test` | Send a sample payload (`{"payload": {...}}`) through the inbound trigger path; admin only and tenant-scoped |
+| `POST` | `/api/admin/inbound-webhooks/{workflow_id}/secret` | Set or rotate a per-workflow webhook secret (`{"secret": "..."}`); omit `secret` to generate one. Returns the secret once. The secret is encrypted at rest |
+| `DELETE` | `/api/admin/inbound-webhooks/{workflow_id}/secret` | Clear the per-workflow secret so the shared `WEBHOOK_SECRET` applies again |
 
 The test endpoint returns HTTP 400 when the workflow is inactive or no signing
 secret is configured, and HTTP 404 when the workflow is missing or belongs to

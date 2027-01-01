@@ -305,6 +305,10 @@ export const adminApi = {
   listInboundWebhooks: () => api.get('/admin/inbound-webhooks'),
   testInboundWebhook: (workflowId: number, payload: any) =>
     api.post(`/admin/inbound-webhooks/${workflowId}/test`, { payload }),
+  setInboundWebhookSecret: (workflowId: number, secret?: string) =>
+    api.post(`/admin/inbound-webhooks/${workflowId}/secret`, { secret: secret || null }),
+  clearInboundWebhookSecret: (workflowId: number) =>
+    api.delete(`/admin/inbound-webhooks/${workflowId}/secret`),
 }
 
 // Credentials vault APIs (named, encrypted, tenant-scoped outbound credentials)

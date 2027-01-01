@@ -13,7 +13,7 @@ Phase 4 adds comprehensive scheduling and trigger capabilities to the workflow s
 
 ### 2. Webhook Triggers
 - **Endpoint**: `POST /api/webhook/{workflow_id}`
-- **Authentication**: Required `X-Webhook-Secret` header matching `WEBHOOK_SECRET` (fails closed: 401 when no secret is configured or the header is missing, 403 when it does not match)
+- **Authentication**: Required `X-Webhook-Secret` header. A workflow can have its own encrypted secret (set by an admin or rotated from Admin → Webhook Logs → Inbound); when set, the header must match that workflow secret. Otherwise it must match the shared `WEBHOOK_SECRET`. Fails closed: 401 when no secret is configured or the header is missing, 403 when it does not match.
 - **Payload**: Any JSON payload is passed to the workflow as input data
 - **Use Case**: External system notifications, event-driven workflows
 - **Idempotency**: Send `X-Idempotency-Key` to replay the stored `run_id` for 15 minutes

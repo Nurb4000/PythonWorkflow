@@ -49,6 +49,12 @@ class InboundWebhookTestRequest(BaseModel):
     payload: dict = Field(default_factory=dict)
 
 
+class InboundWebhookSecretUpdate(BaseModel):
+    """Optional explicit per-workflow webhook secret. Omit to generate one."""
+
+    secret: Optional[str] = Field(None, min_length=8, max_length=500)
+
+
 def _effective_tenant_id(current_user: User) -> Optional[int]:
     """Active tenant for this request, falling back to the user's default tenant."""
     active = get_active_tenant_id()
@@ -295,11 +301,84 @@ async def list_inbound_webhooks(
                 "name": workflow.name,
                 "description": workflow.description or "",
                 "endpoint": f"/api/webhook/{workflow.id}",
+                "has_workflow_secret": bool(workflow.webhook_secret),
+                "secret_source": (
+                    "workflow" if workflow.webhook_secret
+                    else ("shared" if settings.webhook_secret else "none")
+                ),
             }
             for workflow in workflows
         ],
         "total": len(workflows),
         "webhook_secret_configured": bool(settings.webhook_secret),
+    }
+
+
+def _inbound_workflow_query(workflow_id: int, tenant_id: Optional[int]):
+    """Tenant-scoped lookup of one workflow for inbound webhook admin actions."""
+    stmt = select(Workflow).where(Workflow.id == workflow_id)
+    if tenant_id is not None:
+        stmt = stmt.where(
+            or_(Workflow.tenant_id == tenant_id, Workflow.tenant_id.is_(None))
+        )
+    return stmt
+
+
+@router.post("/inbound-webhooks/{workflow_id}/secret")
+async def set_inbound_webhook_secret(
+    workflow_id: int,
+    data: InboundWebhookSecretUpdate,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set or rotate the per-workflow inbound webhook secret (admin only).
+
+    The plaintext secret is returned once. When ``secret`` is omitted a random
+    value is generated. Inbound calls for this workflow must then send this
+    value in ``X-Webhook-Secret`` instead of the shared secret.
+    """
+    import secrets as _secrets
+
+    from app.utils.secret_encryption import encrypt_secret
+
+    tenant_id = _effective_tenant_id(current_user)
+    workflow = (
+        await db.execute(_inbound_workflow_query(workflow_id, tenant_id))
+    ).scalar_one_or_none()
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    plaintext = (data.secret or "").strip() or _secrets.token_urlsafe(32)
+    workflow.webhook_secret = encrypt_secret(plaintext)
+    await db.commit()
+    await db.refresh(workflow)
+    return {
+        "message": "Workflow webhook secret saved",
+        "workflow_id": workflow.id,
+        "secret": plaintext,
+        "source": "workflow",
+    }
+
+
+@router.delete("/inbound-webhooks/{workflow_id}/secret")
+async def clear_inbound_webhook_secret(
+    workflow_id: int,
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove the per-workflow secret so the shared secret applies again."""
+    tenant_id = _effective_tenant_id(current_user)
+    workflow = (
+        await db.execute(_inbound_workflow_query(workflow_id, tenant_id))
+    ).scalar_one_or_none()
+    if workflow is None:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    workflow.webhook_secret = None
+    await db.commit()
+    return {
+        "message": "Workflow webhook secret cleared",
+        "workflow_id": workflow.id,
+        "source": "shared" if settings.webhook_secret else "none",
     }
 
 
@@ -327,20 +406,22 @@ async def test_inbound_webhook(
         raise HTTPException(status_code=404, detail="Workflow not found")
     if not workflow.is_active:
         raise HTTPException(status_code=400, detail="Workflow is inactive")
-    if not settings.webhook_secret:
+    from app.api.webhooks import webhook_trigger, workflow_webhook_secret
+
+    effective_secret = workflow_webhook_secret(workflow) or settings.webhook_secret
+    if not effective_secret:
         raise HTTPException(
             status_code=400,
             detail=(
-                "Webhook secret not configured; set WEBHOOK_SECRET or rotate the "
-                "signing secret first"
+                "Webhook secret not configured; set WEBHOOK_SECRET, set a workflow "
+                "secret, or rotate the signing secret first"
             ),
         )
-    from app.api.webhooks import webhook_trigger
 
     trigger_result = await webhook_trigger(
         workflow_id=workflow_id,
         payload=data.payload,
-        x_webhook_secret=settings.webhook_secret,
+        x_webhook_secret=effective_secret,
         x_forwarded_for="admin-test",
         x_idempotency_key=None,
         request=None,

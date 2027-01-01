@@ -60,6 +60,9 @@ class Workflow(Base):
     is_deprecated = Column(Boolean, default=False)  # E1: deprecation state
     deprecated_at = Column(DateTime(timezone=True), nullable=True)  # E1
     deprecated_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # E1
+    # Optional per-workflow inbound webhook secret, encrypted at rest with
+    # SECRET_KEY. NULL means the shared WEBHOOK_SECRET applies.
+    webhook_secret = Column(Text, nullable=True)
     suggested_replacement_id = Column(Integer, ForeignKey("workflows.id"), nullable=True)  # E1
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

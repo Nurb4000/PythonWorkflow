@@ -26,6 +26,7 @@ from app.services.auth_service import (
 )
 from app.services.scheduler import scheduler_service
 from app.services.tenant_scoping import member_tenant_ids
+from app.utils.secret_encryption import decrypt_secret
 
 router = APIRouter()
 
@@ -206,7 +207,20 @@ async def _log_incoming(
     )
 
 
-def verify_webhook_secret(x_webhook_secret: Optional[str]) -> None:
+def workflow_webhook_secret(workflow: Optional[Workflow]) -> Optional[str]:
+    """Return the decrypted per-workflow webhook secret, or None when unset."""
+    encrypted = getattr(workflow, "webhook_secret", None) if workflow is not None else None
+    if not encrypted:
+        return None
+    try:
+        return decrypt_secret(encrypted)
+    except Exception:
+        return None
+
+
+def verify_webhook_secret(
+    x_webhook_secret: Optional[str], workflow_secret: Optional[str] = None
+) -> None:
     """Verify the webhook secret.
 
     Fail closed (findings #30): if no secret is configured, reject the trigger
@@ -214,8 +228,12 @@ def verify_webhook_secret(x_webhook_secret: Optional[str]) -> None:
     an empty ``WEBHOOK_SECRET`` meant anyone who knew a ``workflow_id`` could run
     any active workflow anonymously — including ``custom_code`` steps (finding #1,
     OS command execution) or network/DB steps (exfiltration, SSRF, DoS).
+
+    A per-workflow secret (``workflow_secret``) takes precedence over the shared
+    ``WEBHOOK_SECRET`` setting when it is set.
     """
-    if not settings.webhook_secret:
+    expected = workflow_secret or settings.webhook_secret
+    if not expected:
         raise HTTPException(
             status_code=401,
             detail="Webhook secret not configured; set WEBHOOK_SECRET to enable webhooks",
@@ -224,7 +242,7 @@ def verify_webhook_secret(x_webhook_secret: Optional[str]) -> None:
     if not x_webhook_secret:
         raise HTTPException(status_code=401, detail="Missing webhook secret")
 
-    if not hmac.compare_digest(x_webhook_secret, settings.webhook_secret):
+    if not hmac.compare_digest(x_webhook_secret, expected):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
 
@@ -260,11 +278,23 @@ async def webhook_trigger(
         )
         raise
 
-    # Verify webhook secret if configured. Must run before the idempotency check so an
-    # attacker with a bad/missing secret cannot drive cache writes / O(N) scans
-    # (findings #37).
+    # Load the workflow first so a per-workflow secret can be verified. This does
+    # no cache writes; auth still runs before the idempotency check so an attacker
+    # with a bad/missing secret cannot drive cache writes / O(N) scans (findings #37).
+    workflow = None
     try:
-        verify_webhook_secret(x_webhook_secret)
+        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active.is_(True))
+        workflow = (await db.execute(stmt)).scalar_one_or_none()
+    except Exception:
+        workflow = None
+    workflow_secret = workflow_webhook_secret(workflow)
+
+    # Verify webhook secret if configured.
+    try:
+        if workflow_secret:
+            verify_webhook_secret(x_webhook_secret, workflow_secret)
+        else:
+            verify_webhook_secret(x_webhook_secret)
     except HTTPException as e:
         await _log_incoming(
             webhook_logs.EVENT_WEBHOOK, endpoint, source_ip=client_ip,
@@ -330,11 +360,7 @@ async def webhook_trigger(
                     "idempotent": True,
                 }
 
-        # Verify workflow exists and is active
-        stmt = select(Workflow).where(Workflow.id == workflow_id, Workflow.is_active.is_(True))
-        result = await db.execute(stmt)
-        workflow = result.scalar_one_or_none()
-
+        # Workflow was loaded before the secret check.
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow not found or inactive")
 
