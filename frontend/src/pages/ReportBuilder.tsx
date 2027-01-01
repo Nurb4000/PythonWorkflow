@@ -8,7 +8,7 @@
 import React, { useMemo, useState } from 'react'
 import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import api, { isAxiosError } from '../services/api'
+import api, { aiApi, isAxiosError } from '../services/api'
 import { ReportCharts, ReportChartType } from '../components/ReportCharts'
 import { useTranslation } from '../i18n'
 
@@ -50,6 +50,11 @@ export const ReportBuilder: React.FC = () => {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [editingReport, setEditingReport] = useState<ReportDefinition | null>(null)
+  const [showEditor, setShowEditor] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [aiNotice, setAiNotice] = useState('')
   const [result, setResult] = useState<ReportResult | null>(null)
   const [chartType, setChartType] = useState<ReportChartType>('bar')
   const [labelField, setLabelField] = useState('')
@@ -154,6 +159,10 @@ export const ReportBuilder: React.FC = () => {
 
   const resetForm = () => {
     setEditingReport(null)
+    setShowEditor(false)
+    setAiPrompt('')
+    setAiError('')
+    setAiNotice('')
     setFormData({
       name: '',
       description: '',
@@ -169,8 +178,52 @@ export const ReportBuilder: React.FC = () => {
     })
   }
 
+  const openNewReport = () => {
+    resetForm()
+    setShowEditor(true)
+  }
+
+  const handleAiReport = async () => {
+    if (!aiPrompt.trim()) return
+    setAiLoading(true)
+    setAiError('')
+    setAiNotice('')
+    try {
+      const res = await aiApi.assistReport({ action: 'generate', description: aiPrompt.trim() })
+      const payload = (res.data?.result || {}) as Record<string, any>
+      const generated = (payload.result || payload) as Record<string, any>
+      const sortEntry = Array.isArray(generated.sort) ? generated.sort[0] : null
+      setFormData((prev) => ({
+        ...prev,
+        name: typeof generated.name === 'string' && generated.name ? generated.name : prev.name,
+        description: typeof generated.description === 'string' && generated.description ? generated.description : prev.description,
+        view_name: typeof generated.view_name === 'string' && generated.view_name
+          ? generated.view_name
+          : (typeof generated.table === 'string' ? generated.table : prev.view_name),
+        columns: Array.isArray(generated.columns)
+          ? generated.columns.map((column: any) => typeof column === 'string' ? { field: column, label: column } : column)
+          : prev.columns,
+        filters: Array.isArray(generated.filters) ? generated.filters : prev.filters,
+        sort_by: typeof generated.sort_by === 'string' && generated.sort_by
+          ? generated.sort_by
+          : (sortEntry && typeof sortEntry.column === 'string' ? sortEntry.column : prev.sort_by),
+        sort_order: sortEntry && sortEntry.direction === 'desc' ? 'desc' : (sortEntry && sortEntry.direction ? 'asc' : prev.sort_order),
+        limit: typeof generated.limit === 'number' && generated.limit > 0 ? Math.min(generated.limit, 10000) : prev.limit,
+        schedule_cron: typeof generated.schedule_cron === 'string' ? generated.schedule_cron : prev.schedule_cron,
+      }))
+      setAiNotice(t('reports.aiApplied'))
+    } catch (error: any) {
+      setAiError(error.response?.data?.detail || error.message || t('reports.aiFailed'))
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   const handleEdit = (report: ReportDefinition) => {
     setEditingReport(report)
+    setShowEditor(true)
+    setAiError('')
+    setAiNotice('')
     setFormData({
       name: report.name,
       description: report.description,
@@ -198,13 +251,13 @@ export const ReportBuilder: React.FC = () => {
     <div style={{ padding: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h2 style={{ margin: 0 }}>{t('reports.title')}</h2>
-        <button className="btn btn-primary" onClick={resetForm}>
-          {editingReport ? t('reports.cancel') : t('reports.newReport')}
+        <button className="btn btn-primary" onClick={showEditor ? resetForm : openNewReport}>
+          {showEditor ? t('reports.cancel') : t('reports.newReport')}
         </button>
       </div>
 
       {/* Report List */}
-      {!editingReport && (
+      {!showEditor && (
         <div style={{ marginBottom: '2rem' }}>
           <h3 style={{ marginBottom: '1rem' }}>{t('reports.existingReports')}</h3>
           {reports?.map(report => (
@@ -234,12 +287,12 @@ export const ReportBuilder: React.FC = () => {
       )}
 
       {/* F1: execution results + charts */}
-      {!editingReport && executeMutation.isError && (
+      {!showEditor && executeMutation.isError && (
         <div className="report-error" role="alert">
           {errorMessage(executeMutation.error, t('reports.executionFailed'))}
         </div>
       )}
-      {!editingReport && result && (
+      {!showEditor && result && (
         <div className="card report-results" style={{ marginBottom: '2rem' }}>
           <div className="card-header">
             <h3 className="card-title">{t('reports.resultsTitle', { name: result.name })}</h3>
@@ -318,12 +371,37 @@ export const ReportBuilder: React.FC = () => {
       )}
 
       {/* Report Editor */}
-      {editingReport && (
+      {showEditor && (
         <div className="card">
           <div className="card-header">
-            <h3 className="card-title">{t('reports.editTitle', { name: editingReport.name })}</h3>
+            <h3 className="card-title">{editingReport ? t('reports.editTitle', { name: editingReport.name }) : t('reports.newReportTitle')}</h3>
           </div>
           <div style={{ padding: '1rem' }}>
+            <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
+              <label className="form-label">{t('reports.aiAssistLabel')}</label>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  data-testid="report-ai-prompt"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder={t('reports.aiAssistPlaceholder')}
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-warning"
+                  data-testid="report-ai-assist"
+                  onClick={handleAiReport}
+                  disabled={aiLoading || !aiPrompt.trim()}
+                >
+                  {aiLoading ? t('reports.aiGenerating') : t('reports.aiAssistButton')}
+                </button>
+              </div>
+              {aiError && <div role="alert" style={{ color: '#c0392b', marginTop: '0.5rem' }}>{aiError}</div>}
+              {aiNotice && <div role="status" style={{ color: '#1e8449', marginTop: '0.5rem' }}>{aiNotice}</div>}
+            </div>
             <div className="form-group">
               <label className="form-label">{t('reports.reportName')}</label>
               <input

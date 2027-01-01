@@ -417,6 +417,8 @@ export const taskApi = {
 export const aiApi = {
   generateStep: (description: string, context?: any) =>
     api.post('/ai/generate-step', null, { params: { description, context } }),
+  generateWorkflow: (description: string, template_name?: string) =>
+    api.post('/ai/generate-workflow', null, { params: { description, template_name } }),
   generateForm: (description: string) =>
     api.post('/ai/generate-form', null, { params: { description } }),
   assistNode: (body: { action: string; step_type: string; description?: string; current_config?: any; upstream_data_shapes?: any; error_message?: string }) =>
@@ -425,8 +427,28 @@ export const aiApi = {
     api.post('/ai/assist-query', body),
   assistForm: (body: { action: string; description?: string; current_schema?: any }) =>
     api.post('/ai/assist-form', body),
+  assistReport: (body: { action: string; description?: string; current_report?: any }) =>
+    api.post('/ai/assist-report', body),
+  assistCron: (description: string) =>
+    api.post('/ai/assist-cron', { description }),
+  assistWebhook: (body: { action: string; description?: string; current_config?: any }) =>
+    api.post('/ai/assist-webhook', body),
+  assistCIType: (body: { action: string; description?: string; current_schema?: any }) =>
+    api.post('/ai/assist-ci-type', body),
+  assistTask: (body: { action: string; description?: string; current_config?: any }) =>
+    api.post('/ai/assist-task', body),
+  assistLdap: (body: { action: string; description?: string; current_filter?: string }) =>
+    api.post('/ai/assist-ldap', body),
+  assistMarketplace: (body: { action: string; description?: string; current_item?: any }) =>
+    api.post('/ai/assist-marketplace', body),
+  assistEmailTemplate: (body: { action: string; description?: string; current_template?: any }) =>
+    api.post('/ai/assist-email-template', body),
   explainError: (body: { step_type: string; step_config: any; error_message: string; input_data_sample?: any }) =>
     api.post('/ai/explain-error', body),
+  validateStandards: (body: { content_type: string; content: any }) =>
+    api.post('/ai/validate-standards', body),
+  getHealth: () => api.get('/ai/health'),
+  getKnowledgeBase: () => api.get('/ai/knowledge-base'),
 }
 
 // Custom Fields APIs

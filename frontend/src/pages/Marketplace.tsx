@@ -3,7 +3,7 @@ import { confirmDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { marketplaceApi } from '../services/api'
+import { marketplaceApi, aiApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { MarketplaceFlowPreview } from '../components/MarketplaceFlowPreview'
@@ -227,6 +227,9 @@ export const Marketplace: React.FC = () => {
   // Update marketplace item mutation
   const [editMode, setEditMode] = useState(false)
   const [editForm, setEditForm] = useState({ name: '', description: '', category: '', tags: '' })
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [aiNotice, setAiNotice] = useState('')
   const updateItemMutation = useMutation({
     mutationFn: () => {
       if (!itemDetail) throw new Error('No item')
@@ -255,6 +258,8 @@ export const Marketplace: React.FC = () => {
     setInstallResult(null)
     setError('')
     setEditMode(false)
+    setAiError('')
+    setAiNotice('')
     setDetailTab('details')
     setEditForm({
       name: itemDetail.name || '',
@@ -271,12 +276,49 @@ export const Marketplace: React.FC = () => {
     setOffset(0)
   }
 
+  const handleAiImprove = async () => {
+    if (!editForm.name.trim() && !editForm.description.trim()) {
+      setAiError(t('marketplace.aiNeedsContent'))
+      return
+    }
+    setAiLoading(true)
+    setAiError('')
+    setAiNotice('')
+    try {
+      const res = await aiApi.assistMarketplace({
+        action: 'improve',
+        current_item: {
+          name: editForm.name,
+          description: editForm.description,
+          category: editForm.category,
+          tags: editForm.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        },
+      })
+      const result = (res.data?.result || {}) as Record<string, any>
+      const improved = (result.improved_item || result.result?.improved_item || result) as Record<string, any>
+      setEditForm((prev) => ({
+        ...prev,
+        name: typeof improved.name === 'string' && improved.name ? improved.name : prev.name,
+        description: typeof improved.description === 'string' && improved.description ? improved.description : prev.description,
+        category: typeof improved.category === 'string' && improved.category ? improved.category : prev.category,
+        tags: Array.isArray(improved.tags) ? improved.tags.join(', ') : prev.tags,
+      }))
+      setAiNotice(t('marketplace.aiApplied'))
+    } catch (error: any) {
+      setAiError(error.response?.data?.detail || error.message || t('marketplace.aiFailed'))
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   const handleCloseDetail = () => {
     setSelectedItem(null)
     setAuditResult(null)
     setInstallConfirmed(false)
     setInstallResult(null)
     setError('')
+    setAiError('')
+    setAiNotice('')
     setDetailTab('details')
     setInstallOptions(prev => ({ ...prev, workflow_name: '' }))
   }
@@ -785,6 +827,19 @@ export const Marketplace: React.FC = () => {
                               onChange={(e) => setEditForm({ ...editForm, tags: e.target.value })}
                             />
                           </div>
+                        </div>
+                        <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
+                          <button
+                            type="button"
+                            className="btn btn-warning"
+                            data-testid="marketplace-ai-improve"
+                            onClick={handleAiImprove}
+                            disabled={aiLoading}
+                          >
+                            {aiLoading ? t('marketplace.aiImproving') : t('marketplace.aiImprove')}
+                          </button>
+                          {aiError && <div role="alert" style={{ color: '#c0392b', marginTop: '0.5rem' }}>{aiError}</div>}
+                          {aiNotice && <div role="status" style={{ color: '#1e8449', marginTop: '0.5rem' }}>{aiNotice}</div>}
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
                           <button

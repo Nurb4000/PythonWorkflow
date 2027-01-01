@@ -1,7 +1,7 @@
 # AI Configuration
 
 **Version:** 1.0+  
-**Last Updated:** 2026-08-25
+**Last Updated:** 2027-01-01
 
 ---
 
@@ -41,6 +41,17 @@ Every `/ai/*` response that invokes the LLM includes an `X-AI-Provider` header n
 - GPU recommended (but CPU works)
 - Model file in `models/` directory
 - At least 4GB RAM for small models
+- An OpenAI-compatible llama.cpp server with the chat completions route
+  (`/v1/chat/completions`)
+
+### Request behavior
+
+AI assist calls the llama.cpp chat completions route with JSON mode and
+`chat_template_kwargs.enable_thinking=false`. This stops reasoning-capable
+local models from spending the request budget on a long `Thinking` preamble.
+If an older server rejects those optional fields with HTTP 400 or 422, the
+service retries once with the minimal chat body. Responses are parsed from
+strict JSON, a fenced JSON block, or the first JSON object in the text.
 
 ### Pros
 - No API costs
@@ -120,10 +131,23 @@ The following features use the configured AI provider:
 | Feature | Description |
 |---------|-------------|
 | **Step Generation** | Generate step configs from natural language |
+| **Workflow Generation** | Generate a complete workflow from a description in the workflow designer |
 | **Query Builder Assist** | Generate SQL from descriptions |
 | **Form Designer Assist** | Suggest form fields |
+| **Report Builder Assist** | Generate a report definition from a description |
+| **Schedule Manager Assist** | Suggest a cron expression from a schedule description |
+| **CI Type Manager Assist** | Generate a CMDB CI type field schema |
+| **Marketplace Assist** | Improve marketplace item metadata |
+| **LDAP Settings Assist** | Suggest an LDAP user filter |
+| **Webhook Configuration Assist** | Suggest webhook URL, method, timeout and headers in a webhook step |
+| **Task Assignment Assist** | Suggest a task assignee or group in a task or approval step |
+| **Email Template Assist** | Generate subject and body content for email steps and scheduled-report email templates |
 | **Error Diagnosis** | Explain run failures |
 | **Condition Expression** | Generate Python expressions |
+
+All AI assist controls are optional. Each page keeps its normal create, edit,
+save and run flow when AI is not configured or the model server is offline.
+Model quality and speed vary; review generated definitions before saving.
 
 ---
 
@@ -138,6 +162,8 @@ After configuration, test with any AI feature:
 
 **Troubleshooting:**
 - "Service unavailable" — Check server URL or API key
+- "AI service request timed out" — Local models can be slow; try a shorter description or a smaller model
+- "Invalid JSON response from AI" — The model ignored JSON mode; retry or use a stronger model
 - "Rate limit" — Reduce request frequency or upgrade plan
 - "Invalid model" — Verify model name matches provider
 

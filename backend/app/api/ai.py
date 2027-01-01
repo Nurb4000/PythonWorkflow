@@ -265,7 +265,9 @@ async def ai_health(user: User = Depends(get_current_developer)):
         else:
             try:
                 async with httpx.AsyncClient() as client:
-                    await client.get(f"{ai_service.base_url}/health", timeout=5.0)
+                    response = await client.get(f"{ai_service.base_url}/health", timeout=5.0)
+                if getattr(response, "status_code", 200) >= 400:
+                    raise RuntimeError(f"health check returned HTTP {response.status_code}")
                 providers[name] = {
                     "status": "healthy",
                     "url": ai_service.base_url,

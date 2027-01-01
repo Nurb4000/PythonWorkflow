@@ -29,6 +29,21 @@ def test_flags_high_entropy_value():
     assert r["valid"] is False
 
 
+def test_long_email_body_is_not_flagged_as_hardcoded_secret():
+    r = enforcer.validate_step_config({
+        "step_type": "email",
+        "definition": {
+            "to": "$input.email",
+            "subject": "Your request was approved",
+            "body": (
+                "Hello Jane, your request 42 was approved on Monday. "
+                "Please review the details in the portal before Friday."
+            ),
+        },
+    })
+    assert r["valid"] is True
+
+
 def test_flags_known_secret_format():
     r = enforcer.validate_step_config({"definition": {"api_key": "sk-abcdEFGHIJ1234567890xyz"}})
     assert r["valid"] is False

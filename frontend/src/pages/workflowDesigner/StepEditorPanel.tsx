@@ -1,5 +1,21 @@
 import React from 'react'
 import type { GroupOption, UserOption } from './designerGraph'
+import { AiAssistPanel, unwrapAiAssistResponse } from '../../components/AiAssistPanel'
+import { aiApi } from '../../services/api'
+
+const findMatchingOptionId = (value: any, options: any[] | undefined, fields: string[]): number | null => {
+  if (value === null || value === undefined || value === '') return null
+  const text = String(value).trim()
+  if (/^\d+$/.test(text)) {
+    const id = Number(text)
+    if (!options?.length || options.some((option) => option.id === id)) return id
+  }
+  const needle = text.toLowerCase()
+  const hit = (options || []).find((option) =>
+    fields.some((field) => String(option?.[field] || '').toLowerCase() === needle)
+  )
+  return hit ? Number(hit.id) : null
+}
 
 // Extracted from WorkflowDesigner.tsx (finding #13) to keep the page component smaller.
 // The panel receives the designer state and handlers through a single context object.
@@ -278,6 +294,25 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
         case 'email':
           return (
             <>
+              <AiAssistPanel
+                testId="email-step-ai-assist"
+                label={t('workflowDesigner.emailAiAssistLabel')}
+                placeholder={t('workflowDesigner.emailAiAssistPlaceholder')}
+                buttonLabel={t('workflowDesigner.aiSuggest')}
+                loadingLabel={t('workflowDesigner.generating')}
+                errorFallback={t('workflowDesigner.aiAssistFailed')}
+                onAssist={async (description) => {
+                  const res = await aiApi.assistEmailTemplate({ action: 'generate', description })
+                  const config = unwrapAiAssistResponse(res.data) || {}
+                  const updates: Record<string, any> = {}
+                  if (config.subject) updates.subject = String(config.subject)
+                  const body = config.body_text || config.body || config.body_html
+                  if (body) updates.body = String(body)
+                  if (!Object.keys(updates).length) throw new Error(t('workflowDesigner.aiNoApplicableFields'))
+                  setEditingDef((prev: any) => ({ ...prev, ...updates }))
+                  return t('workflowDesigner.aiAppliedReview')
+                }}
+              />
               <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.to')}</label>
                 <input className="form-input" type="text" value={editingDef.to || ''}
@@ -380,6 +415,34 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
         case 'approval':
           return (
             <>
+              <AiAssistPanel
+                testId="task-ai-assist"
+                label={t('workflowDesigner.taskAiAssistLabel')}
+                placeholder={t('workflowDesigner.taskAiAssistPlaceholder')}
+                buttonLabel={t('workflowDesigner.aiSuggest')}
+                loadingLabel={t('workflowDesigner.generating')}
+                errorFallback={t('workflowDesigner.aiAssistFailed')}
+                onAssist={async (description) => {
+                  const res = await aiApi.assistTask({ action: 'suggest', description })
+                  const config = unwrapAiAssistResponse(res.data) || {}
+                  const updates: Record<string, any> = {}
+                  const userId = findMatchingOptionId(
+                    config.assigned_to_user_id ?? config.assigned_user_id ?? config.user_id,
+                    users,
+                    ['username', 'full_name', 'email']
+                  )
+                  if (userId != null) updates.assigned_to_user_id = userId
+                  const groupId = findMatchingOptionId(
+                    config.assigned_group_id ?? config.assigned_group ?? config.group_id,
+                    groups,
+                    ['name']
+                  )
+                  if (groupId != null) updates.assigned_group_id = groupId
+                  if (!Object.keys(updates).length) throw new Error(t('workflowDesigner.aiNoApplicableFields'))
+                  setEditingDef((prev: any) => ({ ...prev, ...updates }))
+                  return t('workflowDesigner.aiAppliedReview')
+                }}
+              />
               <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.assignUser')}</label>
                 <select className="form-select" value={editingDef.assigned_to_user_id || ''}
@@ -438,6 +501,30 @@ export const StepEditorPanel: React.FC<{ ctx: Record<string, any> }> = ({ ctx })
         case 'webhook':
           return (
             <>
+              <AiAssistPanel
+                testId="webhook-ai-assist"
+                label={t('workflowDesigner.webhookAiAssistLabel')}
+                placeholder={t('workflowDesigner.webhookAiAssistPlaceholder')}
+                buttonLabel={t('workflowDesigner.aiSuggest')}
+                loadingLabel={t('workflowDesigner.generating')}
+                errorFallback={t('workflowDesigner.aiAssistFailed')}
+                onAssist={async (description) => {
+                  const res = await aiApi.assistWebhook({ action: 'generate', description })
+                  const config = unwrapAiAssistResponse(res.data) || {}
+                  const updates: Record<string, any> = {}
+                  if (config.url) updates.url = String(config.url)
+                  const method = String(config.method || '').toUpperCase()
+                  if (['POST', 'GET', 'PUT', 'PATCH'].includes(method)) updates.method = method
+                  if (config.timeout != null && Number.isFinite(Number(config.timeout))) updates.timeout = Number(config.timeout)
+                  if (config.retry_count != null && Number.isFinite(Number(config.retry_count))) updates.retry_count = Number(config.retry_count)
+                  if (config.headers && typeof config.headers === 'object') updates.headers = config.headers
+                  if (config.body != null) updates.body = config.body
+                  if (config.secret) updates.secret = String(config.secret)
+                  if (!Object.keys(updates).length) throw new Error(t('workflowDesigner.aiNoApplicableFields'))
+                  setEditingDef((prev: any) => ({ ...prev, ...updates }))
+                  return t('workflowDesigner.aiAppliedReview')
+                }}
+              />
               <div className="form-group">
                 <label className="form-label">{t('workflowDesigner.webhookUrl')}</label>
                 <input className="form-input" type="text" value={editingDef.url || ''}

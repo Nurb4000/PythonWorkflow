@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { adminApi } from '../services/api'
+import { adminApi, aiApi } from '../services/api'
 import { useTranslation } from '../i18n'
 import { listItems } from '../utils/listItems'
 
@@ -21,6 +21,10 @@ export const ScheduleManager: React.FC = () => {
     cron_expression: '0 0 * * *',
     is_enabled: true
   })
+  const [cronPrompt, setCronPrompt] = useState('')
+  const [cronAiLoading, setCronAiLoading] = useState(false)
+  const [cronAiError, setCronAiError] = useState('')
+  const [cronAiHint, setCronAiHint] = useState('')
   const queryClient = useQueryClient()
 
   const { data: schedules, isLoading } = useQuery({
@@ -60,6 +64,31 @@ export const ScheduleManager: React.FC = () => {
       id: schedule.id,
       data: { is_enabled: !schedule.is_enabled }
     })
+  }
+
+  const handleAiCron = async () => {
+    if (!cronPrompt.trim()) return
+    setCronAiLoading(true)
+    setCronAiError('')
+    setCronAiHint('')
+    try {
+      const res = await aiApi.assistCron(cronPrompt.trim())
+      const payload = res.data?.result || res.data || {}
+      const result = payload.result || payload
+      if (typeof result.cron_expression === 'string' && result.cron_expression) {
+        setNewSchedule((prev) => ({ ...prev, cron_expression: result.cron_expression }))
+        setCronAiHint(t('scheduleManager.aiApplied', {
+          description: result.description || result.cron_expression,
+          timezone: result.timezone || 'UTC',
+        }))
+      } else {
+        setCronAiError(t('scheduleManager.aiFailed'))
+      }
+    } catch (error: any) {
+      setCronAiError(error.response?.data?.detail || error.message || t('scheduleManager.aiFailed'))
+    } finally {
+      setCronAiLoading(false)
+    }
   }
 
   if (isLoading) {
@@ -112,6 +141,31 @@ export const ScheduleManager: React.FC = () => {
               <small style={{ color: '#7f8c8d', display: 'block', marginTop: '0.25rem' }}>
                 {t('scheduleManager.cronFormat')}
               </small>
+              <div style={{ marginTop: '0.5rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
+                <label className="form-label">{t('scheduleManager.aiAssistLabel')}</label>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    data-testid="schedule-ai-prompt"
+                    value={cronPrompt}
+                    onChange={(e) => setCronPrompt(e.target.value)}
+                    placeholder={t('scheduleManager.aiAssistPlaceholder')}
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-warning"
+                    data-testid="schedule-ai-assist"
+                    onClick={handleAiCron}
+                    disabled={cronAiLoading || !cronPrompt.trim()}
+                  >
+                    {cronAiLoading ? t('scheduleManager.aiGenerating') : t('scheduleManager.aiAssistButton')}
+                  </button>
+                </div>
+                {cronAiError && <div role="alert" style={{ color: '#c0392b', marginTop: '0.5rem' }}>{cronAiError}</div>}
+                {cronAiHint && <div role="status" style={{ color: '#1e8449', marginTop: '0.5rem' }}>{cronAiHint}</div>}
+              </div>
             </div>
             <div className="form-group">
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

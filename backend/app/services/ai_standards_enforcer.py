@@ -97,8 +97,16 @@ class AIStandardsEnforcer:
         for pat in cls._SECRET_VALUE_PATTERNS:
             if pat.match(s):
                 return True
-        # High-entropy mixed-case+digits blob of meaningful length.
-        if len(s) >= 32 and re.search(r'[a-z]', s) and re.search(r'[A-Z]', s) and re.search(r'\d', s):
+        # High-entropy mixed-case+digits blob of meaningful length. Require a
+        # single token with no whitespace so normal long sentences (for example
+        # an email body with a name and a date) are not flagged as secrets.
+        if (
+            len(s) >= 32
+            and not any(ch.isspace() for ch in s)
+            and re.search(r'[a-z]', s)
+            and re.search(r'[A-Z]', s)
+            and re.search(r'\d', s)
+        ):
             return True
         return False
 

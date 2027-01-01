@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { cmdbApi } from '../services/api'
+import { cmdbApi, aiApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { useTranslation } from '../i18n'
@@ -66,6 +66,10 @@ export const CITypeManager: React.FC = () => {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [optionInput, setOptionInput] = useState<Record<number, string>>({})
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [aiNotice, setAiNotice] = useState('')
   const [showTemplates, setShowTemplates] = useState(false)
   const [activeFilter, setActiveFilter] = useState<'active' | 'inactive' | 'all'>('active')
 
@@ -164,6 +168,46 @@ export const CITypeManager: React.FC = () => {
   const resetForm = () => {
     setFormData({ name: '', description: '', icon: '', field_schema: [] })
     setOptionInput({})
+    setAiPrompt('')
+    setAiError('')
+    setAiNotice('')
+  }
+
+  const handleAiSchema = async () => {
+    if (!aiPrompt.trim()) return
+    setAiLoading(true)
+    setAiError('')
+    setAiNotice('')
+    try {
+      const res = await aiApi.assistCIType({ action: 'generate', description: aiPrompt.trim() })
+      const payload = (res.data?.result || {}) as Record<string, any>
+      const generated = (payload.result || payload) as Record<string, any>
+      const rawFields = Array.isArray(generated.fields)
+        ? generated.fields
+        : (Array.isArray(generated.field_schema) ? generated.field_schema : [])
+      const allowedTypes = new Set(FIELD_TYPES.map((ft) => ft.value))
+      setFormData((prev) => ({
+        name: typeof generated.name === 'string' && generated.name ? generated.name : prev.name,
+        description: typeof generated.description === 'string' && generated.description ? generated.description : prev.description,
+        icon: typeof generated.icon === 'string' ? generated.icon : prev.icon,
+        field_schema: rawFields.length > 0
+          ? rawFields.map((field: any) => ({
+              key: String(field.key || field.name || '').replace(/\s+/g, '_').toLowerCase(),
+              label: String(field.label || field.title || field.key || field.name || ''),
+              type: allowedTypes.has(field.type) ? field.type : 'string',
+              required: Boolean(field.required),
+              options: Array.isArray(field.options) ? field.options.map(String) : [],
+              validation: field.validation ? (typeof field.validation === 'string' ? field.validation : JSON.stringify(field.validation)) : '',
+              help_text: field.help_text || field.description || '',
+            }))
+          : prev.field_schema,
+      }))
+      setAiNotice(t('cmdbTypes.aiApplied'))
+    } catch (error: any) {
+      setAiError(error.response?.data?.detail || error.message || t('cmdbTypes.aiFailed'))
+    } finally {
+      setAiLoading(false)
+    }
   }
 
   const handleCreate = () => {
@@ -332,6 +376,32 @@ export const CITypeManager: React.FC = () => {
       {showForm && (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <h3 className="card-title">{editingId ? t('cmdbTypes.editType') : t('cmdbTypes.newTypeTitle')}</h3>
+
+          <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
+            <label className="form-label">{t('cmdbTypes.aiAssistLabel')}</label>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input
+                type="text"
+                className="form-input"
+                data-testid="cmdb-type-ai-prompt"
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder={t('cmdbTypes.aiAssistPlaceholder')}
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className="btn btn-warning"
+                data-testid="cmdb-type-ai-assist"
+                onClick={handleAiSchema}
+                disabled={aiLoading || !aiPrompt.trim()}
+              >
+                {aiLoading ? t('cmdbTypes.aiGenerating') : t('cmdbTypes.aiAssistButton')}
+              </button>
+            </div>
+            {aiError && <div role="alert" style={{ color: '#c0392b', marginTop: '0.5rem' }}>{aiError}</div>}
+            {aiNotice && <div role="status" style={{ color: '#1e8449', marginTop: '0.5rem' }}>{aiNotice}</div>}
+          </div>
 
           <div className="form-group">
             <label className="form-label">{t('cmdbTypes.nameLabel')}</label>

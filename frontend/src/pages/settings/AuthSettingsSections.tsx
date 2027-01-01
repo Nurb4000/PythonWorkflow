@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { aiApi } from '../../services/api'
 import { CollapsibleCard } from './CollapsibleCard'
 
 export const SettingsSAMLSection: React.FC<{ ctx: Record<string, any> }> = ({ ctx }) => {
@@ -361,6 +362,33 @@ export const SettingsLDAPSection: React.FC<{ ctx: Record<string, any> }> = ({ ct
     settings,
     t,
   } = ctx
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [aiNotice, setAiNotice] = useState('')
+
+  const handleAiFilter = async () => {
+    if (!aiPrompt.trim()) return
+    setAiLoading(true)
+    setAiError('')
+    setAiNotice('')
+    try {
+      const res = await aiApi.assistLdap({ action: 'generate', description: aiPrompt.trim() })
+      const result = (res.data?.result || {}) as Record<string, any>
+      const filter = result.filter || result.result?.filter
+      if (typeof filter === 'string' && filter) {
+        setSettings({ ...settings, ldap_user_filter: filter })
+        setAiNotice(t('settings.ldapAiApplied'))
+      } else {
+        setAiError(t('settings.ldapAiFailed'))
+      }
+    } catch (error: any) {
+      setAiError(error.response?.data?.detail || error.message || t('settings.ldapAiFailed'))
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   return (
 <CollapsibleCard title={t('settings.ldapTitle')} defaultOpen={false}>
         <form onSubmit={handleLDAPUpdate}>
@@ -453,6 +481,32 @@ export const SettingsLDAPSection: React.FC<{ ctx: Record<string, any> }> = ({ ct
               />
             </div>
           </div>
+
+            <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#fef9e7', borderRadius: '6px', border: '1px solid #f9e79f' }}>
+              <label className="form-label">{t('settings.ldapAiAssistLabel')}</label>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  data-testid="ldap-ai-prompt"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder={t('settings.ldapAiAssistPlaceholder')}
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-warning"
+                  data-testid="ldap-ai-assist"
+                  onClick={handleAiFilter}
+                  disabled={aiLoading || !aiPrompt.trim()}
+                >
+                  {aiLoading ? t('settings.ldapAiGenerating') : t('settings.ldapAiAssistButton')}
+                </button>
+              </div>
+              {aiError && <div role="alert" style={{ color: '#c0392b', marginTop: '0.5rem' }}>{aiError}</div>}
+              {aiNotice && <div role="status" style={{ color: '#1e8449', marginTop: '0.5rem' }}>{aiNotice}</div>}
+            </div>
           
           <div className="form-group">
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

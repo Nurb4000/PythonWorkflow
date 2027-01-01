@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { alertDialog, confirmDialog } from '../components/AppDialogs'
-import { scheduledReportApi } from '../services/api'
+import { aiApi, scheduledReportApi } from '../services/api'
+import { AiAssistPanel, unwrapAiAssistResponse } from '../components/AiAssistPanel'
 import { useTranslation } from '../i18n'
 
 interface ReportOption {
@@ -162,6 +163,20 @@ export const ScheduledReportsPage: React.FC = () => {
     if (ok) deleteMutation.mutate(schedule.report_definition_id)
   }
 
+  const handleAiEmailTemplate = async (description: string) => {
+    const res = await aiApi.assistEmailTemplate({ action: 'generate', description })
+    const result = unwrapAiAssistResponse(res.data) || {}
+    const subject = result.subject || result.name || ''
+    const body = result.body_text || result.body || result.body_html || ''
+    if (!subject && !body) throw new Error(t('scheduledReports.aiNoResult'))
+    setForm((prev) => ({
+      ...prev,
+      subject_template: subject || prev.subject_template,
+      body_template: body || prev.body_template,
+    }))
+    return t('scheduledReports.aiApplied')
+  }
+
   return (
     <div style={{ padding: '1.5rem' }}>
       <h2 style={{ marginBottom: '0.5rem' }}>{t('scheduledReports.title')}</h2>
@@ -179,6 +194,15 @@ export const ScheduledReportsPage: React.FC = () => {
 
       <div className="card" style={{ marginBottom: '1rem' }}>
         <h3 className="card-title">{t('scheduledReports.formTitle')}</h3>
+        <AiAssistPanel
+          testId="email-template-ai-assist"
+          label={t('scheduledReports.aiLabel')}
+          placeholder={t('scheduledReports.aiPlaceholder')}
+          buttonLabel={t('scheduledReports.aiButton')}
+          loadingLabel={t('scheduledReports.aiGenerating')}
+          errorFallback={t('scheduledReports.aiFailed')}
+          onAssist={handleAiEmailTemplate}
+        />
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>

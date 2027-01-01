@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { useModKeyShortcut } from '../hooks/useShortcuts'
 import { confirmDialog } from '../components/AppDialogs'
 import { StepEditorPanel } from './workflowDesigner/StepEditorPanel'
+import { AiWorkflowGenerator } from './workflowDesigner/AiWorkflowGenerator'
 import { WorkflowTestingPanel } from './workflowDesigner/WorkflowTestingPanel'
 import { lintWorkflow } from './workflowDesigner/workflowLint'
 import { useDialogA11y } from '../hooks/useDialogA11y'
@@ -1106,6 +1107,44 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     setIsDirty(true)
   }
 
+  const handleAiWorkflowGenerated = (steps: any[]) => {
+    recordHistory()
+    const baseId = -Date.now() - Math.floor(Math.random() * 100000)
+    const newSteps: WorkflowStep[] = steps.map((step, index) => ({
+      id: baseId - index,
+      workflow_id: workflowId,
+      step_type: step.step_type,
+      definition: { ...(step.definition || {}) },
+      position: draftSteps.length + index,
+      condition_expr: step.condition_expr || '',
+      is_enabled: true,
+      title: step.title || '',
+      description: step.description || '',
+    }))
+    for (let i = 0; i < newSteps.length - 1; i++) {
+      const current = newSteps[i]
+      const nextId = newSteps[i + 1].id
+      if (current.step_type === 'condition') {
+        const def = { ...(current.definition || {}) }
+        def.routes = Array.isArray(def.routes)
+          ? def.routes.map((r: any) => ({ ...r, target_step_id: r.target_step_id ?? nextId }))
+          : [{ expression: 'True', target_step_id: nextId }]
+        if (def.default_target_step_id == null) def.default_target_step_id = nextId
+        current.definition = def
+      } else {
+        current.definition = { ...(current.definition || {}), next_step_ids: [nextId] }
+      }
+    }
+    setDraftSteps(prev => [...prev, ...newSteps])
+    setConfigDraft((prev: any) => ({
+      ...(prev || {}),
+      start_step_ids: [...((prev || {}).start_step_ids || []), newSteps[0].id],
+    }))
+    setIsDirty(true)
+    setShowAddStep(false)
+    requestAnimationFrame(() => reactFlowInstance.current?.fitView({ padding: 1.5 }))
+  }
+
   const handleAiGenerate = async () => {
     if (!aiPrompt.trim()) return
     setAiLoading(true)
@@ -1615,6 +1654,8 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
           {showAddStep && (
         <div className="card">
           <h3 className="card-title">{t('workflowDesigner.addNewStep')}</h3>
+
+          <AiWorkflowGenerator onGenerated={handleAiWorkflowGenerated} />
 
           {aiError && <div className="error" style={{ marginBottom: '0.5rem' }}>{aiError}</div>}
 

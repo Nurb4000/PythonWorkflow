@@ -115,16 +115,28 @@ class AIService:
     def model(self):
         return system_settings.llama_cpp_model
 
+    KB_DIRECTORIES = (
+        "steering", "nodes", "queries", "forms", "debugging", "admin",
+        "cmdb", "tasks", "scheduler", "ldap", "reporting", "marketplace",
+        "email", "webhooks",
+    )
+
     def _load_knowledge_base(self) -> Dict[str, str]:
-        """Load knowledge base files into a dict keyed by domain path"""
+        """Load knowledge base files into a dict keyed by domain path.
+
+        Files are named ``<domain>_kb.md`` (for example ``cron_kb.md``); the
+        loader strips the ``_kb`` suffix so callers can request the stable
+        domain key (``scheduler.cron``) in ``_get_relevant_kb``.
+        """
         kb = {}
         kb_root = resolve_project_root() / "knowledge-base"
 
-        for directory in ["steering", "nodes", "queries", "forms", "debugging", "admin"]:
+        for directory in self.KB_DIRECTORIES:
             dir_path = kb_root / directory
             if dir_path.exists():
                 for file in dir_path.glob("*.md"):
-                    domain_key = f"{directory}.{file.stem}"
+                    stem = file.stem[:-3] if file.stem.endswith("_kb") else file.stem
+                    domain_key = f"{directory}.{stem}"
                     try:
                         kb[domain_key] = file.read_text()
                     except Exception as e:
@@ -161,6 +173,7 @@ class AIService:
         try:
             response = await self._call_ai(full_prompt)
             step = self._parse_response(response)
+            self._normalize_generated_step(step)
             self._validate_step(step)
             return step
         except Exception as e:
@@ -216,13 +229,26 @@ Condition steps use branching routes. Their "definition" must be:
   "default_target_step_id": null
 }
 
+Required definition fields by step type:
+- api_call: "method", "url"
+- database_query: "type" (select|insert|update|delete|upsert), "table"
+- email: "to", "subject"
+- form: "form_id"
+- condition: "routes"
+- delay: "seconds"
+- webhook: "url"
+- custom_code: "code"
+- calculation: "expression"
+- report: "report_type", "title"
+
 Rules:
 1. Choose appropriate step types for each step
-2. Steps should flow logically (API -> DB -> Email, etc.)
-3. Condition expressions are Python expressions over "data" using data['field'] syntax
-4. For condition steps, put the expression inside "routes", never in "condition_expr"
-5. Add conditions for error handling and branching
-6. Include delay steps where appropriate"""
+2. Always include every required definition field listed above (for database_query use "type": "select", not "query_type")
+3. Steps should flow logically (API -> DB -> Email, etc.)
+4. Condition expressions are Python expressions over "data" using data['field'] syntax
+5. For condition steps, put the expression inside "routes", never in "condition_expr"
+6. Add conditions for error handling and branching
+7. Include delay steps where appropriate"""
 
         user_prompt = f"Generate a workflow for this description:\n{description}"
         if template:
@@ -234,6 +260,11 @@ Rules:
         try:
             response = await self._call_ai(full_prompt)
             workflow = self._parse_response(response)
+            steps = workflow.get("steps")
+            if isinstance(steps, list):
+                for step in steps:
+                    if isinstance(step, dict):
+                        self._normalize_generated_step(step)
             self._validate_workflow(workflow)
             return workflow.get("steps", [])
         except Exception as e:
@@ -748,13 +779,26 @@ Condition steps use branching routes. Their "definition" must be:
   "default_target_step_id": null
 }
 
+Required definition fields by step type:
+- api_call: "method", "url"
+- database_query: "type" (select|insert|update|delete|upsert), "table"
+- email: "to", "subject"
+- form: "form_id"
+- condition: "routes"
+- delay: "seconds"
+- webhook: "url"
+- custom_code: "code"
+- calculation: "expression"
+- report: "report_type", "title"
+
 Rules:
 1. Choose the most appropriate step type for the task
-2. Provide sensible defaults for all fields
-3. Condition expressions are Python expressions over "data" (the current step input) using data['field'] syntax
-4. For condition steps, put the expression inside "routes", never in "condition_expr"
-5. Keep condition expressions simple (Python syntax)
-6. Include error handling where appropriate"""
+2. Always include every required definition field listed above (for database_query use "type": "select", not "query_type")
+3. Provide sensible defaults for all fields
+4. Condition expressions are Python expressions over "data" (the current step input) using data['field'] syntax
+5. For condition steps, put the expression inside "routes", never in "condition_expr"
+6. Keep condition expressions simple (Python syntax)
+7. Include error handling where appropriate"""
 
     def _build_user_prompt(self, description: str, context: Optional[Dict] = None) -> str:
         """Build user prompt with context"""
@@ -762,6 +806,14 @@ Rules:
         if context:
             prompt += f"\n\nContext:\n{json.dumps(context, indent=2)}"
         return prompt
+
+    def _normalize_generated_step(self, step: Dict[str, Any]) -> None:
+        """Apply safe aliases local models commonly use for generated steps."""
+        if step.get("step_type") != "database_query":
+            return
+        definition = step.get("definition")
+        if isinstance(definition, dict) and "type" not in definition:
+            definition["type"] = definition.get("query_type") or "select"
 
     def _validate_step(self, step: Dict[str, Any]) -> None:
         """Validate a generated step"""
@@ -805,25 +857,54 @@ Rules:
                 raise ValueError(f"Field '{field_name}' has invalid type: {field_def['type']}")
 
     async def _call_llama_cpp(self, prompt: str) -> str:
-        """Call llama.cpp server with retry logic"""
+        """Call llama.cpp's OpenAI-compatible chat endpoint.
+
+        Reasoning-capable local models default to a long hidden ``Thinking``
+        preamble that can overrun the request timeout. We ask the template to
+        disable thinking and request a JSON object; if an older llama.cpp build
+        rejects those optional fields, retry once with the minimal chat body.
+        """
         payload = {
             "model": self.model,
-            "prompt": prompt,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You return only valid JSON. Do not show reasoning or markdown.",
+                },
+                {"role": "user", "content": prompt},
+            ],
             "max_tokens": 2000,
             "temperature": 0.2,
-            "stop": ["```"],
-            "stream": False
+            "stream": False,
+            "response_format": {"type": "json_object"},
+            "chat_template_kwargs": {"enable_thinking": False},
         }
 
         async with httpx.AsyncClient() as client:
             try:
                 response = await client.post(
-                    f"{self.base_url}/v1/completions",
+                    f"{self.base_url}/v1/chat/completions",
                     json=payload,
-                    timeout=60.0
+                    timeout=120.0,
                 )
+                if response.status_code in (400, 422):
+                    minimal = {
+                        k: v for k, v in payload.items()
+                        if k not in ("response_format", "chat_template_kwargs")
+                    }
+                    response = await client.post(
+                        f"{self.base_url}/v1/chat/completions",
+                        json=minimal,
+                        timeout=120.0,
+                    )
                 response.raise_for_status()
-                return response.json()["choices"][0]["text"]
+                data = response.json()
+                choice = data["choices"][0]
+                message = choice.get("message") or {}
+                content = message.get("content") if isinstance(message, dict) else None
+                if content:
+                    return content
+                return choice["text"]
             except httpx.TimeoutException:
                 raise ValueError("AI service request timed out")
             except httpx.HTTPError as e:
@@ -943,15 +1024,45 @@ Rules:
         raise ValueError("No AI provider configured")
 
     def _parse_response(self, response_text: str) -> Dict[str, Any]:
-        """Parse AI response into structured data"""
-        try:
-            if "```json" in response_text:
-                response_text = response_text.split("```json")[1].split("```")[0]
-            elif "```" in response_text:
-                response_text = response_text.split("```")[1].split("```")[0]
-            return json.loads(response_text.strip())
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON response from AI: {str(e)}\nResponse: {response_text[:500]}")
+        """Parse AI response into structured data.
+
+        Local models may wrap JSON in markdown fences, prepend a reasoning
+        preamble, or continue with a second example object. Try a strict parse
+        first, then a fenced block, then decode the first JSON object/array found
+        in the text.
+        """
+        text = (response_text or "").strip()
+        candidates = [text]
+        if "```json" in text:
+            candidates.append(text.split("```json", 1)[1].split("```", 1)[0].strip())
+        if "```" in text:
+            parts = text.split("```")
+            if len(parts) >= 2:
+                candidates.append(parts[1].strip())
+        for candidate in candidates:
+            try:
+                value = json.loads(candidate)
+                if isinstance(value, list):
+                    return {"items": value}
+                return value
+            except json.JSONDecodeError:
+                pass
+        decoder = json.JSONDecoder()
+        for index, char in enumerate(text):
+            if char not in "{[":
+                continue
+            try:
+                value, _ = decoder.raw_decode(text[index:])
+                if isinstance(value, dict):
+                    return value
+                if isinstance(value, list):
+                    return {"items": value}
+            except json.JSONDecodeError:
+                continue
+        raise ValueError(
+            "Invalid JSON response from AI: expected a JSON object\n"
+            f"Response: {text[:500]}"
+        )
 
 
 # Singleton instance
@@ -966,9 +1077,6 @@ Rules:
 
         if action == "generate":
             system_prompt = """Generate a CI type field schema from the description.
-
-
-ai_service = AIService()
 
 Output must be valid JSON:
 {

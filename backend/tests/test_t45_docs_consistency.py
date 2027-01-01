@@ -194,9 +194,11 @@ def test_ai_assist_doc_matches_actual_routes_and_kb_loader():
         "/ai/validate-standards",
     ):
         assert actual in doc
-    # The loader gap found during the audit is documented.
+    # The loader now scans the newer KB directories and normalizes domain keys.
     assert "_load_knowledge_base()" in doc
-    assert "not in loader" in doc
+    assert "not in loader" not in doc
+    assert "scheduler.cron" in doc
+    assert "cmdb.ci_type_schema" in doc
 
 
 def test_readme_tenant_scope_claim_matches_reality():
