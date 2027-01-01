@@ -66,7 +66,7 @@ class TestListDateTargets:
             current_user=user,
         )
 
-        assert sorted(t["workflow_run_id"] for t in result) == sorted([run_a.id, run_c.id])
+        assert sorted(t["workflow_run_id"] for t in result["items"]) == sorted([run_a.id, run_c.id])
 
     @pytest.mark.asyncio
     async def test_soft_deleted_excluded(self, session, user):
@@ -93,7 +93,7 @@ class TestListDateTargets:
             run_id=None, run_ids=None, status=None, target_key=None, db=session, current_user=user
         )
 
-        assert [t["target_key"] for t in result] == ["k"]
+        assert [t["target_key"] for t in result["items"]] == ["k"]
 
     @pytest.mark.asyncio
     async def test_malformed_run_ids_rejected(self, session, user):

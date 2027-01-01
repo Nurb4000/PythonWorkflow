@@ -39,7 +39,7 @@ import app.api.webhooks as webhooks_module
 
 
 @pytest.fixture
-async def db():
+async def db(monkeypatch):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", future=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -47,7 +47,7 @@ async def db():
     async with factory() as session:
         # Rate limiting touches shared state / a real store; neutralize it so the
         # endpoint logic under test is what runs.
-        webhooks_module._check_rate_limit = lambda key: None
+        monkeypatch.setattr(webhooks_module, "_check_rate_limit", lambda key: None)
         yield session
     await engine.dispose()
 

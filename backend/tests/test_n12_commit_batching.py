@@ -186,5 +186,6 @@ async def test_graph_run_commits_at_most_twice_per_node(db_engine, session, monk
 
     assert run.status == "completed"
     assert fake.executed == ["A", "B"]
-    # Trigger + run start + (start + completion) per node + finalize = 7.
-    assert commits <= 2 * 2 + 3, f"graph run used {commits} commits for 2 nodes"
+    # Trigger + run start + heartbeat + (start + completion) per node +
+    # finalize = 8. The heartbeat writes one commit when the worker starts.
+    assert commits <= 2 * 2 + 4, f"graph run used {commits} commits for 2 nodes"

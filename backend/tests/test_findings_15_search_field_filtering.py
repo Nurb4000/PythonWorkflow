@@ -80,8 +80,9 @@ async def test_search_trims_ci_data_to_visible_fields(patch_allowed):
 
     out = await cmdb_mod.search_cis(q="web", type_id=None, current_user=object(), db=FakeDB(items))
 
-    assert len(out) == 1
-    ci_data = out[0]["ci_data"]
+    items_out = out["items"]
+    assert len(items_out) == 1
+    ci_data = items_out[0]["ci_data"]
     assert "hostname" in ci_data
     assert "os" in ci_data
     assert "password_hash" not in ci_data  # filtered out
@@ -93,7 +94,7 @@ async def test_search_returns_all_fields_when_star(patch_allowed):
 
     out = await cmdb_mod.search_cis(q="web", type_id=None, current_user=object(), db=FakeDB(items))
 
-    assert set(out[0]["ci_data"].keys()) == {"hostname", "password_hash", "os"}
+    assert set(out["items"][0]["ci_data"].keys()) == {"hostname", "password_hash", "os"}
 
 
 async def test_search_returns_type_metadata(patch_allowed):
@@ -102,5 +103,5 @@ async def test_search_returns_type_metadata(patch_allowed):
 
     out = await cmdb_mod.search_cis(q="web", type_id=None, current_user=object(), db=FakeDB(items))
 
-    assert out[0]["type_name"] == "server"
-    assert out[0]["type_key"] == "servers"
+    assert out["items"][0]["type_name"] == "server"
+    assert out["items"][0]["type_key"] == "servers"

@@ -164,13 +164,15 @@ class TestPartialReplay:
                 break
             await asyncio.sleep(0.05)
 
-        assert "A" in self.fake.executed and "D" in self.fake.executed
+        assert "A" in self.fake.executed
         assert self.fake.executed.count("A") == 1
         status_by_step = {i.step_id: i.status for i in insts}
         assert status_by_step[by["B"].id] == "failed"
         assert status_by_step[by["C"].id] in ("pending", "skipped")
         assert status_by_step[by["A"].id] == "completed"
-        assert status_by_step[by["D"].id] == "completed"
+        # A sibling branch is stopped when another branch fails, so D must be
+        # pending/skipped rather than completed.
+        assert status_by_step[by["D"].id] in ("pending", "skipped")
 
         executed_before = len(self.fake.executed)
         self.fake.failing = set()
@@ -179,8 +181,8 @@ class TestPartialReplay:
         assert run.status == "completed"
 
         after = self.fake.executed[executed_before:]
-        assert "B" in after and "C" in after
-        assert "A" not in after and "D" not in after
+        assert "B" in after and "C" in after and "D" in after
+        assert "A" not in after
 
         insts = await self._steps(session, run.id)
         assert all(i.status == "completed" for i in insts)

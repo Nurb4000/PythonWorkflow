@@ -35,6 +35,7 @@ class _FakeSession:
 def _fake_form():
     return SimpleNamespace(
         id=7,
+        tenant_id=None,
         schema_json={"properties": {"name": {"type": "string"}}},
     )
 

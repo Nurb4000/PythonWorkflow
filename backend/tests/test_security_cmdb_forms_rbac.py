@@ -164,8 +164,9 @@ async def test_search_cis_fails_closed_when_row_has_no_visible_fields(monkeypatc
     out = await cmdb_mod.search_cis(
         q="web", type_id=None, current_user=_user(roles=["ci-empty"]), db=_FakeDB()
     )
-    assert len(out) == 1
-    assert out[0]["ci_data"] == {}
+    items_out = out["items"]
+    assert len(items_out) == 1
+    assert items_out[0]["ci_data"] == {}
 
 
 @pytest.mark.asyncio
@@ -182,7 +183,7 @@ async def test_search_cis_keeps_all_fields_when_no_permission_row(monkeypatch):
     out = await cmdb_mod.search_cis(
         q="web", type_id=None, current_user=_user(role="cmdb_manager"), db=_FakeDB()
     )
-    assert out[0]["ci_data"] == {"hostname": "w1", "password_hash": "secret"}
+    assert out["items"][0]["ci_data"] == {"hostname": "w1", "password_hash": "secret"}
 
 
 # --------------------------------------------------------------------------- #

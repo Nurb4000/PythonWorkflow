@@ -203,7 +203,7 @@ class _Session:
 @pytest.mark.asyncio
 async def test_form_executor_uses_provided_session_and_does_not_commit():
     session = _Session()
-    form = SimpleNamespace(id=7, schema_json={"properties": {"name": {"type": "string"}}})
+    form = SimpleNamespace(id=7, tenant_id=None, schema_json={"properties": {"name": {"type": "string"}}})
     submission = SimpleNamespace(id=11, data={"name": "New"}, workflow_run_id=None)
     mock_fs = AsyncMock()
     mock_fs.get_form.return_value = form
