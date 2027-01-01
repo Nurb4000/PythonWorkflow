@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
 from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
 from app.services.marketplace_service import marketplace_service, set_categories as set_marketplace_categories
@@ -80,8 +81,8 @@ async def list_items(
     status: Optional[str] = Query(None, description="Filter by status"),
     sort_by: str = Query("updated_at", description="Sort field: name, updated_at, created_at, downloads"),
     sort_order: str = Query("desc", description="asc or desc"),
-    offset: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -94,16 +95,11 @@ async def list_items(
         status=status,
         sort_by=sort_by,
         sort_order=sort_order,
-        offset=offset,
-        limit=limit,
+        offset=(page - 1) * page_size,
+        limit=page_size,
         tenant_id=current_tenant_id(current_user),
     )
-    return {
-        "items": items,
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+    return page_envelope(items, total, page, page_size)
 
 
 @router.get("/items/{item_id}")
@@ -229,11 +225,13 @@ async def delete_item(
 
 @router.get("/my-nodes")
 async def list_my_nodes(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
     nodes = await marketplace_service.list_saved_nodes(db, current_user.id, tenant_id=current_tenant_id(current_user))
-    return [_saved_node_to_dict(n) for n in nodes]
+    return paginate_sequence([_saved_node_to_dict(n) for n in nodes], page, page_size)
 
 
 @router.post("/my-nodes")

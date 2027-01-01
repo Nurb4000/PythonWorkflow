@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import api from '../services/api'
+import { listItems } from '../utils/listItems'
 import { useTranslation } from '../i18n'
 
 
@@ -37,7 +38,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
     setMessage(null)
     try {
       const resp = await api.get(`/auth/sessions`)
-      setSessions(Array.isArray(resp.data.sessions) ? resp.data.sessions : [])
+      setSessions(listItems(resp.data))
     } catch (err: any) {
       setMessage({ text: err.response?.data?.detail || t('sessions.failedLoad'), type: 'error' })
     } finally {

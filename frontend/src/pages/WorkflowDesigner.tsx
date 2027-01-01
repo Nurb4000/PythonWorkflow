@@ -18,6 +18,7 @@ import { QueryBuilder, VisualQuery, TableInfo } from '../components/QueryBuilder
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
 import api from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 import '@xyflow/react/dist/style.css'
 
 
@@ -179,7 +180,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     queryKey: ['users'],
     queryFn: async () => {
       const response = await authApi.listUsers()
-      return response.data as UserOption[]
+      return listItems<UserOption>(response.data)
     }
   })
 
@@ -187,7 +188,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     queryKey: ['groups'],
     queryFn: async () => {
       const response = await authApi.listGroups()
-      return response.data as GroupOption[]
+      return listItems<GroupOption>(response.data)
     }
   })
 

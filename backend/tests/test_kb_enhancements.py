@@ -211,10 +211,10 @@ async def test_list_revisions_newest_last(session):
     await session.commit()
 
     revs = await kb_api.list_kb_article_revisions(article_id, current_user=author, db=session)
-    assert [r["version_number"] for r in revs] == [1, 2]
-    assert revs[0]["content"] == "body-v1"
-    assert revs[1]["content"] == "body-v2"
-    assert revs[1]["author_id"] == 205
+    assert [r["version_number"] for r in revs["items"]] == [1, 2]
+    assert revs["items"][0]["content"] == "body-v1"
+    assert revs["items"][1]["content"] == "body-v2"
+    assert revs["items"][1]["author_id"] == 205
 
 
 @pytest.mark.asyncio
@@ -244,9 +244,9 @@ async def test_restore_reverts_article_to_prior_version(session):
     await session.commit()
 
     revs = await kb_api.list_kb_article_revisions(article_id, current_user=author, db=session)
-    assert len(revs) == 2
+    assert len(revs["items"]) == 2
     # Restore to the initial snapshot (revision #1): original content + title.
-    rev_id = revs[0]["id"]
+    rev_id = revs["items"][0]["id"]
 
     res = await kb_api.restore_kb_article_revision(
         article_id, rev_id, current_user=author, admin=author, db=session,
@@ -314,8 +314,8 @@ async def test_add_and_list_comments(session):
     assert res["is_approved"] is True
 
     comments = await kb_api.list_kb_article_comments(article_id, current_user=author, db=session)
-    assert len(comments) == 1
-    assert comments[0]["body"] == "Nice article"
+    assert len(comments["items"]) == 1
+    assert comments["items"][0]["body"] == "Nice article"
 
 
 @pytest.mark.asyncio
@@ -346,9 +346,9 @@ async def test_non_admin_sees_only_approved_comments(session):
     admin_comments = await kb_api.list_kb_article_comments(article_id, current_user=author, db=session)
     reader_comments = await kb_api.list_kb_article_comments(article_id, current_user=reader, db=session)
 
-    assert len(admin_comments) == 2
-    assert len(reader_comments) == 1
-    assert reader_comments[0]["body"] == "approved-1"
+    assert len(admin_comments["items"]) == 2
+    assert len(reader_comments["items"]) == 1
+    assert reader_comments["items"][0]["body"] == "approved-1"
 
 
 @pytest.mark.asyncio
@@ -414,7 +414,7 @@ async def test_helpful_count_reflected_in_list(session):
     articles = await kb_api.list_kb_articles(
         service_id=None, search=None, current_user=author, db=session,
     )
-    match = [a for a in articles if a["id"] == article_id]
+    match = [a for a in articles["items"] if a["id"] == article_id]
     assert len(match) == 1
     assert match[0]["helpful_count"] == 1
 

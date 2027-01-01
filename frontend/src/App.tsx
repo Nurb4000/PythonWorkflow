@@ -581,7 +581,7 @@ const NotificationBell: React.FC = () => {
     if (previous === null || unread <= previous) return
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     void notificationApi.list({ page: 1, page_size: 1, unread: true }).then((res) => {
-      const item = res.data?.notifications?.[0]
+      const item = res.data?.items?.[0]
       if (!item) return
       const popup = new Notification(item.title || t('notifications.title'), {
         body: item.message || '',

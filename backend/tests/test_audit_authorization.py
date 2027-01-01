@@ -69,14 +69,17 @@ async def test_entity_endpoint_returns_entries_as_admin(monkeypatch):
     async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
+    async def fake_count_entries(*args, **kwargs):
+        return 1
+
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
+    monkeypatch.setattr(audit.audit_service, "count_entries", fake_count_entries)
 
     resp = await audit.get_entity_audit_trail(
-        "workflow", 5, limit=10, current_user=ADMIN, db=None
+        "workflow", 5, page=1, page_size=10, current_user=ADMIN, db=None
     )
-    assert resp["entity_type"] == "workflow"
     assert resp["total"] == 1
-    assert resp["entries"][0]["action"] == "update"
+    assert resp["items"][0]["action"] == "update"
 
 
 @pytest.mark.asyncio
@@ -84,13 +87,17 @@ async def test_user_endpoint_returns_entries_as_admin(monkeypatch):
     async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
+    async def fake_count_entries(*args, **kwargs):
+        return 1
+
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
+    monkeypatch.setattr(audit.audit_service, "count_entries", fake_count_entries)
 
     resp = await audit.get_user_audit_trail(
-        42, limit=10, current_user=ADMIN, db=None
+        42, page=1, page_size=10, current_user=ADMIN, db=None
     )
-    assert resp["user_id"] == 42
     assert resp["total"] == 1
+    assert resp["items"][0]["action"] == "update"
 
 
 # --------------------------------------------------------------------------- #
@@ -101,7 +108,11 @@ def app(monkeypatch):
     async def fake_get_audit_trail(db, entity_type, entity_id=None, user_id=None, limit=100, **kwargs):
         return _fake_entries()
 
+    async def fake_count_entries(*args, **kwargs):
+        return 1
+
     monkeypatch.setattr(audit.audit_service, "get_audit_trail", fake_get_audit_trail)
+    monkeypatch.setattr(audit.audit_service, "count_entries", fake_count_entries)
 
     application = FastAPI()
     application.include_router(audit.router)

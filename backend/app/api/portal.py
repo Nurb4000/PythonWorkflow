@@ -3,7 +3,7 @@ Portal API endpoints for user/staff workflow access
 """
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_user, has_role, user_can_access_workflow
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User, workflow_permissions
 from app.models.schemas import Workflow
 from app.services.tenant_scoping import scope_current_tenant
@@ -20,6 +21,8 @@ router = APIRouter()
 
 @router.get("/portal/workflows")
 async def get_available_workflows(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -60,7 +63,7 @@ async def get_available_workflows(
     result = await db.execute(stmt)
     workflows = result.scalars().all()
 
-    return [
+    items = [
         {
             "id": w.id,
             "name": w.name,
@@ -76,6 +79,7 @@ async def get_available_workflows(
         }
         for w in workflows
     ]
+    return paginate_sequence(items, page, page_size)
 
 
 @router.post("/portal/workflows/{workflow_id}/run")
@@ -147,6 +151,8 @@ async def run_workflow(
 
 @router.get("/portal/my-runs")
 async def get_my_runs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -160,13 +166,12 @@ async def get_my_runs(
         # user:11, … user:199 — leaking other users' runs (findings #19).
         .where(WorkflowRun.triggered_by == f"user:{current_user.id}")
         .order_by(WorkflowRun.created_at.desc())
-        .limit(100)
     )
 
     result = await db.execute(stmt)
     runs = result.scalars().all()
 
-    return [
+    return paginate_sequence([
         {
             "id": r.id,
             "workflow_id": r.workflow_id,
@@ -179,7 +184,7 @@ async def get_my_runs(
             "created_at": r.created_at,
         }
         for r in runs
-    ]
+    ], page, page_size)
 
 
 class FailedRunRetryRequest(BaseModel):
@@ -188,6 +193,8 @@ class FailedRunRetryRequest(BaseModel):
 
 @router.get("/portal/failed-runs")
 async def get_failed_runs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -203,7 +210,7 @@ async def get_failed_runs(
     stmt = stmt.order_by(
         WorkflowRun.completed_at.desc().nullslast(),
         WorkflowRun.created_at.desc(),
-    ).limit(200)
+    )
     rows = (await db.execute(stmt)).all()
 
     access_cache: dict[int, bool] = {}
@@ -229,7 +236,7 @@ async def get_failed_runs(
             "can_retry": bool(workflow and workflow.is_active),
         })
 
-    return {"items": items, "total": len(items)}
+    return paginate_sequence(items, page, page_size)
 
 
 @router.post("/portal/failed-runs/retry")
@@ -287,6 +294,8 @@ async def retry_failed_runs(
 
 @router.get("/portal/my-tasks")
 async def get_my_tasks(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -308,11 +317,11 @@ async def get_my_tasks(
         or_(*conditions),
         Task.status.in_(["open", "owned"]),
     )
-    stmt = stmt.order_by(Task.created_at.desc()).limit(50)
+    stmt = stmt.order_by(Task.created_at.desc())
     result = await db.execute(stmt)
     tasks = result.scalars().all()
 
-    return [
+    return paginate_sequence([
         {
             "id": t.id,
             "title": t.title,
@@ -324,12 +333,14 @@ async def get_my_tasks(
             "completed_at": t.completed_at,
         }
         for t in tasks
-    ]
+    ], page, page_size)
 
 
 @router.get("/portal/search/workflows")
 async def search_workflows(
     query: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -362,7 +373,7 @@ async def search_workflows(
     result = await db.execute(stmt)
     workflows = result.scalars().all()
 
-    return [
+    return paginate_sequence([
         {
             "id": w.id,
             "name": w.name,
@@ -370,7 +381,7 @@ async def search_workflows(
             "environment": w.environment
         }
         for w in workflows
-    ]
+    ], page, page_size)
 
 
 

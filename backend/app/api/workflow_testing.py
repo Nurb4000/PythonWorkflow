@@ -1,13 +1,13 @@
 # ruff: noqa: B008
 """API endpoints for workflow debug mode and workflow test cases."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-
 from app.api.auth import get_current_user, user_can_access_workflow
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.schemas import Workflow
 from app.schemas.workflow_testing import (
@@ -132,12 +132,14 @@ async def stop_debug_session(
 @router.get("/{workflow_id}/test-cases")
 async def list_test_cases(
     workflow_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     await _require_access(db, current_user, workflow_id)
     cases = await case_service.list_test_cases(db, workflow_id)
-    return {"items": [case_service.case_response(c) for c in cases], "total": len(cases)}
+    return paginate_sequence([case_service.case_response(c) for c in cases], page, page_size)
 
 
 @router.post("/{workflow_id}/test-cases")

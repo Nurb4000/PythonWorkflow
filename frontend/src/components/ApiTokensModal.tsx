@@ -3,6 +3,7 @@ import { confirmDialog } from './AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { useTranslation } from '../i18n'
 
 interface ApiToken {
@@ -52,7 +53,7 @@ export const ApiTokensModal: React.FC<Props> = ({ userId, username, onClose }) =
     queryKey: ['api-tokens', userId],
     queryFn: async () => {
       const res = await authApi.listApiTokens(userId)
-      return (res.data.tokens || []) as ApiToken[]
+      return listItems<ApiToken>(res.data)
     },
   })
 

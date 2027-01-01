@@ -345,7 +345,7 @@ async def test_due_task_reminder_appears_in_bell_and_inbox(db_session, db_engine
         db=db_session, current_user=owner,
     )
     assert inbox["total"] == 1
-    item = inbox["notifications"][0]
+    item = inbox["items"][0]
     assert item["type"] == "task_reminder"
     assert item["is_read"] is False
     assert item["related_entity_type"] == "task"

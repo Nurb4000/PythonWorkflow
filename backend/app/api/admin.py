@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
 from app.models.auth import User
 from app.models.forms import FormUpload
 from app.models.schemas import Schedule, StepInstance, Workflow, WorkflowRun
@@ -52,8 +53,8 @@ logging.getLogger().addHandler(_capture_handler)
 async def get_system_logs(
     level: Optional[str] = None,
     search: Optional[str] = None,
-    page: int = 1,
-    page_size: int = 200,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     source: str = "app",
     current_user: User = Depends(get_current_admin),
 ):
@@ -65,10 +66,6 @@ async def get_system_logs(
     source='docker' tries the Docker CLI and falls back to the buffer when the
     CLI/socket is not available inside the container.
     """
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 2000:
-        page_size = 200
 
     if source == "docker":
         try:
@@ -96,18 +93,7 @@ async def get_system_logs(
         search_lower = search.lower()
         log_lines = [ln for ln in log_lines if search_lower in ln.lower()]
 
-    total_count = len(log_lines)
-    start = (page - 1) * page_size
-    end = start + page_size
-
-    return {
-        "logs": log_lines[start:end],
-        "total_count": total_count,
-        "page": page,
-        "page_size": page_size,
-        "total_pages": (total_count + page_size - 1) // page_size if page_size > 0 else 1,
-        "source": source,
-    }
+    return paginate_sequence(log_lines, page, page_size)
 
 
 @router.get("/logs/export")
@@ -214,13 +200,13 @@ async def get_run_stats(
     )
 
 
-@router.get("/runs", response_model=List[dict])
+@router.get("/runs")
 async def list_all_runs(
     status: Optional[str] = None,
     workflow_id: Optional[int] = None,
     q: Optional[str] = None,
-    limit: int = 500,
-    offset: int = 0,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -259,7 +245,8 @@ async def list_all_runs(
                     )
                 )
 
-    stmt = stmt.order_by(WorkflowRun.created_at.desc()).limit(limit).offset(offset)
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    stmt = stmt.order_by(WorkflowRun.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(stmt)
     rows = result.all()
 
@@ -276,7 +263,7 @@ async def list_all_runs(
         for run_id, status_name, count in agg_result.all():
             step_summary.setdefault(run_id, {})[status_name] = count
 
-    return [
+    items = [
         {
             "id": run.id,
             "workflow_id": run.workflow_id,
@@ -296,11 +283,14 @@ async def list_all_runs(
         }
         for run, workflow_name in rows
     ]
+    return page_envelope(items, total, page, page_size)
 
 
 @router.get("/workflows/{workflow_id}/audit-log")
 async def get_audit_log(
     workflow_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -328,17 +318,22 @@ async def get_audit_log(
             }
         })
 
-    return audit_log
+    return paginate_sequence(audit_log, page, page_size)
 
 
 @router.get("/schedules")
-async def list_schedules(current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+async def list_schedules(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
     """List all schedules"""
     stmt = scope_current_tenant(db, select(Schedule), current_user).order_by(Schedule.created_at.desc())
     result = await db.execute(stmt)
     schedules = result.scalars().all()
 
-    return [
+    return paginate_sequence([
         {
             "id": s.id,
             "workflow_id": s.workflow_id,
@@ -348,7 +343,7 @@ async def list_schedules(current_user: User = Depends(get_current_admin), db: As
             "next_run_at": s.next_run_at
         }
         for s in schedules
-    ]
+    ], page, page_size)
 
 
 @router.post("/schedules")
@@ -500,8 +495,8 @@ async def test_schedule(
 @router.get("/form-uploads")
 async def list_form_uploads(
     q: Optional[str] = None,
-    limit: int = 200,
-    offset: int = 0,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -518,12 +513,11 @@ async def list_form_uploads(
     total_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(total_stmt)).scalar_one()
 
-    stmt = stmt.order_by(FormUpload.created_at.desc()).limit(limit).offset(offset)
+    stmt = stmt.order_by(FormUpload.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     rows = (await db.execute(stmt)).all()
 
-    return {
-        "total": total,
-        "items": [
+    return page_envelope(
+        [
             {
                 "id": upload.id,
                 "original_name": upload.original_name,
@@ -536,7 +530,10 @@ async def list_form_uploads(
             }
             for upload, uploader_username in rows
         ],
-    }
+        total,
+        page,
+        page_size,
+    )
 
 
 @router.post("/seed-demo-data")
@@ -645,12 +642,15 @@ async def regenerate_ci_type_view(
 
 @router.get("/views")
 async def list_generated_views(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """F1: List all generated SQL VIEWs."""
     from app.services.sql_view_service import sql_view_service
-    return await sql_view_service.list_views(db)
+    views = await sql_view_service.list_views(db)
+    return paginate_sequence(views, page, page_size)
 
 
 @router.delete("/views/{view_name}")

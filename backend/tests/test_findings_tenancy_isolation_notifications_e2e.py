@@ -226,7 +226,7 @@ def test_list_notifications_endpoint_isolates_and_does_not_500(db):
     resp = client.get("/notifications")
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    titles = [n["title"] for n in body["notifications"]]
+    titles = [n["title"] for n in body["items"]]
     assert "Acme note" in titles, f"owner's notification missing: {titles}"
     assert "Globex note" not in titles, f"cross-tenant notification leaked: {titles}"
 
@@ -235,6 +235,6 @@ def test_list_notifications_endpoint_other_tenant(db):
     client = _build_client(db, db.globex_user)  # Globex admin
     resp = client.get("/notifications")
     assert resp.status_code == 200, resp.text
-    titles = [n["title"] for n in resp.json()["notifications"]]
+    titles = [n["title"] for n in resp.json()["items"]]
     assert "Globex note" in titles
     assert "Acme note" not in titles

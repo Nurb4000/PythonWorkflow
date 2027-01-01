@@ -4,6 +4,7 @@ import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { workflowApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 import { WorkflowVersionCompare } from '../components/WorkflowVersionCompare'
 
 interface VersionRow {
@@ -40,7 +41,7 @@ export const WorkflowVersions: React.FC<WorkflowVersionsProps> = ({ workflowId, 
 
   const { data: versions, isLoading } = useQuery({
     queryKey: ['workflow-versions', workflowId],
-    queryFn: async () => (await workflowApi.listVersions(workflowId)).data as VersionRow[],
+    queryFn: async () => listItems<VersionRow>((await workflowApi.listVersions(workflowId)).data),
   })
 
   const { data: detail, isLoading: detailLoading } = useQuery({

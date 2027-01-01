@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin, get_current_user
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.date_targets import DateTarget
 from app.models.schemas import WorkflowRun
@@ -43,6 +44,8 @@ async def list_date_targets(
     run_ids: Optional[str] = Query(None, description="Comma-separated workflow run IDs (batch fetch, Phase 4.2)"),
     status: Optional[str] = Query(None, description="Filter by status (pending/met/breached)"),
     target_key: Optional[str] = Query(None, description="Filter by target key"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -68,7 +71,7 @@ async def list_date_targets(
     result = await db.execute(stmt)
     targets = result.scalars().all()
 
-    return [_target_to_dict(t) for t in targets]
+    return paginate_sequence([_target_to_dict(t) for t in targets], page, page_size)
 
 
 @router.get("/stats")

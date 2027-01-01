@@ -84,8 +84,8 @@ async def _run_list_tasks(role, uid=7):
         status=None,
         assigned_to=None,
         workflow_run_id=None,
-        limit=50,
-        offset=0,
+        page=1,
+        page_size=50,
         current_user=user,
         db=db,
     )

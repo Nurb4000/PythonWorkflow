@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import Group, User, kb_article_permissions
 from app.models.services import (
     KnowledgeBaseArticle,
@@ -35,17 +36,20 @@ async def get_knowledge_base():
 
 
 @router.get("/templates")
-async def list_templates():
+async def list_templates(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+):
     """List all available templates"""
     templates = template_service.get_templates()
-    return [
+    return paginate_sequence([
         {
             "name": t.get("name"),
             "description": t.get("description", ""),
             "steps_count": len(t.get("steps", []))
         }
         for t in templates
-    ]
+    ], page, page_size)
 
 
 @router.get("/templates/{template_name}")
@@ -96,10 +100,13 @@ async def save_as_template(
 
 
 @router.get("/step-templates")
-async def list_step_templates():
+async def list_step_templates(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+):
     """P5.4: List all available step templates."""
     step_templates = template_service.get_step_templates()
-    return [
+    return paginate_sequence([
         {
             "step_type": t["step_type"],
             "title": t["title"],
@@ -107,7 +114,7 @@ async def list_step_templates():
             "template_name": t["template_name"],
         }
         for t in step_templates
-    ]
+    ], page, page_size)
 
 
 @router.get("/step-templates/{step_type}")
@@ -261,6 +268,8 @@ async def _capture_revision(db: AsyncSession, article: KnowledgeBaseArticle, use
 async def list_kb_articles(
     service_id: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -310,11 +319,13 @@ async def list_kb_articles(
     articles = result.scalars().all()
 
     counts = await _load_helpful_counts(db, [a.id for a in articles])
-    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
+    return paginate_sequence([_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles], page, page_size)
 
 
 @router.get("/kb-articles/featured")
 async def list_featured_kb_articles(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -349,11 +360,13 @@ async def list_featured_kb_articles(
     articles = result.scalars().all()
 
     counts = await _load_helpful_counts(db, [a.id for a in articles])
-    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
+    return paginate_sequence([_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles], page, page_size)
 
 
 @router.get("/kb-articles/admin")
 async def list_kb_articles_admin(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -370,7 +383,7 @@ async def list_kb_articles_admin(
         article.allowed_groups = groups_by_article.get(article.id, [])
 
     counts = await _load_helpful_counts(db, [a.id for a in articles])
-    return [_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles]
+    return paginate_sequence([_kb_article_to_dict(a, counts.get(a.id, 0)) for a in articles], page, page_size)
 
 
 @router.get("/kb-articles/export")
@@ -709,6 +722,8 @@ async def _ensure_visible_article(db: AsyncSession, article_id: int, current_use
 @router.get("/kb-articles/{article_id}/revisions")
 async def list_kb_article_revisions(
     article_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -718,7 +733,7 @@ async def list_kb_article_revisions(
         KnowledgeBaseArticleRevision.article_id == article_id
     ), current_user).order_by(KnowledgeBaseArticleRevision.version_number.asc())
     result = await db.execute(stmt)
-    return [_revision_to_dict(r) for r in result.scalars().all()]
+    return paginate_sequence([_revision_to_dict(r) for r in result.scalars().all()], page, page_size)
 
 
 @router.get("/kb-articles/revisions/{revision_id}")
@@ -792,6 +807,8 @@ async def restore_kb_article_revision(
 @router.get("/kb-articles/{article_id}/comments")
 async def list_kb_article_comments(
     article_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -805,7 +822,7 @@ async def list_kb_article_comments(
     stmt = stmt.order_by(KnowledgeBaseArticleComment.created_at.asc())
     result = await db.execute(stmt)
     comments = result.scalars().all()
-    return [
+    return paginate_sequence([
         {
             "id": c.id,
             "article_id": c.article_id,
@@ -816,7 +833,7 @@ async def list_kb_article_comments(
             "updated_at": c.updated_at,
         }
         for c in comments
-    ]
+    ], page, page_size)
 
 
 @router.post("/kb-articles/{article_id}/comments")

@@ -230,7 +230,7 @@ class FormService:
 
     async def get_submissions(self, db: AsyncSession, form_id: int,
                             user_id: Optional[int] = None, limit: int = 100,
-                            run_id: Optional[int] = None) -> List[FormSubmission]:
+                            run_id: Optional[int] = None, offset: int = 0) -> List[FormSubmission]:
         """Get form submissions. ``run_id`` keeps only submissions of one workflow run."""
 
         stmt = select(FormSubmission).where(FormSubmission.form_id == form_id)
@@ -242,10 +242,26 @@ class FormService:
             # returns another run's (or another tenant's) submission.
             stmt = stmt.where(FormSubmission.workflow_run_id == run_id)
 
-        stmt = stmt.order_by(FormSubmission.created_at.desc()).limit(limit)
+        stmt = stmt.order_by(FormSubmission.created_at.desc()).offset(offset).limit(limit)
 
         result = await db.execute(stmt)
         return result.scalars().all()
+
+    async def count_submissions(self, db: AsyncSession, form_id: int,
+                                user_id: Optional[int] = None,
+                                run_id: Optional[int] = None) -> int:
+        """Count form submissions matching the same filters as get_submissions."""
+        from sqlalchemy import func as sql_func
+
+        stmt = select(sql_func.count()).select_from(FormSubmission).where(
+            FormSubmission.form_id == form_id
+        )
+        if user_id:
+            stmt = stmt.where(FormSubmission.submitted_by == user_id)
+        if run_id is not None:
+            stmt = stmt.where(FormSubmission.workflow_run_id == run_id)
+        result = await db.execute(stmt)
+        return result.scalar_one()
 
     async def update_submission_status(self, db: AsyncSession, submission_id: int, status: str) -> FormSubmission:
         """Update submission status (approved/rejected)"""

@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Relationship {
   id: number
@@ -65,7 +66,7 @@ export const CIRelationships: React.FC = () => {
     queryKey: ['ci-relationships', itemId],
     queryFn: async () => {
       const res = await cmdbApi.getItemRelationships(itemId)
-      return res.data as Relationship[]
+      return listItems<Relationship>(res.data)
     },
     enabled: !!itemId,
   })

@@ -3,6 +3,7 @@ import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Group {
   id: number
@@ -52,7 +53,7 @@ export const GroupsPage: React.FC = () => {
     queryFn: async () => {
       const includeInactive = !statusFilter || statusFilter === 'inactive'
       const response = await authApi.listGroups(includeInactive)
-      return response.data as Group[]
+      return listItems<Group>(response.data)
     }
   })
 

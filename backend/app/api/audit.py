@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope
 from app.models.auth import User
 from app.services.audit_service import _parse_dt, audit_service
 
@@ -36,7 +37,8 @@ _CSV_COLUMNS = [
 async def get_entity_audit_trail(
     entity_type: str,
     entity_id: int,
-    limit: int = Query(100, ge=1, le=500),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     start_date: str | None = Query(None),
     end_date: str | None = Query(None),
     search: str | None = Query(None),
@@ -52,21 +54,21 @@ async def get_entity_audit_trail(
     endpoint in ``api/admin.py``.
     """
     entries = await audit_service.get_audit_trail(
-        db, entity_type, entity_id, limit=limit,
+        db, entity_type, entity_id, limit=page_size, offset=(page - 1) * page_size,
         start_date=start_date, end_date=end_date, search=search,
     )
-    return {
-        "entity_type": entity_type,
-        "entity_id": entity_id,
-        "entries": [e.to_dict() for e in entries],
-        "total": len(entries),
-    }
+    total = await audit_service.count_entries(
+        db, entity_type, entity_id,
+        start_date=start_date, end_date=end_date, search=search,
+    )
+    return page_envelope([e.to_dict() for e in entries], total, page, page_size)
 
 
 @router.get("/user/{user_id}")
 async def get_user_audit_trail(
     user_id: int,
-    limit: int = Query(100, ge=1, le=500),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     start_date: str | None = Query(None),
     end_date: str | None = Query(None),
     search: str | None = Query(None),
@@ -81,14 +83,14 @@ async def get_user_audit_trail(
     to admin prevents that.
     """
     entries = await audit_service.get_audit_trail(
-        db, None, None, user_id=user_id, limit=limit,
+        db, None, None, user_id=user_id, limit=page_size, offset=(page - 1) * page_size,
         start_date=start_date, end_date=end_date, search=search,
     )
-    return {
-        "user_id": user_id,
-        "entries": [e.to_dict() for e in entries],
-        "total": len(entries),
-    }
+    total = await audit_service.count_entries(
+        db, None, None, user_id=user_id,
+        start_date=start_date, end_date=end_date, search=search,
+    )
+    return page_envelope([e.to_dict() for e in entries], total, page, page_size)
 
 
 @router.get("/")
@@ -99,7 +101,8 @@ async def list_audit_trail(
     start_date: str | None = Query(None),
     end_date: str | None = Query(None),
     search: str | None = Query(None),
-    limit: int = Query(100, ge=1, le=5000),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -110,26 +113,15 @@ async def list_audit_trail(
     are newest-first. Use ``/export`` for a downloadable CSV of the same query.
     """
     entries = await audit_service.get_audit_trail(
-        db, entity_type, entity_id, user_id=user_id, limit=limit,
+        db, entity_type, entity_id, user_id=user_id, limit=page_size,
+        offset=(page - 1) * page_size,
         start_date=start_date, end_date=end_date, search=search,
     )
     total = await audit_service.count_entries(
         db, entity_type, entity_id, user_id=user_id,
         start_date=start_date, end_date=end_date, search=search,
     )
-    return {
-        "entries": [e.to_dict() for e in entries],
-        "total": total,
-        "returned": len(entries),
-        "filters": {
-            "entity_type": entity_type,
-            "entity_id": entity_id,
-            "user_id": user_id,
-            "start_date": start_date,
-            "end_date": end_date,
-            "search": search,
-        },
-    }
+    return page_envelope([e.to_dict() for e in entries], total, page, page_size)
 
 
 @router.get("/export")

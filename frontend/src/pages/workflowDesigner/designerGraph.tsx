@@ -5,6 +5,7 @@ import {
 import { useTranslation, translate, Locale } from '../../i18n'
 import { DateTargetBadge, DateTargetInfo } from '../../components/DateTargetBadge'
 import { marketplaceApi } from '../../services/api'
+import { listItems } from '../../utils/listItems'
 
 // Translation helper for module-level node renderers (no React hook available).
 export const tr = (key: string, vars?: Record<string, string | number>) => {
@@ -435,7 +436,7 @@ export const MyNodesList: React.FC<{ onSelect: (node: any) => void }> = ({ onSel
 
   useEffect(() => {
     marketplaceApi.listMyNodes()
-      .then(res => setNodes(res.data))
+      .then(res => setNodes(listItems(res.data)))
       .catch(() => setError(t('workflowDesigner.failedLoadMyNodes')))
       .finally(() => setLoading(false))
   }, [])

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { dataFieldApi, workflowApi, dataQueryApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface CustomField {
   id: number
@@ -101,7 +102,7 @@ export const FieldManager: React.FC = () => {
       const params: any = {}
       if (selectedTable !== 'all') params.target_table = selectedTable
       const res = await dataFieldApi.list(params)
-      return res.data as CustomField[]
+      return listItems<CustomField>(res.data)
     },
   })
 
@@ -109,7 +110,7 @@ export const FieldManager: React.FC = () => {
     queryKey: ['workflows'],
     queryFn: async () => {
       const res = await workflowApi.list()
-      return res.data
+      return listItems(res.data)
     },
     enabled: formData.scope === 'workflow',
   })

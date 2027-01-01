@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User, user_tenants
 from app.models.tenancy import Tenant
 
@@ -76,10 +77,11 @@ class TenantUpdate(BaseModel):
     max_run_input_bytes: Optional[int] = Field(None, ge=0, description="Max run input JSON bytes (0 = unlimited)")
 
 
-@router.get("/", response_model=List[dict])
+@router.get("/")
 async def list_tenants(
     include_inactive: bool = Query(False, description="Include deactivated tenants"),
-    limit: int = Query(100, ge=1, le=500),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -87,10 +89,10 @@ async def list_tenants(
     stmt = select(Tenant)
     if not include_inactive:
         stmt = stmt.where(Tenant.is_active.is_(True))
-    stmt = stmt.order_by(Tenant.name.asc()).limit(limit)
+    stmt = stmt.order_by(Tenant.name.asc())
     result = await db.execute(stmt)
     tenants = result.scalars().all()
-    return [_tenant_to_dict(t) for t in tenants]
+    return paginate_sequence([_tenant_to_dict(t) for t in tenants], page, page_size)
 
 
 @router.get("/{tenant_id}")
@@ -203,6 +205,8 @@ def _member_to_dict(u: User) -> dict:
 @router.get("/{tenant_id}/members")
 async def list_tenant_members(
     tenant_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -228,7 +232,7 @@ async def list_tenant_members(
         if u.id not in seen:
             users.append(u)
             seen.add(u.id)
-    return [_member_to_dict(u) for u in sorted(users, key=lambda u: u.username)]
+    return paginate_sequence([_member_to_dict(u) for u in sorted(users, key=lambda u: u.username)], page, page_size)
 
 
 @router.post("/{tenant_id}/members")

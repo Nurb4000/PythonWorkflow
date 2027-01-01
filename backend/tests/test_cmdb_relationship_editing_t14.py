@@ -103,7 +103,7 @@ def test_create_list_include_description_is_active_and_type_names(env):
 
     r = acme.get(f"/cmdb/items/{env['a1']}/relationships")
     assert r.status_code == 200
-    rels = r.json()
+    rels = r.json()["items"]
     assert len(rels) == 1
     assert rels[0]["description"] == "web uses db"
     assert rels[0]["is_active"] is True

@@ -172,12 +172,12 @@ def test_add_list_remove_member(client, seeded, engine):
     # Admin lists members of tenant 1 -> just alice (default member).
     resp = client.get(f"/tenants/{t1_id}/members")
     assert resp.status_code == 200, resp.text
-    assert [m["id"] for m in resp.json()] == [u_id]
+    assert [m["id"] for m in resp.json()["items"]] == [u_id]
 
     # Admin lists members of tenant 2 -> empty (alice not yet a member).
     resp = client.get(f"/tenants/{t2_id}/members")
     assert resp.status_code == 200, resp.text
-    assert resp.json() == []
+    assert resp.json()["items"] == [] and resp.json()["total"] == 0
 
     # Add alice to tenant 2.
     resp = client.post(f"/tenants/{t2_id}/members", json={"user_id": u_id})
@@ -191,7 +191,7 @@ def test_add_list_remove_member(client, seeded, engine):
     # Now tenant 2 lists alice.
     resp = client.get(f"/tenants/{t2_id}/members")
     assert resp.status_code == 200, resp.text
-    assert [m["id"] for m in resp.json()] == [u_id]
+    assert [m["id"] for m in resp.json()["items"]] == [u_id]
 
     # Remove alice from tenant 2.
     resp = client.delete(f"/tenants/{t2_id}/members/{u_id}")
@@ -200,7 +200,7 @@ def test_add_list_remove_member(client, seeded, engine):
 
     # Tenant 2 is empty again.
     resp = client.get(f"/tenants/{t2_id}/members")
-    assert resp.json() == []
+    assert resp.json()["items"] == []
 
 
 def test_add_member_unknown_tenant_404(client):

@@ -18,10 +18,11 @@ interface NotificationRow {
 }
 
 interface NotificationList {
-  notifications: NotificationRow[]
+  items: NotificationRow[]
   total: number
   page: number
   page_size: number
+  pages: number
 }
 
 interface ChannelStatus {
@@ -104,7 +105,7 @@ export const NotificationsPage: React.FC = () => {
     },
   })
 
-  const items = useMemo(() => data?.notifications || [], [data])
+  const items = useMemo(() => data?.items || [], [data])
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
   const unreadOnPage = items.filter((n) => !n.is_read).length
 

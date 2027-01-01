@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope
 from app.models.auth import User
 from app.models.forms import FormUpload
 from app.models.schemas import Task, WorkflowRun
@@ -242,14 +243,17 @@ async def list_forms(
 @router.get("/forms/templates")
 async def list_templates(
     category: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """List form templates"""
     try:
         templates = await form_service.list_templates(db, category)
+        from app.core.pagination import paginate_sequence
 
-        return [
+        return paginate_sequence([
             {
                 "id": t.id,
                 "name": t.name,
@@ -258,7 +262,7 @@ async def list_templates(
                 "schema": t.schema_json
             }
             for t in templates
-        ]
+        ], page, page_size)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -598,7 +602,8 @@ async def submit_form(
 @router.get("/forms/{form_id}/submissions")
 async def get_form_submissions(
     form_id: int,
-    limit: int = Query(default=100, le=1000),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -607,19 +612,27 @@ async def get_form_submissions(
         # Users can only see their own submissions unless admin
         user_id = current_user.id if not has_role(current_user, "admin") else None
 
-        submissions = await form_service.get_submissions(db, form_id, user_id, limit)
+        submissions = await form_service.get_submissions(
+            db, form_id, user_id, limit=page_size, offset=(page - 1) * page_size
+        )
+        total = await form_service.count_submissions(db, form_id, user_id)
 
-        return [
-            {
-                "id": s.id,
-                "form_id": s.form_id,
-                "submitted_by": s.submitted_by,
-                "data": s.data,
-                "status": s.status,
-                "created_at": s.created_at
-            }
-            for s in submissions
-        ]
+        return page_envelope(
+            [
+                {
+                    "id": s.id,
+                    "form_id": s.form_id,
+                    "submitted_by": s.submitted_by,
+                    "data": s.data,
+                    "status": s.status,
+                    "created_at": s.created_at
+                }
+                for s in submissions
+            ],
+            total,
+            page,
+            page_size,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

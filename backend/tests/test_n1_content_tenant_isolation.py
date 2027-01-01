@@ -208,7 +208,7 @@ def test_cmdb_routes_are_tenant_isolated(ctx):
     assert r.status_code == 404, r.text
 
     # Cross-tenant search/export are scoped too.
-    assert [i["name"] for i in acme.get("/cmdb/search", params={"q": "ci"}).json()] == ["acme-ci"]
+    assert [i["name"] for i in acme.get("/cmdb/search", params={"q": "ci"}).json()["items"]] == ["acme-ci"]
 
 
 def test_services_and_kb_routes_are_tenant_isolated(ctx):
@@ -219,7 +219,7 @@ def test_services_and_kb_routes_are_tenant_isolated(ctx):
     r = globex.post("/services/categories", json={"name": "Globex Cat", "key": "globex_cat"})
     assert r.status_code == 200, r.text
     g_cat = r.json()["id"]
-    assert [c["name"] for c in acme.get("/services/categories").json()] == ["Acme Cat"]
+    assert [c["name"] for c in acme.get("/services/categories").json()["items"]] == ["Acme Cat"]
     assert acme.put(f"/services/categories/{g_cat}", json={"name": "hijack"}).status_code == 404
     assert acme.delete(f"/services/categories/{g_cat}").status_code == 404
 
@@ -243,7 +243,7 @@ def test_services_and_kb_routes_are_tenant_isolated(ctx):
     assert r.status_code == 200, r.text
     g_art = r.json()["id"]
 
-    assert [a["title"] for a in acme.get("/kb-articles").json()] == ["Acme KB"]
+    assert [a["title"] for a in acme.get("/kb-articles").json()["items"]] == ["Acme KB"]
     assert acme.get(f"/kb-articles/{g_art}").status_code == 404
     assert acme.get("/kb-articles/slug/globex-kb").status_code == 404
     assert acme.put(f"/kb-articles/{g_art}", json={"title": "hijack"}).status_code == 404
@@ -281,7 +281,7 @@ def test_marketplace_routes_are_tenant_isolated(ctx):
     assert globex.get(f"/marketplace/items/{created_id}").status_code == 404
 
     # Saved nodes visible only to their tenant.
-    nodes = acme.get("/marketplace/my-nodes").json()
+    nodes = acme.get("/marketplace/my-nodes").json()["items"]
     assert [n["title"] for n in nodes] == ["Acme Saved"]
     assert acme.delete(f"/marketplace/my-nodes/{ctx.globex_node.id}").status_code == 404
 
@@ -348,7 +348,7 @@ def test_field_library_and_custom_fields_are_tenant_isolated(ctx):
     assert r.status_code == 200, r.text
     g_cf = r.json()["id"]
 
-    assert [f["field_key"] for f in acme.get("/data-fields/").json()] == ["acme_cf"]
+    assert [f["field_key"] for f in acme.get("/data-fields/").json()["items"]] == ["acme_cf"]
     assert acme.get(f"/data-fields/{g_cf}").status_code == 404
     assert acme.put(f"/data-fields/{g_cf}", json={"label": "hijack"}).status_code == 404
     assert acme.delete(f"/data-fields/{g_cf}").status_code == 404
@@ -366,7 +366,7 @@ def test_sql_views_are_tenant_isolated(ctx):
     assert r.status_code == 200, r.text
     g_id = r.json()["id"]
 
-    assert [v["name"] for v in acme.get("/sql-views/").json()] == ["acme_view"]
+    assert [v["name"] for v in acme.get("/sql-views/").json()["items"]] == ["acme_view"]
     assert acme.put(f"/sql-views/{g_id}", params={"description": "hijack"}).status_code == 404
     assert acme.delete(f"/sql-views/{g_id}").status_code == 404
     assert acme.put(f"/sql-views/{a_id}", params={"description": "ok"}).status_code == 200
@@ -388,7 +388,7 @@ def test_date_targets_and_schedules_are_tenant_isolated(ctx):
         "workflow_run_id": ctx.globex_run.id, "target_key": "x",
         "target_datetime": "2027-01-01T00:00:00Z",
     }).status_code == 404
-    assert acme.get("/date-targets").json() == []
+    assert acme.get("/date-targets").json()["items"] == []
     assert acme.patch(f"/date-targets/{g_target}", json={"status": "met"}).status_code == 404
     assert acme.delete(f"/date-targets/{g_target}").status_code == 404
     r = acme.post("/date-targets", json={
@@ -396,10 +396,10 @@ def test_date_targets_and_schedules_are_tenant_isolated(ctx):
         "target_datetime": "2027-01-01T00:00:00Z",
     })
     assert r.status_code == 200, r.text
-    assert [t["target_key"] for t in acme.get("/date-targets").json()] == ["go-live"]
+    assert [t["target_key"] for t in acme.get("/date-targets").json()["items"]] == ["go-live"]
 
     # Schedules
-    schedules = acme.get("/admin/schedules").json()
+    schedules = acme.get("/admin/schedules").json()["items"]
     assert [s["id"] for s in schedules] == [ctx.acme_sched.id]
     assert acme.put(f"/admin/schedules/{ctx.globex_sched.id}", json={"is_enabled": False}).status_code == 404
     assert acme.delete(f"/admin/schedules/{ctx.globex_sched.id}").status_code == 404

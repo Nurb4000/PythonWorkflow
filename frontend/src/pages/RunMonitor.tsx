@@ -10,6 +10,7 @@ import { WorkflowDesigner } from './WorkflowDesigner'
 import { DateTargetBadge, DateTargetInfo } from '../components/DateTargetBadge'
 import { RunDiffPanel } from '../components/RunDiffPanel'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 export const RunMonitor: React.FC = () => {
   const { t } = useTranslation()
@@ -52,7 +53,7 @@ export const RunMonitor: React.FC = () => {
     queryKey: ['run-date-targets', runIdNum],
     queryFn: async () => {
       const response = await dateTargetsApi.list({ run_id: runIdNum })
-      return ((response.data || []) as DateTargetInfo[])
+      return listItems<DateTargetInfo>(response.data)
     },
     enabled: !!runId,
   })

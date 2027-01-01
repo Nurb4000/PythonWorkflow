@@ -258,7 +258,7 @@ Flexible data stored as JSON:
 ### Database
 
 - **Indexes:** On frequently queried columns (name, status, created_at)
-- **Pagination:** All list endpoints support page/page_size
+- **Pagination:** All list endpoints support `page`/`page_size` (default 50, max 200) and return `{items, total, page, page_size, pages}`; see [List Pagination Contract](./api-pagination.md)
 - **Connection pooling:** asyncpg with configurable pool size
 
 ### Backend

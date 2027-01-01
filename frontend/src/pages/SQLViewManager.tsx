@@ -3,6 +3,7 @@ import { confirmDialog } from '../components/AppDialogs'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { sqlViewApi, aiApi, dataQueryApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface SQLView {
   id: number
@@ -45,7 +46,7 @@ export const SQLViewManager: React.FC = () => {
     queryKey: ['sql-views'],
     queryFn: async () => {
       const res = await sqlViewApi.list()
-      return res.data as SQLView[]
+      return listItems<SQLView>(res.data)
     }
   })
 

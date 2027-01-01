@@ -5,6 +5,7 @@ import { authApi } from '../services/api'
 import { CustomFieldsEditor } from '../components/CustomFieldsEditor'
 import { ApiTokensModal } from '../components/ApiTokensModal'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface User {
   id: number
@@ -114,7 +115,7 @@ export const UsersPage: React.FC = () => {
     queryFn: async () => {
       const includeInactive = !statusFilter || statusFilter === 'inactive'
       const response = await authApi.listUsers(includeInactive)
-      return response.data as User[]
+      return listItems<User>(response.data)
     }
   })
 
@@ -122,7 +123,7 @@ export const UsersPage: React.FC = () => {
     queryKey: ['groups', false],
     queryFn: async () => {
       const response = await authApi.listGroups(false)
-      return response.data as Group[]
+      return listItems<Group>(response.data)
     }
   })
 

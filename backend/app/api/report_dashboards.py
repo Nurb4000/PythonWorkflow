@@ -23,12 +23,13 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer, get_current_user
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.reports import ReportDashboard, ReportDefinition
 from app.services.scheduled_report_service import execute_report_rows
@@ -133,6 +134,8 @@ async def _validate_cards(
 
 @router.get("")
 async def list_dashboards(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -141,7 +144,7 @@ async def list_dashboards(
         ReportDashboard.name
     )
     rows = (await db.execute(stmt)).scalars().all()
-    return {"items": [_serialize(d) for d in rows], "total": len(rows)}
+    return paginate_sequence([_serialize(d) for d in rows], page, page_size)
 
 
 @router.post("", status_code=201)

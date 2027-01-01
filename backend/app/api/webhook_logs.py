@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import get_current_admin
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
 from app.models.auth import User
 from app.models.schemas import Workflow
 from app.models.webhook_log import WebhookLog
@@ -125,12 +126,12 @@ async def list_webhook_logs(
             .limit(page_size)
         )
     ).scalars().all()
-    return {
-        "items": [webhook_logs.serialize_log(row) for row in rows],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
+    return page_envelope(
+        [webhook_logs.serialize_log(row) for row in rows],
+        total,
+        page,
+        page_size,
+    )
 
 
 @router.get("/webhook-logs/stats")
@@ -205,7 +206,7 @@ async def list_dead_letter_webhooks(
     One entry per delivery (the latest attempt for its idempotency key). An entry
     leaves the view after a successful replay or after it is discarded.
     """
-    return await webhook_ops.list_dead_letter(
+    result = await webhook_ops.list_dead_letter(
         db,
         _effective_tenant_id(current_user),
         event_type=event_type,
@@ -213,6 +214,7 @@ async def list_dead_letter_webhooks(
         page=page,
         page_size=page_size,
     )
+    return page_envelope(result.get("items", []), result.get("total", 0), page, page_size)
 
 
 @router.get("/webhook-logs/retry-policies")
@@ -282,6 +284,8 @@ async def put_webhook_redaction(
 
 @router.get("/inbound-webhooks")
 async def list_inbound_webhooks(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -294,24 +298,23 @@ async def list_inbound_webhooks(
         )
     result = await db.execute(stmt)
     workflows = result.scalars().all()
-    return {
-        "items": [
-            {
-                "id": workflow.id,
-                "name": workflow.name,
-                "description": workflow.description or "",
-                "endpoint": f"/api/webhook/{workflow.id}",
-                "has_workflow_secret": bool(workflow.webhook_secret),
-                "secret_source": (
-                    "workflow" if workflow.webhook_secret
-                    else ("shared" if settings.webhook_secret else "none")
-                ),
-            }
-            for workflow in workflows
-        ],
-        "total": len(workflows),
-        "webhook_secret_configured": bool(settings.webhook_secret),
-    }
+    items = [
+        {
+            "id": workflow.id,
+            "name": workflow.name,
+            "description": workflow.description or "",
+            "endpoint": f"/api/webhook/{workflow.id}",
+            "has_workflow_secret": bool(workflow.webhook_secret),
+            "secret_source": (
+                "workflow" if workflow.webhook_secret
+                else ("shared" if settings.webhook_secret else "none")
+            ),
+        }
+        for workflow in workflows
+    ]
+    result = paginate_sequence(items, page, page_size)
+    result["webhook_secret_configured"] = bool(settings.webhook_secret)
+    return result
 
 
 def _inbound_workflow_query(workflow_id: int, tenant_id: Optional[int]):

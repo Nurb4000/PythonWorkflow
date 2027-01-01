@@ -17,9 +17,11 @@ interface AuditEntry {
 }
 
 interface AuditResponse {
-  entries: AuditEntry[]
+  items: AuditEntry[]
   total: number
-  returned: number
+  page: number
+  page_size: number
+  pages: number
 }
 
 const EMPTY_FILTERS = {
@@ -51,7 +53,7 @@ export const AuditTrailPage: React.FC = () => {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['audit-trail', applied],
     queryFn: async () => {
-      const res = await auditApi.list({ ...cleanParams(applied), limit: 200 })
+      const res = await auditApi.list({ ...cleanParams(applied), page: 1, page_size: 200 })
       return res.data as AuditResponse
     },
   })
@@ -181,12 +183,12 @@ export const AuditTrailPage: React.FC = () => {
           <p>{t('auditTrail.loading')}</p>
         ) : isError ? (
           <p style={{ color: '#e74c3c' }}>{t('auditTrail.loadFailed')}</p>
-        ) : !data || data.entries.length === 0 ? (
+        ) : !data || data.items.length === 0 ? (
           <p style={{ color: '#7f8c8d' }}>{t('auditTrail.empty')}</p>
         ) : (
           <>
             <p style={{ color: '#7f8c8d', marginTop: 0 }}>
-              {t('auditTrail.showing', { returned: data.returned, total: data.total })}
+              {t('auditTrail.showing', { returned: data.items.length, total: data.total })}
             </p>
             <div style={{ overflowX: 'auto' }}>
               <table className="table">
@@ -201,7 +203,7 @@ export const AuditTrailPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.entries.map((entry) => (
+                  {data.items.map((entry) => (
                     <tr key={entry.id}>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '-'}

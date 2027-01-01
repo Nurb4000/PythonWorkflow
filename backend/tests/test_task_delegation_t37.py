@@ -146,7 +146,7 @@ async def test_comments_add_list_and_access_control(db_session):
     assert comment["author"]["id"] == owner.id
 
     listed = await list_task_comments(task.id, current_user=owner, db=db_session)
-    assert len(listed["comments"]) == 1
+    assert len(listed["items"]) == 1
 
     with pytest.raises(HTTPException) as exc:
         await add_task_comment(task.id, {"body": "x"}, current_user=outsider, db=db_session)
@@ -175,7 +175,7 @@ async def test_attachment_upload_list_download(db_session, monkeypatch, tmp_path
 
     from app.api.tasks import list_task_attachments
     listed = await list_task_attachments(task.id, current_user=owner, db=db_session)
-    assert len(listed["attachments"]) == 1
+    assert len(listed["items"]) == 1
 
     resp = await download_task_attachment(task.id, att["id"], current_user=owner, db=db_session)
     assert resp.path and resp.filename == "notes.txt"
@@ -192,7 +192,7 @@ async def test_attachment_upload_list_download(db_session, monkeypatch, tmp_path
 async def test_assignable_users_lists_active_users(db_session):
     u = await _make_user(db_session)
     res = await list_assignable_users(current_user=u, db=db_session)
-    ids = [x["id"] for x in res["users"]]
+    ids = [x["id"] for x in res["items"]]
     assert u.id in ids
 
 

@@ -122,6 +122,7 @@ class AuditService:
         entity_id: Optional[int] = None,
         user_id: Optional[int] = None,
         limit: int = 100,
+        offset: int = 0,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         search: Optional[str] = None,
@@ -160,7 +161,7 @@ class AuditService:
                 AuditLog.details.ilike(term),
             ))
 
-        stmt = stmt.order_by(AuditLog.timestamp.desc()).limit(limit)
+        stmt = stmt.order_by(AuditLog.timestamp.desc()).offset(offset).limit(limit)
         result = await db.execute(stmt)
         logs = result.scalars().all()
 

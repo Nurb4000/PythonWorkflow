@@ -3,6 +3,7 @@ import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { portalApi, kbApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { FormRenderer } from '../components/FormRenderer'
 import { PortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
@@ -54,7 +55,7 @@ export const Portal: React.FC = () => {
         portalApi.listWorkflows(),
         api.get('/portal/banner')
       ])
-      setWorkflows(wfResponse.data)
+      setWorkflows(listItems<PortalWorkflow>(wfResponse.data))
       if (bannerResponse.data.enabled) {
         setBanner(bannerResponse.data)
       }
@@ -84,7 +85,7 @@ export const Portal: React.FC = () => {
     const timer = setTimeout(async () => {
       try {
         const res = await kbApi.listArticles({ search: kbSearchTerm })
-        setKbSearchResults(res.data.slice(0, 5) as KbArticle[])
+        setKbSearchResults(listItems<KbArticle>(res.data).slice(0, 5))
       } catch {
         setKbSearchResults([])
       }

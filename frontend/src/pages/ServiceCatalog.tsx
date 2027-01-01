@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useNavigate } from 'react-router-dom'
 import { servicesApi, portalApi, priorityApi, kbApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { FormRenderer } from '../components/FormRenderer'
 import { PortalIcon } from '../components/PortalIcon'
 import { useAuth } from '../components/Auth'
@@ -117,7 +118,7 @@ export const ServiceCatalog: React.FC = () => {
       setKbSearching(true)
       try {
         const res = await kbApi.listArticles({ search: kbSearchTerm })
-        setKbSearchResults(res.data.slice(0, 5) as KbArticle[])
+        setKbSearchResults(listItems<KbArticle>(res.data).slice(0, 5))
       } catch {
         setKbSearchResults([])
       } finally {

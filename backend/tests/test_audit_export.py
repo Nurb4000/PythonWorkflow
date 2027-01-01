@@ -196,12 +196,13 @@ async def test_list_endpoint_json_filters_and_total(session):
     admin = await _seed(session)
     resp = await audit_api.list_audit_trail(
         entity_type="workflow", entity_id=None, user_id=None,
-        start_date=None, end_date=None, search=None, limit=50,
+        start_date=None, end_date=None, search=None, page=1, page_size=50,
         current_user=admin, db=session,
     )
     assert resp["total"] == 3
-    assert resp["returned"] == 3
-    assert all(e["entity_type"] == "workflow" for e in resp["entries"])
+    assert len(resp["items"]) == 3
+    assert resp["page"] == 1 and resp["page_size"] == 50 and resp["pages"] == 1
+    assert all(e["entity_type"] == "workflow" for e in resp["items"])
 
 
 @pytest.mark.asyncio
@@ -209,11 +210,11 @@ async def test_list_endpoint_search(session):
     admin = await _seed(session)
     resp = await audit_api.list_audit_trail(
         entity_type=None, entity_id=None, user_id=None,
-        start_date=None, end_date=None, search="invoicing", limit=50,
+        start_date=None, end_date=None, search="invoicing", page=1, page_size=50,
         current_user=admin, db=session,
     )
     assert resp["total"] == 1
-    assert resp["entries"][0]["entity_id"] == 100
+    assert resp["items"][0]["entity_id"] == 100
 
 
 # --------------------------------------------------------------------------- #
@@ -273,23 +274,22 @@ async def test_export_csv_inverted_range_returns_400(session):
 async def test_entity_endpoint_returns_real_rows(session):
     admin = await _seed(session)
     resp = await audit_api.get_entity_audit_trail(
-        "workflow", 100, limit=50, current_user=admin, db=session
+        "workflow", 100, page=1, page_size=50, current_user=admin, db=session
     )
-    assert resp["entity_type"] == "workflow"
-    assert resp["entity_id"] == 100
     assert resp["total"] == 2
+    assert resp["page"] == 1 and resp["page_size"] == 50 and resp["pages"] == 1
     assert all(e["action"].startswith("create_workflow") or e["action"].startswith("update_workflow")
-               for e in resp["entries"])
+               for e in resp["items"])
 
 
 @pytest.mark.asyncio
 async def test_user_endpoint_returns_real_rows(session):
     admin = await _seed(session)
     resp = await audit_api.get_user_audit_trail(
-        admin.id, limit=50, current_user=admin, db=session
+        admin.id, page=1, page_size=50, current_user=admin, db=session
     )
-    assert resp["user_id"] == admin.id
     assert resp["total"] == 4
+    assert len(resp["items"]) == 4
 
 
 # --------------------------------------------------------------------------- #

@@ -80,10 +80,11 @@ async def test_list_runs_returns_serialized_runs(db_engine):
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["total"] == 2
-        assert body["limit"] == 100
-        assert body["offset"] == 0
-        assert {run["id"] for run in body["runs"]} == expected_ids
-        by_id = {run["id"]: run for run in body["runs"]}
+        assert body["page"] == 1
+        assert body["page_size"] == 50
+        assert body["pages"] == 1
+        assert {run["id"] for run in body["items"]} == expected_ids
+        by_id = {run["id"]: run for run in body["items"]}
         assert by_id[run_one.id]["input_data"] == {"a": 1}
         assert by_id[run_one.id]["output_data"] == {"b": 2}
         assert by_id[run_two.id]["status"] == "failed"
@@ -94,4 +95,4 @@ async def test_list_runs_returns_serialized_runs(db_engine):
         assert filtered.status_code == 200, filtered.text
         filtered_body = filtered.json()
         assert filtered_body["total"] == 1
-        assert [run["id"] for run in filtered_body["runs"]] == [run_two.id]
+        assert [run["id"] for run in filtered_body["items"]] == [run_two.id]

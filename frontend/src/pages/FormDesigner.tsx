@@ -7,6 +7,7 @@ import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { dataQueryApi, formsApi, promotionApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 
 interface FormField {
@@ -169,7 +170,7 @@ export const FormDesigner: React.FC = () => {
 
   const { data: templatesData } = useQuery({
     queryKey: ['form-templates'],
-    queryFn: async () => (await formsApi.listTemplates()).data as FormTemplate[],
+    queryFn: async () => listItems<FormTemplate>((await formsApi.listTemplates()).data),
   })
 
   useEffect(() => {

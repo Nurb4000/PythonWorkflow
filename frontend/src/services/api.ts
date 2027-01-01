@@ -126,7 +126,7 @@ api.interceptors.response.use((response) => response, handleUnauthorized)
 
 // Workflow APIs
 export const workflowApi = {
-  list: (params?: Record<string, string>) => api.get('/workflows/', { params }),
+  list: (params?: Record<string, string>) => api.get('/workflows/', { params: { page_size: '200', ...params } }),
   get: (id: number) => api.get(`/workflows/${id}`),
   create: (data: any) => api.post('/workflows/', data),
   update: (id: number, data: any) => api.put(`/workflows/${id}`, data),
@@ -167,7 +167,7 @@ export const workflowApi = {
   runAllTestCases: (workflowId: number) =>
     api.post(`/workflows/${workflowId}/test-cases/run`),
   // T1.2: workflow version history / restore (backend-only, now surfaced in UI)
-  listVersions: (workflowId: number) => api.get(`/workflows/${workflowId}/versions`),
+  listVersions: (workflowId: number) => api.get(`/workflows/${workflowId}/versions`, { params: { page_size: 200 } }),
   getVersion: (workflowId: number, versionId: number) =>
     api.get(`/workflows/${workflowId}/versions/${versionId}`),
   restoreVersion: (workflowId: number, versionId: number) =>
@@ -207,7 +207,7 @@ export const notificationApi = {
 
 // Auth / user / group APIs
 export const authApi = {
-  listUsers: (includeInactive?: boolean) => api.get('/auth/users', { params: includeInactive ? { include_inactive: true } : {} }),
+  listUsers: (includeInactive?: boolean) => api.get('/auth/users', { params: { page_size: 200, ...(includeInactive ? { include_inactive: true } : {}) } }),
   createUser: (data: any) => {
     const { custom_data, ...params } = data
     // Admin-only endpoint: honors the requested role (register downgrades it to
@@ -222,7 +222,7 @@ export const authApi = {
     return api.put(`/auth/users/${id}`, custom_data || {}, { params })
   },
   deleteUser: (id: number) => api.delete(`/auth/users/${id}`),
-  listGroups: (includeInactive?: boolean) => api.get('/auth/groups', { params: includeInactive ? { include_inactive: true } : {} }),
+  listGroups: (includeInactive?: boolean) => api.get('/auth/groups', { params: { page_size: 200, ...(includeInactive ? { include_inactive: true } : {}) } }),
   createGroup: (data: any) => api.post('/auth/groups', null, { params: data }),
   updateGroup: (id: number, data: any) => api.put(`/auth/groups/${id}`, null, { params: data }),
   deleteGroup: (id: number) => api.delete(`/auth/groups/${id}`),
@@ -233,7 +233,7 @@ export const authApi = {
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
   resetPassword: (token: string, new_password: string) =>
     api.post('/auth/reset-password', { token, new_password }),
-  listApiTokens: (userId: number) => api.get(`/auth/${userId}/tokens`),
+  listApiTokens: (userId: number) => api.get(`/auth/${userId}/tokens`, { params: { page_size: 200 } }),
   createApiToken: (userId: number, name: string, permissions: string[], workflowIds: number[] = []) => {
     const params = new URLSearchParams()
     params.append('name', name)
@@ -369,10 +369,10 @@ export const portalApi = {
   listWorkflows: () => api.get('/portal/workflows'),
   runWorkflow: (workflowId: number, inputData: any = {}, priority?: number | null) =>
     api.post(`/portal/workflows/${workflowId}/run`, inputData, { params: priority !== undefined && priority !== null ? { priority } : undefined }),
-  myRuns: () => api.get('/portal/my-runs'),
+  myRuns: () => api.get('/portal/my-runs', { params: { page_size: 200 } }),
   failedRuns: () => api.get('/portal/failed-runs'),
   retryFailedRuns: (runIds: number[]) => api.post('/portal/failed-runs/retry', { run_ids: runIds }),
-  myTasks: () => api.get('/portal/my-tasks')  // P3.3
+  myTasks: () => api.get('/portal/my-tasks', { params: { page_size: 200 } })  // P3.3
 }
 
 // Task APIs
@@ -431,7 +431,7 @@ export const aiApi = {
 
 // Custom Fields APIs
 export const dataFieldApi = {
-  list: (params?: any) => api.get('/data-fields/', { params }),
+  list: (params?: any) => api.get('/data-fields/', { params: { page_size: 200, ...params } }),
   get: (id: number) => api.get(`/data-fields/${id}`),
   create: (data: any) => api.post('/data-fields/', data),
   update: (id: number, data: any) => api.put(`/data-fields/${id}`, data),
@@ -440,10 +440,10 @@ export const dataFieldApi = {
 
 // Forms APIs
 export const formsApi = {
-  list: (params?: any) => api.get('/forms', { params }),
+  list: (params?: any) => api.get('/forms', { params: { page_size: 200, ...params } }),
   get: (id: number) => api.get(`/forms/${id}`),
   listTemplates: (category?: string) =>
-    api.get('/forms/templates', { params: category ? { category } : undefined }),
+    api.get('/forms/templates', { params: { page_size: 200, ...(category ? { category } : {}) } }),
   saveTemplate: (id: number, templateName: string, category = 'general') =>
     api.post(`/forms/${id}/save-template`, null, { params: { template_name: templateName, category } }),
 }
@@ -468,7 +468,7 @@ export const dataExportApi = {
 
 // SQL Views APIs
 export const sqlViewApi = {
-  list: () => api.get('/sql-views/'),
+  list: () => api.get('/sql-views/', { params: { page_size: 200 } }),
   create: (data: { name: string; definition_sql: string; description?: string }) => api.post('/sql-views/', null, { params: data }),
   update: (id: number, data: any) => api.put(`/sql-views/${id}`, null, { params: data }),
   delete: (id: number) => api.delete(`/sql-views/${id}`),
@@ -505,7 +505,7 @@ export const marketplaceApi = {
   // Package download
   getPackage: (id: number) => api.get(`/marketplace/items/${id}/package`),
   // My Nodes
-  listMyNodes: () => api.get('/marketplace/my-nodes'),
+  listMyNodes: () => api.get('/marketplace/my-nodes', { params: { page_size: 200 } }),
   saveNode: (data: any) => api.post('/marketplace/my-nodes', null, { params: data }),
   deleteMyNode: (id: number) => api.delete(`/marketplace/my-nodes/${id}`),
   // Categories
@@ -526,7 +526,7 @@ export const cmdbApi = {
   createItem: (data: any) => api.post('/cmdb/items', data),
   updateItem: (id: number, data: any) => api.put(`/cmdb/items/${id}`, data),
   deleteItem: (id: number) => api.delete(`/cmdb/items/${id}`),
-  getItemRelationships: (id: number) => api.get(`/cmdb/items/${id}/relationships`),
+  getItemRelationships: (id: number) => api.get(`/cmdb/items/${id}/relationships`, { params: { page_size: 200 } }),
   getItemGraph: (id: number, depth?: number) => api.get(`/cmdb/items/${id}/graph`, { params: { depth } }),
   // Relationships
   createRelationship: (data: any) => api.post('/cmdb/relationships', data),
@@ -537,11 +537,11 @@ export const cmdbApi = {
   // Search
   search: (params?: any) => api.get('/cmdb/search', { params }),
   // History
-  getItemHistory: (id: number, limit?: number) => api.get(`/cmdb/items/${id}/history`, { params: { limit } }),
+  getItemHistory: (id: number) => api.get(`/cmdb/items/${id}/history`, { params: { page_size: 200 } }),
   // Stats
   getStats: (days?: number) => api.get('/cmdb/stats', { params: { days } }),
   // Templates
-  listTemplates: () => api.get('/cmdb/templates'),
+  listTemplates: () => api.get('/cmdb/templates', { params: { page_size: 200 } }),
   applyTemplate: (key: string) => api.post(`/cmdb/templates/${key}/apply`),
   // Export
   exportItems: (typeId?: number, format: 'json' | 'csv' = 'json') => 
@@ -592,7 +592,7 @@ export const dateTargetsApi = {
 
 // Knowledge Base Articles API (SERVICE_MANAGEMENT_PLAN Phase 6)
 export const kbApi = {
-  listArticles: (params?: any) => api.get('/kb-articles', { params }),
+  listArticles: (params?: any) => api.get('/kb-articles', { params: { page_size: 200, ...params } }),
   getArticle: (id: number) => api.get(`/kb-articles/${id}`),
   getArticleBySlug: (slug: string) => api.get(`/kb-articles/slug/${slug}`),
   createArticle: (data: any) => api.post('/kb-articles', null, { params: data }),
@@ -616,10 +616,10 @@ export const rolePermissionApi = {
 // Tenant provisioning and membership admin API (N7)
 export const tenantApi = {
   list: (includeInactive = false) =>
-    api.get('/tenants/', { params: { include_inactive: includeInactive } }),
+    api.get('/tenants/', { params: { include_inactive: includeInactive, page_size: 200 } }),
   create: (data: { name: string; slug?: string }) => api.post('/tenants/', data),
   update: (id: number, data: { name?: string; is_active?: boolean; max_concurrent_runs?: number; max_run_duration_seconds?: number; max_steps_per_run?: number; max_run_input_bytes?: number }) => api.put(`/tenants/${id}`, data),
-  listMembers: (id: number) => api.get(`/tenants/${id}/members`),
+  listMembers: (id: number) => api.get(`/tenants/${id}/members`, { params: { page_size: 200 } }),
   addMember: (id: number, userId: number) => api.post(`/tenants/${id}/members`, { user_id: userId }),
   removeMember: (id: number, userId: number) => api.delete(`/tenants/${id}/members/${userId}`),
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 
 interface KbArticle {
@@ -47,8 +48,8 @@ export const KBBrowse: React.FC = () => {
         api.get(`/kb-articles/featured`),
         api.get(`/kb-articles`),
       ])
-      setFeaturedArticles(featuredRes.data as KbArticle[])
-      setAllArticles(allRes.data as KbArticle[])
+      setFeaturedArticles(listItems<KbArticle>(featuredRes.data))
+      setAllArticles(listItems<KbArticle>(allRes.data))
     } catch (error) {
       console.error('Failed to load KB articles:', error)
     } finally {

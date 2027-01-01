@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { dataFieldApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { useTranslation } from '../i18n'
 
 interface CustomFieldDef {
@@ -32,7 +33,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
     queryKey: ['custom-fields', targetTable],
     queryFn: async () => {
       const res = await dataFieldApi.list({ target_table: targetTable, is_active: true })
-      return res.data as CustomFieldDef[]
+      return listItems<CustomFieldDef>(res.data)
     }
   })
 

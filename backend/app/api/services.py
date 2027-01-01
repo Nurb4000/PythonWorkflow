@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import Group, User
 from app.models.schemas import Task, Workflow, WorkflowRun, WorkflowStep
 from app.models.services import Category, Service
@@ -81,6 +82,8 @@ def _service_to_dict(svc: Service, wf_count: int = 0) -> dict:
 
 @router.get("/categories")
 async def list_categories(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -97,7 +100,7 @@ async def list_categories(
     count_result = await db.execute(count_stmt)
     counts = {row[0]: row[1] for row in count_result.all()}
 
-    return [_category_to_dict(cat, counts.get(cat.id, 0)) for cat in categories]
+    return paginate_sequence([_category_to_dict(cat, counts.get(cat.id, 0)) for cat in categories], page, page_size)
 
 
 @router.post("/categories")

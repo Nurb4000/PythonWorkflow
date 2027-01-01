@@ -30,7 +30,7 @@ export const UploadsAdmin: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['admin-form-uploads', search],
     queryFn: async () => {
-      const response = await adminApi.listFormUploads({ q: search, limit: 500 })
+      const response = await adminApi.listFormUploads({ q: search, page: 1, page_size: 200 })
       return response.data as { total: number; items: FormUploadRow[] }
     }
   })

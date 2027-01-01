@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.sql_views import SQLView
 from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
@@ -29,6 +30,8 @@ def _view_to_dict(view: SQLView) -> dict:
 @router.get("/")
 async def list_views(
     include_inactive: bool = Query(False),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -39,7 +42,7 @@ async def list_views(
     stmt = scope_current_tenant(db, stmt, current_user)
     stmt = stmt.order_by(SQLView.name)
     views = (await db.execute(stmt)).scalars().all()
-    return [_view_to_dict(v) for v in views]
+    return paginate_sequence([_view_to_dict(v) for v in views], page, page_size)
 
 
 @router.post("/")

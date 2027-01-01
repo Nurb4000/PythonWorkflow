@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { portalApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { getStatusBadgeClass, formatDuration } from './WorkflowRunsAdmin'
 import { useTranslation } from '../i18n'
 
@@ -28,7 +29,7 @@ export const MySubmissions: React.FC = () => {
   const load = useCallback(async () => {
     try {
       const res = await portalApi.myRuns()
-      setRuns(res.data)
+      setRuns(listItems<MyRun>(res.data))
     } catch (error) {
       console.error('Failed to load runs:', error)
     } finally {

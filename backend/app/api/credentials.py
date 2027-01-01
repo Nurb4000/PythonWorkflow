@@ -1,10 +1,10 @@
 # ruff: noqa: B008 -- FastAPI dependency defaults
 """Credentials vault API — named, encrypted, tenant-scoped outbound credentials."""
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.api.auth import get_current_developer
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.services import credential_service as csvc
 from app.services.tenant_scoping import current_tenant_id
@@ -21,13 +21,15 @@ def _tenant_id(current_user: User) -> int:
 
 @router.get("")
 async def list_credentials(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
     """List credentials in the caller tenant (metadata only, never secrets)."""
     tenant_id = _tenant_id(current_user)
     rows = await csvc.list_credentials(db, tenant_id)
-    return {"items": [csvc.serialize_credential(c) for c in rows], "total": len(rows)}
+    return paginate_sequence([csvc.serialize_credential(c) for c in rows], page, page_size)
 
 
 @router.get("/{credential_id}")

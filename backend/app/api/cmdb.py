@@ -17,6 +17,7 @@ from app.api.auth import (
     get_current_developer,
 )
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.cmdb import CIHistory, CIRelationship, CIType, ConfigurationItem
 from app.schemas.cmdb import (
@@ -681,6 +682,8 @@ async def delete_ci(
 @router.get("/items/{item_id}/relationships")
 async def get_ci_relationships(
     item_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_cmdb_manager),
     db: AsyncSession = Depends(get_db),
 ):
@@ -704,13 +707,14 @@ async def get_ci_relationships(
     )
     result = await db.execute(stmt)
     rels = result.scalars().all()
-    return [_rel_to_dict(r) for r in rels]
+    return paginate_sequence([_rel_to_dict(r) for r in rels], page, page_size)
 
 
 @router.get("/items/{item_id}/history")
 async def get_ci_history(
     item_id: int,
-    limit: int = Query(100, ge=1, le=1000),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_cmdb_manager),
     db: AsyncSession = Depends(get_db),
 ):
@@ -721,11 +725,11 @@ async def get_ci_history(
         raise HTTPException(status_code=404, detail="Configuration item not found")
 
     stmt = scope_current_tenant(db, select(CIHistory).where(CIHistory.ci_id == item_id), current_user)
-    stmt = stmt.order_by(CIHistory.changed_at.desc()).limit(limit)
+    stmt = stmt.order_by(CIHistory.changed_at.desc())
     result = await db.execute(stmt)
     entries = result.scalars().all()
 
-    return [{
+    return paginate_sequence([{
         "id": e.id,
         "ci_id": e.ci_id,
         "changed_by": e.changed_by,
@@ -734,7 +738,7 @@ async def get_ci_history(
         "old_value": e.old_value,
         "new_value": e.new_value,
         "change_type": e.change_type,
-    } for e in entries]
+    } for e in entries], page, page_size)
 
 
 # ---------------------------------------------------------------------------
@@ -946,6 +950,8 @@ async def bulk_import_cis(
 async def search_cis(
     q: str = Query(..., min_length=1, description="Search query"),
     type_id: Optional[int] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_cmdb_manager),
     db: AsyncSession = Depends(get_db),
 ):
@@ -972,7 +978,7 @@ async def search_cis(
         ci_dict = _ci_detail_to_dict(ci)
         _trim_ci_fields(ci_dict, visible_fields)
         out.append(ci_dict)
-    return out
+    return paginate_sequence(out, page, page_size)
 
 
 # ---------------------------------------------------------------------------
@@ -1304,10 +1310,12 @@ CI_TYPE_TEMPLATES = [
 
 @router.get("/templates")
 async def list_templates(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
 ):
     """List pre-built CI type templates."""
-    return CI_TYPE_TEMPLATES
+    return paginate_sequence(CI_TYPE_TEMPLATES, page, page_size)
 
 
 @router.post("/templates/{template_key}/apply", status_code=201)

@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_user, user_can_access_workflow
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope
 from app.models.auth import User
 from app.models.schemas import StepInstance, Workflow, WorkflowRun
 from app.schemas.workflow import (
@@ -36,8 +37,8 @@ async def list_runs(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     status: Optional[str] = None,
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
 ) -> Dict[str, Any]:
     """List runs for a workflow with pagination (P6.2)."""
     await _check_workflow_access(db, current_user, workflow_id)
@@ -59,16 +60,17 @@ async def list_runs(
     total = total_result.scalar()
 
     # Apply pagination
-    stmt = stmt.order_by(WorkflowRun.created_at.desc()).offset(offset).limit(limit)
+    offset = (page - 1) * page_size
+    stmt = stmt.order_by(WorkflowRun.created_at.desc()).offset(offset).limit(page_size)
     result = await db.execute(stmt)
     runs = result.scalars().all()
 
-    return {
-        "runs": [WorkflowRunResponse.model_validate(run) for run in runs],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+    return page_envelope(
+        [WorkflowRunResponse.model_validate(run) for run in runs],
+        total,
+        page,
+        page_size,
+    )
 
 
 @router.get("/{run_id}", response_model=WorkflowRunResponse)
@@ -93,10 +95,12 @@ async def get_run(
     return run
 
 
-@router.get("/{run_id}/steps", response_model=List[StepInstanceResponse])
+@router.get("/{run_id}/steps")
 async def get_run_steps(
     workflow_id: int,
     run_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -109,7 +113,8 @@ async def get_run_steps(
     )
     result = await db.execute(stmt)
     instances = result.scalars().all()
-    return instances
+    from app.core.pagination import paginate_sequence
+    return paginate_sequence([StepInstanceResponse.model_validate(i) for i in instances], page, page_size)
 
 
 @router.delete("/{run_id}")
@@ -165,9 +170,11 @@ async def get_run_by_id(
     return run
 
 
-@runs_router.get("/runs/{run_id}/steps", response_model=List[StepInstanceResponse])
+@runs_router.get("/runs/{run_id}/steps")
 async def get_run_steps_by_id(
     run_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -189,7 +196,8 @@ async def get_run_steps_by_id(
     )
     result = await db.execute(stmt)
     instances = result.scalars().all()
-    return instances
+    from app.core.pagination import paginate_sequence
+    return paginate_sequence([StepInstanceResponse.model_validate(i) for i in instances], page, page_size)
 
 
 @runs_router.delete("/runs/{run_id}")

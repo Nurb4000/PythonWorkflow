@@ -3,7 +3,9 @@
 Instant Workflow exposes a REST API through FastAPI. The stable API is under
 `/api/v1`; every route below is relative to that versioned API root. See the
 [API Versioning and Deprecation Policy](./api-versioning.md) for legacy `/api`
-alias rules and the sunset date. The interactive OpenAPI documentation for a
+alias rules and the sunset date. All JSON list endpoints share one pagination
+contract (`page`, `page_size`, `{items, total, page, page_size, pages}`); see
+[List Pagination Contract](./api-pagination.md). The interactive OpenAPI documentation for a
 running backend is at `/docs` (default local URL:
 http://localhost:6000/docs).
 
@@ -29,7 +31,7 @@ POST   /workflows/import-body        # Import XML/JSON/YAML package
 
 ### Runs
 ```
-GET    /workflows/{workflow_id}/runs                 # List runs (paginated)
+GET    /workflows/{workflow_id}/runs                 # List runs (paginated, items envelope)
 GET    /workflows/{workflow_id}/runs/{run_id}        # Get run details
 GET    /workflows/{workflow_id}/runs/{run_id}/steps  # Get step instances
 DELETE /workflows/{workflow_id}/runs/{run_id}        # Cancel run
@@ -37,7 +39,7 @@ DELETE /workflows/{workflow_id}/runs/{run_id}        # Cancel run
 
 ### Tasks
 ```
-GET    /tasks                        # List tasks (role-filtered, paginated)
+GET    /tasks                        # List tasks (role-filtered, paginated, items envelope)
 GET    /tasks/{id}                   # Get task details
 POST   /tasks/{id}/open              # Reopen task
 POST   /tasks/{id}/review            # Move to review

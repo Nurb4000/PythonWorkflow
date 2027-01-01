@@ -147,7 +147,8 @@ async def test_list_versions_endpoint(session, engine):
         session, WorkflowCreate(name="V", steps=_steps("delay")),
     )
     resp = await wf_api.list_workflow_versions(wf.id, developer=user, db=session)
-    assert isinstance(resp, list) and len(resp) == 1 and resp[0]["version_number"] == 1
+    assert isinstance(resp, dict) and len(resp["items"]) == 1 and resp["items"][0]["version_number"] == 1
+    assert resp["total"] == 1 and resp["page"] == 1 and resp["page_size"] == 50 and resp["pages"] == 1
 
 
 async def test_list_versions_missing_workflow_404(session, engine):

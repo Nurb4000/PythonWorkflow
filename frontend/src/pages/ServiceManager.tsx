@@ -4,6 +4,7 @@ import { servicesApi, authApi } from '../services/api'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface ServiceItem {
   id: number
@@ -86,13 +87,13 @@ export const ServiceManager: React.FC = () => {
   // --- Users & Groups for pickers ---
   const { data: users } = useQuery({
     queryKey: ['users'],
-    queryFn: () => authApi.listUsers().then(r => r.data as any[]),
+    queryFn: () => authApi.listUsers().then(r => listItems(r.data)),
     enabled: isAdmin && svcShowForm,
   })
 
   const { data: groups } = useQuery({
     queryKey: ['groups'],
-    queryFn: () => authApi.listGroups().then(r => r.data as any[]),
+    queryFn: () => authApi.listGroups().then(r => listItems(r.data)),
     enabled: isAdmin && svcShowForm,
   })
 
@@ -154,7 +155,7 @@ export const ServiceManager: React.FC = () => {
   // --- Categories queries/mutations ---
   const { data: categories, isLoading: catLoading } = useQuery({
     queryKey: ['categories'],
-    queryFn: () => servicesApi.listCategories().then(r => r.data as CategoryItem[]),
+    queryFn: () => servicesApi.listCategories().then(r => listItems<CategoryItem>(r.data)),
     enabled: activeTab === 'categories',
   })
 

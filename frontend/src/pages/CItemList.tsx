@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
 import { CMDBRelationshipGraph } from './CMDBRelationshipGraph'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface CIType {
   id: number
@@ -94,7 +95,7 @@ export const CItemList: React.FC = () => {
     queryFn: async () => {
       if (!editingItem) return []
       const res = await cmdbApi.getItemHistory(editingItem.id)
-      return res.data as CIHistoryEntry[]
+      return listItems<CIHistoryEntry>(res.data)
     },
     enabled: !!editingItem && showHistory,
   })

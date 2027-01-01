@@ -182,10 +182,11 @@ class WorkflowRunResponse(BaseModel):
 
 
 class WorkflowRunsListResponse(BaseModel):
-    runs: List[WorkflowRunResponse]
+    items: List[WorkflowRunResponse]
     total: int
-    limit: int
-    offset: int
+    page: int
+    page_size: int
+    pages: int
 
 
 class StepInstanceResponse(BaseModel):

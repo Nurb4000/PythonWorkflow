@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { taskApi, dateTargetsApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { TaskDashboard, TaskColumnDef } from '../components/TaskDashboard'
 import { DateTargetBadge, DateTargetInfo, describeTarget, pickRunTarget } from '../components/DateTargetBadge'
 import { useAuth } from '../components/Auth'
@@ -59,8 +60,8 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
   const { data: tasks, isLoading, error: taskError } = useQuery({
     queryKey: ['role-tasks', role],
     queryFn: async () => {
-      const response = await taskApi.listTasks()
-      return ((response.data as any).tasks || []) as Task[]
+      const response = await taskApi.listTasks({ page_size: 200 })
+      return listItems<Task>(response.data)
     }
   })
 
@@ -73,7 +74,7 @@ export const RoleTaskDashboard: React.FC<RoleTaskDashboardProps> = ({ role, titl
     queryKey: ['date-targets', 'role-task-runs', runIds],
     queryFn: async () => {
       const response = await dateTargetsApi.list({ run_ids: runIds })
-      return (response.data || []) as DateTargetInfo[]
+      return listItems<DateTargetInfo>(response.data)
     },
     enabled: runIds.length > 0
   })

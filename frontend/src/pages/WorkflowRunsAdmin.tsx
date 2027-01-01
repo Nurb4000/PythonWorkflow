@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { adminApi, bulkApi, runApi, aiApi } from '../services/api'
 import { RunsTable, ColumnDef } from '../components/RunsTable'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Run {
   id: number
@@ -67,8 +68,8 @@ export const WorkflowRunsAdmin: React.FC = () => {
   const { data: runs, isLoading } = useQuery({
     queryKey: ['admin-runs-all'],
     queryFn: async () => {
-      const response = await adminApi.listRuns({ limit: 1000 })
-      return response.data as Run[]
+      const response = await adminApi.listRuns({ page: 1, page_size: 200 })
+      return listItems<Run>(response.data)
     }
   })
 

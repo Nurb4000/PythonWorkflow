@@ -5,6 +5,7 @@ import api from '../services/api'
 import { adminApi, cmdbApi, dateTargetsApi, servicesApi } from '../services/api'
 import { ScheduleManager } from '../components/ScheduleManager'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Stats {
   total_runs: number
@@ -46,9 +47,10 @@ export const AdminDashboard: React.FC = () => {
     queryFn: async () => {
       const response = await adminApi.listRuns({ 
         status: statusFilter || undefined,
-        limit: 100
+        page: 1,
+        page_size: 100,
       })
-      return response.data as Run[]
+      return listItems<Run>(response.data)
     }
   })
 
@@ -263,7 +265,7 @@ const SystemLogsViewer: React.FC = () => {
       if (searchTerm) params.search = searchTerm
       if (levelFilter) params.level = levelFilter
       const res = await adminApi.getLogs(params)
-      setLogs(res.data.logs || [])
+      setLogs(listItems<string>(res.data))
     } catch {
       setLogs([])
     } finally {
@@ -850,7 +852,7 @@ const DateTargetWidget: React.FC<{ daysProp: number }> = ({ daysProp }) => {
     queryKey: ['date-targets-breached'],
     queryFn: async () => {
       const res = await dateTargetsApi.list({ status: 'breached' })
-      return res.data as DateTarget[]
+      return listItems<DateTarget>(res.data)
     },
     enabled: showTargets,
   })

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, Link } from 'react-router-dom'
 import { taskApi, dateTargetsApi } from '../services/api'
+import { listItems } from '../utils/listItems'
 import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { FormRenderer } from '../components/FormRenderer'
@@ -58,18 +59,18 @@ export const TaskDetail: React.FC = () => {
 
   const { data: assignableUsers } = useQuery({
     queryKey: ['task-assignable-users'],
-    queryFn: async () => (await taskApi.assignableUsers()).data.users as Array<{ id: number; username: string; full_name: string; role: string }>,
+    queryFn: async () => listItems<{ id: number; username: string; full_name: string; role: string }>((await taskApi.assignableUsers()).data),
   })
 
   const { data: comments } = useQuery({
     queryKey: ['task-comments', taskId],
-    queryFn: async () => (await taskApi.listComments(taskId)).data.comments as Array<{ id: number; body: string; created_at: string; author?: { id: number; username: string; full_name: string } | null }>,
+    queryFn: async () => listItems<{ id: number; body: string; created_at: string; author?: { id: number; username: string; full_name: string } | null }>((await taskApi.listComments(taskId)).data),
     enabled: !!id
   })
 
   const { data: attachments } = useQuery({
     queryKey: ['task-attachments', taskId],
-    queryFn: async () => (await taskApi.listAttachments(taskId)).data.attachments as Array<{ id: number; filename: string; size_bytes: number; content_type?: string; created_at: string }>,
+    queryFn: async () => listItems<{ id: number; filename: string; size_bytes: number; content_type?: string; created_at: string }>((await taskApi.listAttachments(taskId)).data),
     enabled: !!id
   })
 
@@ -122,7 +123,7 @@ export const TaskDetail: React.FC = () => {
     queryKey: ['date-targets', 'run', task?.workflow_run_id],
     queryFn: async () => {
       const response = await dateTargetsApi.list({ run_id: task!.workflow_run_id! })
-      return (response.data || []) as DateTargetInfo[]
+      return listItems<DateTargetInfo>(response.data)
     },
     enabled: !!task?.workflow_run_id
   })

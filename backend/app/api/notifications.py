@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import get_current_user, has_role
 from app.api.system_settings import get_setting, set_setting
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope
 from app.models.auth import User
 from app.models.schemas import Notification
 from app.services.notification_channels import (
@@ -40,7 +41,7 @@ router = APIRouter()
 @router.get("/notifications", response_model=dict)
 async def list_notifications(
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=200),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     unread: bool = Query(False, description="When true, only return unread notifications"),
     type: Optional[str] = Query(None, description="Filter by notification type"),
     db: AsyncSession = Depends(get_db),
@@ -63,8 +64,8 @@ async def list_notifications(
     stmt = stmt.offset(offset).limit(page_size)
     items = (await db.execute(stmt)).scalars().all()
 
-    return {
-        "notifications": [
+    return page_envelope(
+        [
             {
                 "id": n.id,
                 "title": n.title,
@@ -77,10 +78,10 @@ async def list_notifications(
             }
             for n in items
         ],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    }
+        total,
+        page,
+        page_size,
+    )
 
 
 @router.get("/notifications/unread-count", response_model=dict)

@@ -110,7 +110,7 @@ async def test_list_scoped_to_current_user(db_session):
     resp = await notif_api.list_notifications(
         page=1, page_size=10, unread=False, type=None, db=db_session, current_user=u1
     )
-    assert {n["title"] for n in resp["notifications"]} == {"A", "B"}
+    assert {n["title"] for n in resp["items"]} == {"A", "B"}
     assert resp["total"] == 2
 
 
@@ -123,7 +123,7 @@ async def test_list_unread_filter(db_session):
         page=1, page_size=10, unread=True, type=None, db=db_session, current_user=u1
     )
     assert resp["total"] == 1
-    assert all(n["is_read"] is False for n in resp["notifications"])
+    assert all(n["is_read"] is False for n in resp["items"])
 
 
 @pytest.mark.asyncio
@@ -135,7 +135,7 @@ async def test_list_type_filter(db_session):
         page=1, page_size=10, unread=False, type="task_assigned", db=db_session, current_user=u1
     )
     assert resp["total"] == 1
-    assert resp["notifications"][0]["type"] == "task_assigned"
+    assert resp["items"][0]["type"] == "task_assigned"
 
 
 @pytest.mark.asyncio

@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, bulkApi, cmdbApi, formsApi, workflowApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 type BulkTab = 'workflows' | 'forms' | 'ci-types'
 
@@ -71,7 +72,7 @@ export const BulkOperationsPage: React.FC = () => {
 
   const { data: usersData } = useQuery({
     queryKey: ['bulk-users'],
-    queryFn: async () => (await authApi.listUsers(false)).data as UserOption[],
+    queryFn: async () => listItems<UserOption>((await authApi.listUsers(false)).data),
     enabled: tab === 'workflows',
   })
   const users = usersData || []

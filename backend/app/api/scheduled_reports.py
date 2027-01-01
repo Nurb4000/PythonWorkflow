@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.reports import ReportDefinition, ScheduledReport, ScheduledReportRun
 from app.services import scheduled_report_service as srs
@@ -107,6 +108,8 @@ def _parse_cron(value: str) -> str:
 
 @router.get("/scheduled")
 async def list_scheduled_reports(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_admin),
 ):
@@ -115,7 +118,7 @@ async def list_scheduled_reports(
         selectinload(ScheduledReport.report)
     ).order_by(ScheduledReport.id)
     rows = (await db.execute(stmt)).scalars().all()
-    return {"items": [_serialize_schedule(s) for s in rows], "total": len(rows)}
+    return paginate_sequence([_serialize_schedule(s) for s in rows], page, page_size)
 
 
 @router.post("/{report_id}/schedule")

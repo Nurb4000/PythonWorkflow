@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Schedule {
   id: number
@@ -26,7 +27,7 @@ export const ScheduleManager: React.FC = () => {
     queryKey: ['schedules'],
     queryFn: async () => {
       const response = await adminApi.listSchedules()
-      return response.data
+      return listItems<Schedule>(response.data)
     }
   })
 

@@ -10,6 +10,7 @@ import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { PortalIcon, PORTAL_ICON_NAMES, resolvePortalIcon } from '../components/PortalIcon'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Workflow {
   id: number
@@ -91,7 +92,7 @@ export const WorkflowDetail: React.FC = () => {
     queryKey: ['groups'],
     queryFn: async () => {
       const response = await authApi.listGroups()
-      return response.data as Group[]
+      return listItems<Group>(response.data)
     },
     enabled: canDevelop
   })
@@ -143,7 +144,7 @@ export const WorkflowDetail: React.FC = () => {
     queryKey: ['runs', workflowId],
     queryFn: async () => {
       const response = await runApi.list(workflowId)
-      return response.data.runs || []
+      return listItems(response.data)
     },
     enabled: !!id
   })

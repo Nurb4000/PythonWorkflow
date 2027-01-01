@@ -7,6 +7,7 @@ import { confirmDialog } from '../components/AppDialogs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, tenantApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface Tenant {
   id: number
@@ -61,19 +62,19 @@ export const TenantAdminPage: React.FC = () => {
 
   const { data: tenantsData, isLoading } = useQuery({
     queryKey: ['admin-tenants', includeInactive],
-    queryFn: async () => (await tenantApi.list(includeInactive)).data as Tenant[],
+    queryFn: async () => listItems<Tenant>((await tenantApi.list(includeInactive)).data),
   })
   const tenants = tenantsData || []
 
   const { data: usersData } = useQuery({
     queryKey: ['tenant-admin-users'],
-    queryFn: async () => (await authApi.listUsers(false)).data as UserOption[],
+    queryFn: async () => listItems<UserOption>((await authApi.listUsers(false)).data),
   })
   const users = usersData || []
 
   const { data: membersData, isLoading: membersLoading } = useQuery({
     queryKey: ['tenant-members', selectedTenantId],
-    queryFn: async () => (await tenantApi.listMembers(selectedTenantId as number)).data as Member[],
+    queryFn: async () => listItems<Member>((await tenantApi.listMembers(selectedTenantId as number)).data),
     enabled: selectedTenantId !== null,
   })
   const members = membersData || []

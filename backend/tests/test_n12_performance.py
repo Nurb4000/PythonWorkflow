@@ -76,9 +76,10 @@ async def test_kb_admin_and_export_use_constant_queries(db_engine):
         listing = await list_kb_articles_admin(current_user=None, db=s)
         admin_queries = stop()
 
-    assert len(listing) == 10
-    assert all(len(a["allowed_groups"]) == 4 for a in listing)
-    assert {g["name"] for g in listing[0]["allowed_groups"]} == {f"kb-group-{i}" for i in range(4)}
+    assert len(listing["items"]) == 10
+    assert listing["total"] == 10
+    assert all(len(a["allowed_groups"]) == 4 for a in listing["items"])
+    assert {g["name"] for g in listing["items"][0]["allowed_groups"]} == {f"kb-group-{i}" for i in range(4)}
     # articles + services + groups + helpful counts (+ small constant headroom)
     assert admin_queries <= 6, f"KB admin list ran {admin_queries} queries (N+1?)"
 

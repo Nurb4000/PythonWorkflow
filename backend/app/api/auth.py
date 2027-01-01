@@ -20,6 +20,12 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    paginate_sequence,
+    resolve_query_default,
+)
 from app.models.auth import APIToken, User
 from app.models.schemas import Workflow
 from app.services import mfa_service, oidc_service, saml_service
@@ -853,9 +859,15 @@ async def logout_all(current_user: User = Depends(get_current_user), db: AsyncSe
 
 
 @router.get("/auth/sessions")
-async def list_sessions(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_sessions(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """List the current user's active refresh tokens (sessions)."""
-    return {"sessions": await auth_service.list_active_refresh_tokens(db, current_user.id)}
+    sessions = await auth_service.list_active_refresh_tokens(db, current_user.id)
+    return paginate_sequence(sessions, page, page_size)
 
 
 @router.delete("/auth/sessions/{session_id}")
@@ -1438,17 +1450,18 @@ async def check_setup_required(db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.get("/auth/users", response_model=List[dict])
+@router.get("/auth/users")
 async def list_users(
     role: Optional[str] = None,
     include_inactive: bool = Query(False),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db)
 ):
     """List all users (admin/developer). By default excludes deactivated users."""
     users = await auth_service.list_users(db, role=role, is_active=None if include_inactive else True)
-
-    return [
+    return paginate_sequence([
         {
             "id": u.id,
             "username": u.username,
@@ -1463,7 +1476,7 @@ async def list_users(
             "custom_data": u.custom_data or {}
         }
         for u in users
-    ]
+    ], page, page_size)
 
 
 @router.put("/auth/users/{user_id}")
@@ -1575,16 +1588,17 @@ async def delete_user(
     return {"message": "User deactivated successfully"}
 
 
-@router.get("/auth/groups", response_model=List[dict])
+@router.get("/auth/groups")
 async def list_groups(
     include_inactive: bool = Query(False),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db)
 ):
     """List all groups (admin/developer only). By default excludes deactivated groups."""
     groups = await auth_service.list_groups(db, include_inactive=include_inactive)
-
-    return [
+    return paginate_sequence([
         {
             "id": g.id,
             "name": g.name,
@@ -1596,7 +1610,7 @@ async def list_groups(
             "custom_data": g.custom_data or {},
         }
         for g in groups
-    ]
+    ], page, page_size)
 
 
 @router.post("/auth/groups")
@@ -1755,6 +1769,7 @@ async def create_api_token(
         raise HTTPException(status_code=400, detail="Token name is required")
     if not permissions:
         raise HTTPException(status_code=400, detail="At least one permission is required")
+    workflow_ids = resolve_query_default(workflow_ids)
     scope = sorted({int(w) for w in (workflow_ids or [])})
     if any(w <= 0 for w in scope):
         raise HTTPException(status_code=400, detail="Workflow ids must be positive integers")
@@ -1775,6 +1790,8 @@ async def create_api_token(
 @router.get("/auth/{user_id}/tokens")
 async def list_api_tokens(
     user_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     admin_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -1783,7 +1800,7 @@ async def list_api_tokens(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     tokens = await auth_service.list_api_tokens(db, user_id)
-    return {"tokens": [_serialize_api_token(t) for t in tokens]}
+    return paginate_sequence([_serialize_api_token(t) for t in tokens], page, page_size)
 
 
 @router.delete("/auth/{user_id}/tokens/{token_id}")

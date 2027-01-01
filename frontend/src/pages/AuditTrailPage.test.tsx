@@ -33,7 +33,7 @@ describe('AuditTrailPage', () => {
       if (url.includes('/audit/')) {
         return {
           data: {
-            entries: [{
+            items: [{
               id: 1,
               entity_type: 'workflow',
               entity_id: 5,
@@ -46,7 +46,9 @@ describe('AuditTrailPage', () => {
               timestamp: '2026-01-01T10:00:00Z',
             }],
             total: 1,
-            returned: 1,
+            page: 1,
+            page_size: 50,
+            pages: 1,
           },
           status: 200, statusText: 'OK', headers: {}, config,
         }

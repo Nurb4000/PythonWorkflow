@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import api from '../services/api'
 import { kbApi, authApi } from '../services/api'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 
 interface KbArticleItem {
@@ -76,7 +77,7 @@ export const KBManagement: React.FC = () => {
     queryKey: ['kb-articles-admin'],
     queryFn: async () => {
       const response = await api.get(`/kb-articles/admin`)
-      return response.data as KbArticleItem[]
+      return listItems<KbArticleItem>(response.data)
     }
   })
 
@@ -84,7 +85,7 @@ export const KBManagement: React.FC = () => {
     queryKey: ['groups', false],
     queryFn: async () => {
       const response = await authApi.listGroups(false)
-      return response.data as Group[]
+      return listItems<Group>(response.data)
     },
     enabled: showForm,
   })

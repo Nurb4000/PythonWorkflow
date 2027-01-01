@@ -8,6 +8,7 @@ import { useAuth } from '../components/Auth'
 import { hasRole } from '../utils/roles'
 import { MarketplaceFlowPreview } from '../components/MarketplaceFlowPreview'
 import { useTranslation } from '../i18n'
+import { listItems } from '../utils/listItems'
 
 interface MarketplaceItem {
   id: number
@@ -106,8 +107,8 @@ export const Marketplace: React.FC = () => {
         item_type: activeTab === 'workflows' ? 'workflow' : 'node',
         sort_by: sortBy,
         sort_order: sortOrder,
-        offset,
-        limit,
+        page: Math.floor(offset / limit) + 1,
+        page_size: limit,
       }
       if (searchTerm) params.search = searchTerm
       if (selectedCategory) params.category = selectedCategory
@@ -131,7 +132,7 @@ export const Marketplace: React.FC = () => {
     queryKey: ['my-nodes'],
     queryFn: async () => {
       const res = await marketplaceApi.listMyNodes()
-      return res.data as SavedNode[]
+      return listItems<SavedNode>(res.data)
     },
     enabled: activeTab === 'my-nodes',
   })

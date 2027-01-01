@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
 from app.models.auth import Group, User
 from app.models.schemas import (
     Task,
@@ -105,8 +106,8 @@ async def list_tasks(
     status: Optional[str] = None,
     assigned_to: Optional[int] = None,
     workflow_run_id: Optional[int] = None,
-    limit: int = Query(default=100, le=500),
-    offset: int = 0,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -169,13 +170,13 @@ async def list_tasks(
     total = total_result.scalar()
 
     # Apply offset and limit
-    stmt = stmt.offset(offset).limit(limit).order_by(Task.created_at.desc())
+    offset = (page - 1) * page_size
+    stmt = stmt.offset(offset).limit(page_size).order_by(Task.created_at.desc())
 
     result = await db.execute(stmt)
     tasks = result.scalars().all()
 
-    return {
-        "tasks": [
+    task_items = [
             {
                 "id": task.id,
                 "workflow_run_id": task.workflow_run_id,
@@ -209,15 +210,14 @@ async def list_tasks(
                 **_task_extras(task),
             }
             for task in tasks
-        ],
-        "total": total,
-        "limit": limit,
-        "offset": offset
-    }
+    ]
+    return page_envelope(task_items, total, page, page_size)
 
 
 @router.get("/tasks/assignable-users")
 async def list_assignable_users(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -226,16 +226,13 @@ async def list_assignable_users(
         select(User)
         .where(User.is_active.is_(True))
         .order_by(User.username)
-        .limit(500)
     )
     result = await db.execute(stmt)
     users = result.scalars().all()
-    return {
-        "users": [
-            {"id": u.id, "username": u.username, "full_name": u.full_name, "role": u.role}
-            for u in users
-        ]
-    }
+    return paginate_sequence([
+        {"id": u.id, "username": u.username, "full_name": u.full_name, "role": u.role}
+        for u in users
+    ], page, page_size)
 
 
 @router.get("/tasks/{task_id}", response_model=dict)
@@ -795,6 +792,8 @@ async def reassign_task(
 @router.get("/tasks/{task_id}/comments")
 async def list_task_comments(
     task_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -810,7 +809,7 @@ async def list_task_comments(
         .order_by(TaskComment.created_at.asc(), TaskComment.id.asc())
     )
     result = await db.execute(stmt)
-    return {"comments": [_comment_dict(c) for c in result.scalars().all()]}
+    return paginate_sequence([_comment_dict(c) for c in result.scalars().all()], page, page_size)
 
 
 @router.post("/tasks/{task_id}/comments")
@@ -842,6 +841,8 @@ async def add_task_comment(
 @router.get("/tasks/{task_id}/attachments")
 async def list_task_attachments(
     task_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -856,7 +857,7 @@ async def list_task_attachments(
         .order_by(TaskAttachment.created_at.asc(), TaskAttachment.id.asc())
     )
     result = await db.execute(stmt)
-    return {"attachments": [_attachment_dict(a) for a in result.scalars().all()]}
+    return paginate_sequence([_attachment_dict(a) for a in result.scalars().all()], page, page_size)
 
 
 @router.post("/tasks/{task_id}/attachments")

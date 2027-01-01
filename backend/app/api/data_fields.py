@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.models.custom_fields import CustomFieldDefinition
 from app.services.data_query_service import ALLOWED_FIELD_TYPES, QUERYABLE_TABLES
@@ -38,6 +39,8 @@ async def list_fields(
     scope: Optional[str] = Query(None),
     scope_id: Optional[int] = Query(None),
     is_active: Optional[bool] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -62,7 +65,7 @@ async def list_fields(
 
     result = await db.execute(stmt)
     fields = result.scalars().all()
-    return [_cf_to_dict(f) for f in fields]
+    return paginate_sequence([_cf_to_dict(f) for f in fields], page, page_size)
 
 
 @router.post("/")

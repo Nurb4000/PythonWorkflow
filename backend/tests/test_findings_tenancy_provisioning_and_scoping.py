@@ -116,7 +116,8 @@ def test_create_then_list_tenant(client):
     assert body["is_active"] is True
 
     listing = client.get("/tenants").json()
-    assert any(t["id"] == body["id"] for t in listing)
+    assert any(t["id"] == body["id"] for t in listing["items"])
+    assert listing["total"] >= 1 and listing["page"] == 1
 
 
 def test_slug_auto_generated_and_unique_conflict(client):

@@ -15,6 +15,7 @@ from app.api.auth import (
     user_can_access_workflow,
 )
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import AuditLog, Group, User, workflow_permissions
 from app.models.forms import Form
 from app.models.schemas import (
@@ -219,7 +220,7 @@ async def list_workflows(
     if not is_manager:
         user_group_ids = [g.id for g in current_user.groups]
         if not user_group_ids:
-            return []
+            return paginate_sequence([], page, page_size)
         permitted_subq = select(workflow_permissions.c.workflow_id).where(
             workflow_permissions.c.group_id.in_(user_group_ids)
         )
@@ -356,12 +357,15 @@ async def update_workflow(
 @router.get("/{workflow_id}/versions")
 async def list_workflow_versions(
     workflow_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     developer: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
     """List version history for a workflow (newest first)."""
     await _require_workflow_access(db, developer, workflow_id)
-    return await list_versions(db, workflow_id)
+    versions = await list_versions(db, workflow_id)
+    return paginate_sequence(versions, page, page_size)
 
 
 @router.get("/{workflow_id}/versions/compare")
@@ -431,6 +435,8 @@ async def restore_workflow_version(
 @router.get("/{workflow_id}/associated-forms")
 async def get_workflow_associated_forms(
     workflow_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     developer: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db)
 ):
@@ -494,11 +500,7 @@ async def get_workflow_associated_forms(
                 "description": f.description or "",
             })
 
-    return {
-        "workflow_id": workflow_id,
-        "forms": forms,
-        "form_count": len(forms),
-    }
+    return paginate_sequence(forms, page, page_size)
 
 
 @router.delete("/{workflow_id}")

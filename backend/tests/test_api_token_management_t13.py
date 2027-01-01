@@ -49,17 +49,17 @@ async def test_list_returns_metadata_newest_first_without_secrets(db):
     assert [t.name for t in tokens] == ["second", "first"]
 
     res = await auth_api.list_api_tokens(user_id=user.id, admin_user=user, db=db)
-    assert len(res["tokens"]) == 2
-    for item in res["tokens"]:
+    assert len(res["items"]) == 2
+    for item in res["items"]:
         assert set(item) == {
-            "id", "user_id", "name", "permissions", "is_active",
+            "id", "user_id", "name", "permissions", "workflow_ids", "is_active",
             "is_expired", "expires_at", "last_used_at", "created_at",
         }
         assert "token" not in item and "token_hash" not in item and "token_index" not in item
-    assert res["tokens"][0]["name"] == "second"
-    assert res["tokens"][0]["permissions"] == ["cmdb_read", "cmdb_write"]
-    assert res["tokens"][0]["is_active"] is True
-    assert res["tokens"][0]["is_expired"] is False
+    assert res["items"][0]["name"] == "second"
+    assert res["items"][0]["permissions"] == ["cmdb_read", "cmdb_write"]
+    assert res["items"][0]["is_active"] is True
+    assert res["items"][0]["is_expired"] is False
 
 
 @pytest.mark.asyncio
@@ -136,4 +136,4 @@ async def test_create_strips_name_and_lists_new_token(db):
                                           admin_user=user, db=db)
     assert res["token"]
     listed = await auth_api.list_api_tokens(user_id=user.id, admin_user=user, db=db)
-    assert listed["tokens"][0]["name"] == "ci token"
+    assert listed["items"][0]["name"] == "ci token"

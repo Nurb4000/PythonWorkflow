@@ -1,11 +1,11 @@
 # ruff: noqa: B008
 """API endpoints for task escalation rules (admin/developer)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.api.auth import get_current_developer
 from app.core.database import get_db
+from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, paginate_sequence
 from app.models.auth import User
 from app.schemas.task_escalation import EscalationRuleCreate, EscalationRuleUpdate
 from app.services import task_escalation_service as service
@@ -15,11 +15,13 @@ router = APIRouter()
 
 @router.get("/escalation-rules")
 async def list_escalation_rules(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
     rules = await service.list_rules(db, current_user.tenant_id)
-    return {"items": [service.rule_response(r) for r in rules], "total": len(rules)}
+    return paginate_sequence([service.rule_response(r) for r in rules], page, page_size)
 
 
 @router.post("/escalation-rules")
