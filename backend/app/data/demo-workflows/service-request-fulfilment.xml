@@ -1,0 +1,116 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<WorkflowPackage version="1.0" exportedAt="2027-01-01T00:00:00Z" sourceSystem="PythonWorkflow">
+  <Metadata>
+    <Name>Service Request Fulfilment</Name>
+    <Description>Production-ready service request workflow with Service Desk review, conditional manager approval, fulfilment team routing, delivery confirmation loop, and requester notifications. Part of the ITSM reference package.</Description>
+    <Author>PythonWorkflow ITSM Package</Author>
+  </Metadata>
+  <Workflow name="Service Request Fulfilment" isPublished="false" environment="test" isActive="true" version="1">
+    <Portal icon="🧾" order="10" visible="true" />
+    <Config>
+      <StartStepIds>step-1</StartStepIds>
+    </Config>
+    <EntryForm refId="form-entry" />
+    <Steps>
+      <Step id="step-1" type="form" position="0" isEnabled="true">
+        <Title>Submit Service Request</Title>
+        <Description>Entry form: capture the service request, requester, and justification.</Description>
+        <Definition>{"form_id":"form-entry","next_step_ids":["step-2"]}</Definition>
+      </Step>
+      <Step id="step-2" type="human_task" position="1" isEnabled="true">
+        <Title>Service Desk Review</Title>
+        <Description>Service Desk validates the request, decides whether manager approval is required, and selects the fulfilment team.</Description>
+        <Definition>{"form_id":"form-review","assigned_group_id":"group-it-triage","description":"Review the service request. Set priority, confirm whether manager approval is needed, and choose the team that will fulfil it.","next_step_ids":["step-3"]}</Definition>
+      </Step>
+      <Step id="step-3" type="condition" position="2" isEnabled="true">
+        <Title>Manager Approval Required?</Title>
+        <Description>Route requests that need manager approval through the approval gate; others go directly to fulfilment routing.</Description>
+        <Definition>{"routes":[{"expression":"data['approval_required'] == 'Yes'","target_step_id":"step-4"}],"default_target_step_id":"step-5"}</Definition>
+      </Step>
+      <Step id="step-4" type="approval" position="3" isEnabled="true">
+        <Title>Manager Approval</Title>
+        <Description>Requester manager approves or rejects the service request.</Description>
+        <Definition>{"form_id":"form-approval","assigned_group_id":"group-managers","description":"Review the service request and decide whether to approve it. Rejected requests are returned to the requester with the rationale.","routes":[{"expression":"data['approval_decision'] == 'approved'","target_step_id":"step-5"},{"expression":"data['approval_decision'] == 'rejected'","target_step_id":"step-12"}],"default_target_step_id":"step-12"}</Definition>
+      </Step>
+      <Step id="step-5" type="condition" position="4" isEnabled="true">
+        <Title>Route to Fulfilment Team</Title>
+        <Description>Route the request to the team selected during review.</Description>
+        <Definition>{"routes":[{"expression":"data['fulfilment_team'] == 'Network Team'","target_step_id":"step-6"},{"expression":"data['fulfilment_team'] == 'Server Team'","target_step_id":"step-7"},{"expression":"data['fulfilment_team'] == 'Application Team'","target_step_id":"step-8"}],"default_target_step_id":"step-9"}</Definition>
+      </Step>
+      <Step id="step-6" type="human_task" position="5" isEnabled="true">
+        <Title>Network Team Fulfilment</Title>
+        <Description>Network Team fulfils the approved request.</Description>
+        <Definition>{"form_id":"form-fulfilment","assigned_group_id":"group-network-team","description":"Fulfil the service request. Record what was provided and any follow-up steps.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-7" type="human_task" position="6" isEnabled="true">
+        <Title>Server Team Fulfilment</Title>
+        <Description>Server Team fulfils the approved request.</Description>
+        <Definition>{"form_id":"form-fulfilment","assigned_group_id":"group-server-team","description":"Fulfil the service request. Record what was provided and any follow-up steps.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-8" type="human_task" position="7" isEnabled="true">
+        <Title>Application Team Fulfilment</Title>
+        <Description>Application Team fulfils the approved request.</Description>
+        <Definition>{"form_id":"form-fulfilment","assigned_group_id":"group-app-team","description":"Fulfil the service request. Record what was provided and any follow-up steps.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-9" type="human_task" position="8" isEnabled="true">
+        <Title>Service Desk Fulfilment</Title>
+        <Description>IT Triage Team fulfils the request when no specialist team is selected.</Description>
+        <Definition>{"form_id":"form-fulfilment","assigned_group_id":"group-it-triage","description":"Fulfil the service request. Record what was provided and any follow-up steps.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-10" type="human_task" position="9" isEnabled="true">
+        <Title>Delivery Confirmation</Title>
+        <Description>Service Desk confirms delivery with the requester. A failed confirmation returns the request to review.</Description>
+        <Definition>{"form_id":"form-confirmation","assigned_group_id":"group-it-triage","description":"Contact the requester to confirm that the service was delivered. If not, return the request to Service Desk Review.","routes":[{"expression":"data['delivery_confirmed'] == 'No — Not Delivered'","target_step_id":"step-2"}],"default_target_step_id":"step-11"}</Definition>
+      </Step>
+      <Step id="step-11" type="email" position="10" isEnabled="true">
+        <Title>Notify Request Fulfilled</Title>
+        <Description>Email the requester with the fulfilment details.</Description>
+        <Definition>{"to":"$input.requester_email","subject":"Service Request Fulfilled: $input.request_title","body":"Your service request has been fulfilled.\n\nRequest: $input.request_title\nService: $input.service_requested\nStatus: $input.fulfilment_status\nProvided: $input.assets_or_access_provided\nFulfilment Notes: $input.fulfilment_notes\nNext Steps: $input.next_steps\n\nThank you,\nIT Service Desk","next_step_ids":[]}</Definition>
+      </Step>
+      <Step id="step-12" type="email" position="11" isEnabled="true">
+        <Title>Notify Request Rejected</Title>
+        <Description>Email the requester with the rejection rationale.</Description>
+        <Definition>{"to":"$input.requester_email","subject":"Service Request Rejected: $input.request_title","body":"Your service request was rejected.\n\nRequest: $input.request_title\nDecision: $input.approval_decision\nRationale: $input.decision_reason\n\nPlease address the feedback and submit a new request if appropriate.","next_step_ids":[]}</Definition>
+      </Step>
+    </Steps>
+  </Workflow>
+  <Forms>
+    <Form id="form-entry" name="Service Request Form" isPublished="true" environment="test">
+      <Description>Entry form for submitting a standard service request.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"request_heading":{"name":"request_heading","type":"info","title":"Service Request","content":"Submit a standard service request. The Service Desk reviews it, decides whether manager approval is needed, and routes it to the fulfilment team.","text_align":"left","required":false},"request_title":{"name":"request_title","type":"string","title":"Request Title","required":true,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester Name","required":true,"column":1,"data_size":"medium"},"requester_email":{"name":"requester_email","type":"email","title":"Requester Email","required":true,"column":0,"data_size":"medium","description":"Fulfilment or rejection email is sent to this address."},"department":{"name":"department","type":"select","title":"Department","required":true,"column":1,"data_size":"medium","options":["Engineering","Finance","HR","IT","Operations","Sales","Other"]},"service_requested":{"name":"service_requested","type":"select","title":"Service Requested","required":true,"column":0,"data_size":"medium","options":["Access / Permissions","Hardware","Software","New User Onboarding","Other"]},"urgency":{"name":"urgency","type":"select","title":"Urgency","required":true,"column":1,"data_size":"medium","options":["1-Critical","2-High","3-Medium","4-Low"]},"needed_by_date":{"name":"needed_by_date","type":"date","title":"Needed By Date","required":false,"column":0,"data_size":"small"},"request_details":{"name":"request_details","type":"textarea","title":"Request Details","required":true,"column":1,"data_size":"long","description":"Describe exactly what is needed, including systems, quantities, or access level."},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":true,"column":0,"data_size":"long"}},"required":["request_title","requester_name","requester_email","department","service_requested","urgency","request_details","business_justification"]}</Schema>
+    </Form>
+    <Form id="form-review" name="Service Request Review Form" isPublished="true" environment="test">
+      <Description>Service Desk review and fulfilment routing form.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"review_heading":{"name":"review_heading","type":"info","title":"Service Desk Review","content":"Validate the request, confirm the fulfilment team, and decide whether manager approval is required.","text_align":"left","required":false},"request_title":{"name":"request_title","type":"string","title":"Request Title","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"service_requested":{"name":"service_requested","type":"string","title":"Service Requested","required":false,"column":0,"data_size":"medium"},"urgency":{"name":"urgency","type":"string","title":"Urgency","required":false,"column":1,"data_size":"small"},"needed_by_date":{"name":"needed_by_date","type":"string","title":"Needed By","required":false,"column":0,"data_size":"small"},"request_details":{"name":"request_details","type":"textarea","title":"Request Details","required":false,"column":1,"data_size":"long"},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":false,"column":0,"data_size":"long"},"review_priority":{"name":"review_priority","type":"select","title":"Assessed Priority","required":true,"column":1,"data_size":"medium","options":["1-Critical","2-High","3-Medium","4-Low"]},"approval_required":{"name":"approval_required","type":"select","title":"Manager Approval Required?","required":true,"column":0,"data_size":"small","options":["Yes","No"]},"fulfilment_team":{"name":"fulfilment_team","type":"select","title":"Fulfilment Team","required":true,"column":1,"data_size":"medium","options":["Network Team","Server Team","Application Team","IT Triage Team"]},"review_notes":{"name":"review_notes","type":"textarea","title":"Review Notes","required":false,"column":0,"data_size":"long"}},"required":["review_priority","approval_required","fulfilment_team"]}</Schema>
+    </Form>
+    <Form id="form-approval" name="Service Request Approval Form" isPublished="true" environment="test">
+      <Description>Manager approval gate for service requests.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"approval_heading":{"name":"approval_heading","type":"info","title":"Manager Approval — Service Request","content":"Confirm the request is justified and approve or reject it. State the decision and rationale.","text_align":"left","required":false},"request_title":{"name":"request_title","type":"string","title":"Request Title","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"service_requested":{"name":"service_requested","type":"string","title":"Service Requested","required":false,"column":0,"data_size":"medium"},"request_details":{"name":"request_details","type":"textarea","title":"Request Details","required":false,"column":1,"data_size":"long"},"business_justification":{"name":"business_justification","type":"textarea","title":"Business Justification","required":false,"column":0,"data_size":"long"},"approval_decision":{"name":"approval_decision","type":"select","title":"Decision","required":true,"column":1,"data_size":"small","options":["approved","rejected"]},"decision_reason":{"name":"decision_reason","type":"textarea","title":"Decision Rationale / Comments","required":true,"column":0,"data_size":"long"}},"required":["approval_decision","decision_reason"]}</Schema>
+    </Form>
+    <Form id="form-fulfilment" name="Service Request Fulfilment Form" isPublished="true" environment="test">
+      <Description>Shared fulfilment form used by all fulfilment teams.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"fulfil_heading":{"name":"fulfil_heading","type":"info","title":"Service Request Fulfilment","content":"Complete the request and record what was provided, the status, and any follow-up steps.","text_align":"left","required":false},"request_title":{"name":"request_title","type":"string","title":"Request Title","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"service_requested":{"name":"service_requested","type":"string","title":"Service Requested","required":false,"column":0,"data_size":"medium"},"request_details":{"name":"request_details","type":"textarea","title":"Request Details","required":false,"column":1,"data_size":"long"},"fulfilment_notes":{"name":"fulfilment_notes","type":"textarea","title":"Fulfilment Notes","required":true,"column":0,"data_size":"long"},"fulfilment_status":{"name":"fulfilment_status","type":"select","title":"Fulfilment Status","required":true,"column":1,"data_size":"medium","options":["Completed","Partially Completed","Blocked"]},"assets_or_access_provided":{"name":"assets_or_access_provided","type":"textarea","title":"Assets / Access Provided","required":true,"column":0,"data_size":"long"},"next_steps":{"name":"next_steps","type":"textarea","title":"Next Steps / Follow-up","required":false,"column":1,"data_size":"long"}},"required":["fulfilment_notes","fulfilment_status","assets_or_access_provided"]}</Schema>
+    </Form>
+    <Form id="form-confirmation" name="Service Request Confirmation Form" isPublished="true" environment="test">
+      <Description>Delivery confirmation form.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"confirm_heading":{"name":"confirm_heading","type":"info","title":"Delivery Confirmation","content":"Confirm with the requester that the service was delivered. If not delivered, the request returns to Service Desk Review.","text_align":"left","required":false},"request_title":{"name":"request_title","type":"string","title":"Request Title","required":false,"column":0,"data_size":"medium"},"requester_name":{"name":"requester_name","type":"string","title":"Requester","required":false,"column":1,"data_size":"medium"},"service_requested":{"name":"service_requested","type":"string","title":"Service Requested","required":false,"column":0,"data_size":"medium"},"fulfilment_status":{"name":"fulfilment_status","type":"string","title":"Fulfilment Status","required":false,"column":1,"data_size":"small"},"assets_or_access_provided":{"name":"assets_or_access_provided","type":"textarea","title":"Assets / Access Provided","required":false,"column":0,"data_size":"long"},"delivery_confirmed":{"name":"delivery_confirmed","type":"select","title":"Delivered to Requester?","required":true,"column":1,"data_size":"medium","options":["Yes — Delivered","No — Not Delivered"]},"confirmation_notes":{"name":"confirmation_notes","type":"textarea","title":"Confirmation Notes","required":false,"column":0,"data_size":"long"}},"required":["delivery_confirmed"]}</Schema>
+    </Form>
+  </Forms>
+  <Groups>
+    <Group id="group-it-triage" name="IT Triage Team" groupType="internal" isActive="true">
+      <Description>Service Desk review and fulfilment fallback team.</Description>
+    </Group>
+    <Group id="group-managers" name="Managers" groupType="internal" isActive="true">
+      <Description>Department managers with approval authority.</Description>
+    </Group>
+    <Group id="group-network-team" name="Network Team" groupType="internal" isActive="true">
+      <Description>Network and connectivity fulfilment.</Description>
+    </Group>
+    <Group id="group-server-team" name="Server Team" groupType="internal" isActive="true">
+      <Description>Server and hardware fulfilment.</Description>
+    </Group>
+    <Group id="group-app-team" name="Application Team" groupType="internal" isActive="true">
+      <Description>Application, software, and access fulfilment.</Description>
+    </Group>
+  </Groups>
+</WorkflowPackage>

@@ -153,15 +153,27 @@ DEMO_METADATA = {
     },
     "incident-management.xml": {
         "name": "Incident Management",
-        "description": "Multi-team incident handling with triage routing, SLA tracking, and optional QC verification. Demonstrates break-fix workflow patterns.",
+        "description": "Production-ready ITSM incident workflow: triage, priority assessment, team routing, optional QC verification with re-triage loop, and resolution notification. Also a documented learning reference.",
         "category": "IT Operations",
-        "tags": ["demo", "incident", "triage", "sla", "multi-team", "itil"],
+        "tags": ["itsm", "itil", "incident", "triage", "sla", "reference"],
     },
     "change-management.xml": {
         "name": "Change Management",
-        "description": "Multi-stage change approval workflow with manager sign-off, team supervisor review, CAB assessment, date-targeted implementation, and post-implementation review.",
+        "description": "Production-ready ITSM change workflow: change-type routing, manager/supervisor/CAB approval gates, calendar date target, implementation, post-implementation review, and outcome notifications. Also a documented learning reference.",
         "category": "IT Operations",
-        "tags": ["demo", "change", "approval", "cab", "date-target", "itil"],
+        "tags": ["itsm", "itil", "change", "approval", "cab", "reference"],
+    },
+    "problem-management.xml": {
+        "name": "Problem Management",
+        "description": "Production-ready ITSM problem workflow: triage, investigation routing, root-cause analysis, change handoff, verification loop, known error record, and closure notification. Also a documented learning reference.",
+        "category": "IT Operations",
+        "tags": ["itsm", "itil", "problem", "root-cause", "known-error", "reference"],
+    },
+    "service-request-fulfilment.xml": {
+        "name": "Service Request Fulfilment",
+        "description": "Production-ready ITSM service request workflow: Service Desk review, conditional manager approval, fulfilment team routing, delivery confirmation loop, and requester notifications. Also a documented learning reference.",
+        "category": "IT Operations",
+        "tags": ["itsm", "itil", "service-request", "fulfilment", "approval", "reference"],
     },
 }
 

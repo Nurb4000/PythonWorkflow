@@ -1,0 +1,117 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<WorkflowPackage version="1.0" exportedAt="2027-01-01T00:00:00Z" sourceSystem="PythonWorkflow">
+  <Metadata>
+    <Name>Problem Management</Name>
+    <Description>Production-ready problem workflow with triage, investigation routing, root-cause analysis, change handoff, verification loop, known error record, and closure notification. Part of the ITSM reference package.</Description>
+    <Author>PythonWorkflow ITSM Package</Author>
+  </Metadata>
+  <Workflow name="Problem Management" isPublished="false" environment="test" isActive="true" version="1">
+    <Portal icon="🧩" order="8" visible="true" />
+    <Config>
+      <StartStepIds>step-1</StartStepIds>
+    </Config>
+    <EntryForm refId="form-entry" />
+    <Steps>
+      <Step id="step-1" type="form" position="0" isEnabled="true">
+        <Title>Report Problem</Title>
+        <Description>Entry form: capture the problem statement, affected service, and reporter details.</Description>
+        <Definition>{"form_id":"form-entry","next_step_ids":["step-2"]}</Definition>
+      </Step>
+      <Step id="step-2" type="human_task" position="1" isEnabled="true">
+        <Title>Problem Triage</Title>
+        <Description>Problem Management Team validates the problem, sets priority, and selects the investigation owner.</Description>
+        <Definition>{"form_id":"form-triage","assigned_group_id":"group-problem-management","description":"Review the problem report. Set priority and assign an investigation owner. The workflow routes the investigation task to the selected team.","next_step_ids":["step-3"]}</Definition>
+      </Step>
+      <Step id="step-3" type="condition" position="2" isEnabled="true">
+        <Title>Route Investigation</Title>
+        <Description>Route root-cause investigation to the selected owner team.</Description>
+        <Definition>{"routes":[{"expression":"data['owner_team'] == 'Network Team'","target_step_id":"step-4"},{"expression":"data['owner_team'] == 'Server Team'","target_step_id":"step-5"},{"expression":"data['owner_team'] == 'Application Team'","target_step_id":"step-6"}],"default_target_step_id":"step-7"}</Definition>
+      </Step>
+      <Step id="step-4" type="human_task" position="3" isEnabled="true">
+        <Title>Network Root Cause Investigation</Title>
+        <Description>Network Team investigates the root cause and proposes a permanent fix.</Description>
+        <Definition>{"form_id":"form-investigation","assigned_group_id":"group-network-team","description":"Investigate the network-related problem. Document the root cause, workaround, permanent fix, and whether a change is required.","next_step_ids":["step-8"]}</Definition>
+      </Step>
+      <Step id="step-5" type="human_task" position="4" isEnabled="true">
+        <Title>Server Root Cause Investigation</Title>
+        <Description>Server Team investigates the root cause and proposes a permanent fix.</Description>
+        <Definition>{"form_id":"form-investigation","assigned_group_id":"group-server-team","description":"Investigate the server-related problem. Document the root cause, workaround, permanent fix, and whether a change is required.","next_step_ids":["step-8"]}</Definition>
+      </Step>
+      <Step id="step-6" type="human_task" position="5" isEnabled="true">
+        <Title>Application Root Cause Investigation</Title>
+        <Description>Application Team investigates the root cause and proposes a permanent fix.</Description>
+        <Definition>{"form_id":"form-investigation","assigned_group_id":"group-app-team","description":"Investigate the application-related problem. Document the root cause, workaround, permanent fix, and whether a change is required.","next_step_ids":["step-8"]}</Definition>
+      </Step>
+      <Step id="step-7" type="human_task" position="6" isEnabled="true">
+        <Title>Problem Management Investigation</Title>
+        <Description>Problem Management Team owns the investigation when no specialist team is selected.</Description>
+        <Definition>{"form_id":"form-investigation","assigned_group_id":"group-problem-management","description":"Investigate the problem. Document the root cause, workaround, permanent fix, and whether a change is required.","next_step_ids":["step-8"]}</Definition>
+      </Step>
+      <Step id="step-8" type="condition" position="7" isEnabled="true">
+        <Title>Change Required?</Title>
+        <Description>When the permanent fix needs an approved change, route through the change handoff task.</Description>
+        <Definition>{"routes":[{"expression":"data['fix_requires_change'] == 'Yes'","target_step_id":"step-9"}],"default_target_step_id":"step-10"}</Definition>
+      </Step>
+      <Step id="step-9" type="human_task" position="8" isEnabled="true">
+        <Title>Coordinate Change Request</Title>
+        <Description>Problem Management Team confirms the change request and records its reference.</Description>
+        <Definition>{"form_id":"form-change-handoff","assigned_group_id":"group-problem-management","description":"Raise or confirm the change request for the permanent fix in Change Management. Record the change reference and owner.","next_step_ids":["step-10"]}</Definition>
+      </Step>
+      <Step id="step-10" type="human_task" position="9" isEnabled="true">
+        <Title>Verify Problem Resolution</Title>
+        <Description>Problem Management Team verifies the fix. A failed verification returns the problem to triage.</Description>
+        <Definition>{"form_id":"form-verification","assigned_group_id":"group-problem-management","description":"Verify that the permanent fix resolved the problem. If it did not, reopen the investigation.","routes":[{"expression":"data['verification_result'] == 'Not Resolved — Reopen Investigation'","target_step_id":"step-2"}],"default_target_step_id":"step-11"}</Definition>
+      </Step>
+      <Step id="step-11" type="human_task" position="10" isEnabled="true">
+        <Title>Document Known Error</Title>
+        <Description>Record the known error and workaround for the service desk and Knowledge Base.</Description>
+        <Definition>{"form_id":"form-known-error","assigned_group_id":"group-problem-management","description":"Document the known error summary, workaround, and Knowledge Base reference.","next_step_ids":["step-12"]}</Definition>
+      </Step>
+      <Step id="step-12" type="email" position="11" isEnabled="true">
+        <Title>Notify Problem Closed</Title>
+        <Description>Email the reporter with the root cause, fix, and known error details.</Description>
+        <Definition>{"to":"$input.reporter_email","subject":"Problem Closed — $input.problem_title","body":"Your problem has been closed.\n\nProblem: $input.problem_title\nRoot cause: $input.root_cause_summary\nPermanent fix: $input.permanent_fix\nWorkaround: $input.workaround\nKnown error: $input.known_error_title\nKnowledge Base: $input.kb_reference\n\nThank you for reporting this problem.","next_step_ids":[]}</Definition>
+      </Step>
+    </Steps>
+  </Workflow>
+  <Forms>
+    <Form id="form-entry" name="Problem Report Form" isPublished="true" environment="test">
+      <Description>Entry form for reporting a problem or recurring incident.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"problem_heading":{"name":"problem_heading","type":"info","title":"Problem Report","content":"Report an underlying problem or recurring incident. Problem Management investigates root causes and records workarounds and permanent fixes.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":true,"column":0,"data_size":"medium"},"reporter_name":{"name":"reporter_name","type":"string","title":"Reporter Name","required":true,"column":1,"data_size":"medium"},"reporter_email":{"name":"reporter_email","type":"email","title":"Reporter Email","required":true,"column":0,"data_size":"medium","description":"Closure notification is sent to this address."},"affected_service":{"name":"affected_service","type":"select","title":"Service Affected","required":true,"column":1,"data_size":"medium","options":["Email Service","File Storage","Network Infrastructure","Application Platform","Database Services","Other"]},"affected_ci":{"name":"affected_ci","type":"string","title":"Affected CI / System","required":false,"column":0,"data_size":"medium"},"impact":{"name":"impact","type":"select","title":"Business Impact","required":true,"column":1,"data_size":"medium","options":["1-Single user","2-Department","3-Multiple departments","4-Entire organization"]},"urgency":{"name":"urgency","type":"select","title":"Urgency","required":true,"column":0,"data_size":"medium","options":["1-Critical","2-High","3-Medium","4-Low"]},"problem_statement":{"name":"problem_statement","type":"textarea","title":"Problem Statement","required":true,"column":1,"data_size":"long","description":"Describe the problem, its effect, and why it needs root-cause investigation."},"symptoms":{"name":"symptoms","type":"textarea","title":"Symptoms / Recurring Incidents","required":false,"column":0,"data_size":"long"},"related_incidents":{"name":"related_incidents","type":"string","title":"Related Incident IDs","required":false,"column":1,"data_size":"medium","description":"Comma-separated incident references or ticket numbers."},"workaround_available":{"name":"workaround_available","type":"select","title":"Workaround Available?","required":true,"column":0,"data_size":"small","options":["Yes","No"]},"workaround_details":{"name":"workaround_details","type":"textarea","title":"Workaround Details","required":false,"column":1,"data_size":"long"}},"required":["problem_title","reporter_name","reporter_email","affected_service","impact","urgency","problem_statement","workaround_available"]}</Schema>
+    </Form>
+    <Form id="form-triage" name="Problem Triage Form" isPublished="true" environment="test">
+      <Description>Problem triage and investigation assignment form.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"triage_heading":{"name":"triage_heading","type":"info","title":"Problem Triage","content":"Validate the problem, set priority, and assign an investigation owner team. The workflow routes investigation work from this choice.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":false,"column":0,"data_size":"medium"},"affected_service":{"name":"affected_service","type":"string","title":"Service Affected","required":false,"column":1,"data_size":"medium"},"problem_statement":{"name":"problem_statement","type":"textarea","title":"Problem Statement","required":false,"column":0,"data_size":"long"},"symptoms":{"name":"symptoms","type":"textarea","title":"Symptoms","required":false,"column":1,"data_size":"long"},"related_incidents":{"name":"related_incidents","type":"string","title":"Related Incidents","required":false,"column":0,"data_size":"medium"},"workaround_details":{"name":"workaround_details","type":"textarea","title":"Reported Workaround","required":false,"column":1,"data_size":"long"},"problem_priority":{"name":"problem_priority","type":"select","title":"Problem Priority","required":true,"column":0,"data_size":"medium","options":["1-Critical","2-High","3-Medium","4-Low"]},"owner_team":{"name":"owner_team","type":"select","title":"Investigation Owner","required":true,"column":1,"data_size":"medium","options":["Network Team","Server Team","Application Team","Problem Management Team"]},"problem_manager_notes":{"name":"problem_manager_notes","type":"textarea","title":"Triage Notes","required":false,"column":0,"data_size":"long"}},"required":["problem_priority","owner_team"]}</Schema>
+    </Form>
+    <Form id="form-investigation" name="Root Cause Analysis Form" isPublished="true" environment="test">
+      <Description>Shared root-cause investigation form used by all owner teams.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"inv_heading":{"name":"inv_heading","type":"info","title":"Root Cause Analysis","content":"Investigate the problem and document the root cause, workaround, permanent fix, and whether a change is required.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":false,"column":0,"data_size":"medium"},"problem_statement":{"name":"problem_statement","type":"textarea","title":"Problem Statement","required":false,"column":1,"data_size":"long"},"symptoms":{"name":"symptoms","type":"textarea","title":"Symptoms","required":false,"column":0,"data_size":"long"},"related_incidents":{"name":"related_incidents","type":"string","title":"Related Incidents","required":false,"column":1,"data_size":"medium"},"workaround_details":{"name":"workaround_details","type":"textarea","title":"Existing Workaround","required":false,"column":0,"data_size":"long"},"investigation_notes":{"name":"investigation_notes","type":"textarea","title":"Investigation Notes","required":true,"column":1,"data_size":"long"},"root_cause_category":{"name":"root_cause_category","type":"select","title":"Root Cause Category","required":true,"column":0,"data_size":"medium","options":["Hardware Failure","Software Defect","Configuration Error","Process Gap","Security Incident","Capacity","Third-Party","Unknown"]},"root_cause_summary":{"name":"root_cause_summary","type":"textarea","title":"Root Cause Summary","required":true,"column":1,"data_size":"long"},"workaround":{"name":"workaround","type":"textarea","title":"Workaround / Known Error Details","required":true,"column":0,"data_size":"long","description":"Enter \"None identified\" if no workaround exists."},"permanent_fix":{"name":"permanent_fix","type":"textarea","title":"Permanent Fix","required":true,"column":1,"data_size":"long"},"fix_requires_change":{"name":"fix_requires_change","type":"select","title":"Requires Change Request?","required":true,"column":0,"data_size":"small","options":["Yes","No"]},"proposed_change_summary":{"name":"proposed_change_summary","type":"textarea","title":"Proposed Change Summary","required":false,"column":1,"data_size":"long"},"preventive_actions":{"name":"preventive_actions","type":"textarea","title":"Preventive Actions","required":false,"column":0,"data_size":"long"}},"required":["investigation_notes","root_cause_category","root_cause_summary","workaround","permanent_fix","fix_requires_change"]}</Schema>
+    </Form>
+    <Form id="form-change-handoff" name="Problem Change Handoff Form" isPublished="true" environment="test">
+      <Description>Confirm the change request that delivers the permanent fix.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"handoff_heading":{"name":"handoff_heading","type":"info","title":"Change Handoff","content":"Raise or confirm the change request that will deliver the permanent fix. Record the change reference so the problem can be traced through Change Management.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":false,"column":0,"data_size":"medium"},"permanent_fix":{"name":"permanent_fix","type":"textarea","title":"Permanent Fix","required":false,"column":1,"data_size":"long"},"proposed_change_summary":{"name":"proposed_change_summary","type":"textarea","title":"Proposed Change","required":false,"column":0,"data_size":"long"},"change_submitted":{"name":"change_submitted","type":"select","title":"Change Request Raised?","required":true,"column":1,"data_size":"medium","options":["Yes — Change Request Raised","Not Required"]},"change_reference":{"name":"change_reference","type":"string","title":"Change Reference / ID","required":false,"column":0,"data_size":"medium","description":"Reference from the Change Management workflow or change record."},"change_owner":{"name":"change_owner","type":"string","title":"Change Owner","required":false,"column":1,"data_size":"medium"},"target_completion_date":{"name":"target_completion_date","type":"date","title":"Target Completion Date","required":false,"column":0,"data_size":"small"},"handoff_notes":{"name":"handoff_notes","type":"textarea","title":"Handoff Notes","required":false,"column":1,"data_size":"long"}},"required":["change_submitted"]}</Schema>
+    </Form>
+    <Form id="form-verification" name="Problem Verification Form" isPublished="true" environment="test">
+      <Description>Verify the permanent fix and reopen the investigation when needed.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"verify_heading":{"name":"verify_heading","type":"info","title":"Problem Verification","content":"Verify that the permanent fix resolved the problem. If verification fails, the problem returns to triage for reassessment.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":false,"column":0,"data_size":"medium"},"root_cause_summary":{"name":"root_cause_summary","type":"textarea","title":"Root Cause Summary","required":false,"column":1,"data_size":"long"},"permanent_fix":{"name":"permanent_fix","type":"textarea","title":"Permanent Fix","required":false,"column":0,"data_size":"long"},"verified_by":{"name":"verified_by","type":"string","title":"Verified By","required":true,"column":1,"data_size":"medium"},"verification_method":{"name":"verification_method","type":"select","title":"Verification Method","required":true,"column":0,"data_size":"medium","options":["Monitoring","User Confirmation","Test Plan","Other"]},"verification_result":{"name":"verification_result","type":"select","title":"Verification Result","required":true,"column":1,"data_size":"medium","options":["Resolved — Close Problem","Not Resolved — Reopen Investigation"]},"verification_notes":{"name":"verification_notes","type":"textarea","title":"Verification Notes","required":false,"column":0,"data_size":"long"}},"required":["verified_by","verification_method","verification_result"]}</Schema>
+    </Form>
+    <Form id="form-known-error" name="Known Error Record Form" isPublished="true" environment="test">
+      <Description>Document the known error, workaround, and Knowledge Base reference.</Description>
+      <Schema>{"type":"object","columns":2,"properties":{"ke_heading":{"name":"ke_heading","type":"info","title":"Known Error Record","content":"Document the known error and workaround so the service desk can resolve future incidents faster. Update the Knowledge Base if your process requires it.","text_align":"left","required":false},"problem_title":{"name":"problem_title","type":"string","title":"Problem Title","required":false,"column":0,"data_size":"medium"},"root_cause_summary":{"name":"root_cause_summary","type":"textarea","title":"Root Cause Summary","required":false,"column":1,"data_size":"long"},"known_error_title":{"name":"known_error_title","type":"string","title":"Known Error Title","required":true,"column":0,"data_size":"medium"},"known_error_summary":{"name":"known_error_summary","type":"textarea","title":"Known Error Summary","required":true,"column":1,"data_size":"long"},"workaround":{"name":"workaround","type":"textarea","title":"Workaround","required":false,"column":0,"data_size":"long"},"kb_reference":{"name":"kb_reference","type":"string","title":"Knowledge Base Article / Link","required":false,"column":1,"data_size":"medium"},"publish_to_kb":{"name":"publish_to_kb","type":"select","title":"Publish to Knowledge Base?","required":true,"column":0,"data_size":"small","options":["Yes","No"]}},"required":["known_error_title","known_error_summary","publish_to_kb"]}</Schema>
+    </Form>
+  </Forms>
+  <Groups>
+    <Group id="group-problem-management" name="Problem Management Team" groupType="internal" isActive="true">
+      <Description>Owns problem triage, root-cause investigation, verification, and known error records.</Description>
+    </Group>
+    <Group id="group-network-team" name="Network Team" groupType="internal" isActive="true">
+      <Description>L2/L3 network infrastructure support.</Description>
+    </Group>
+    <Group id="group-server-team" name="Server Team" groupType="internal" isActive="true">
+      <Description>L2/L3 server and virtualization support.</Description>
+    </Group>
+    <Group id="group-app-team" name="Application Team" groupType="internal" isActive="true">
+      <Description>L2/L3 application support and troubleshooting.</Description>
+    </Group>
+  </Groups>
+</WorkflowPackage>

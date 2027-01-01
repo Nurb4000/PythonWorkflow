@@ -158,6 +158,14 @@ GROUPS = [
             "closure_hours": {"default": 72, "1": 8},
         },
     },
+    {
+        "name": "Problem Management Team",
+        "description": "Owns problem triage, root-cause investigation, verification, and known error records.",
+        "ola_targets": {
+            "pickup_hours": {"default": 4, "1": 0.5},
+            "closure_hours": {"default": 48, "1": 8},
+        },
+    },
 ]
 
 
