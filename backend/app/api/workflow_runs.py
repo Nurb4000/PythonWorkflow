@@ -14,7 +14,11 @@ from app.api.auth import get_current_user, user_can_access_workflow
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.schemas import StepInstance, Workflow, WorkflowRun
-from app.schemas.workflow import StepInstanceResponse, WorkflowRunResponse
+from app.schemas.workflow import (
+    StepInstanceResponse,
+    WorkflowRunResponse,
+    WorkflowRunsListResponse,
+)
 from app.services.tenant_scoping import scope_current_tenant
 
 router = APIRouter()
@@ -26,7 +30,7 @@ async def _check_workflow_access(db: AsyncSession, current_user: User, workflow_
         raise HTTPException(status_code=403, detail="You do not have permission to access this workflow")
 
 
-@router.get("/", response_model=dict)
+@router.get("/", response_model=WorkflowRunsListResponse)
 async def list_runs(
     workflow_id: int,
     current_user: User = Depends(get_current_user),
@@ -60,10 +64,10 @@ async def list_runs(
     runs = result.scalars().all()
 
     return {
-        "runs": runs,
+        "runs": [WorkflowRunResponse.model_validate(run) for run in runs],
         "total": total,
         "limit": limit,
-        "offset": offset
+        "offset": offset,
     }
 
 

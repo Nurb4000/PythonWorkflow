@@ -181,6 +181,13 @@ class WorkflowRunResponse(BaseModel):
         from_attributes = True
 
 
+class WorkflowRunsListResponse(BaseModel):
+    runs: List[WorkflowRunResponse]
+    total: int
+    limit: int
+    offset: int
+
+
 class StepInstanceResponse(BaseModel):
     id: int
     workflow_run_id: int
