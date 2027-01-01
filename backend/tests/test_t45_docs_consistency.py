@@ -85,10 +85,15 @@ def _endpoint_refs(text: str) -> list[tuple[str, str]]:
 
 def _is_known_route(method: str, path: str, routes: set[tuple[str, str]]) -> bool:
     candidates = {_norm_path(path)}
-    # Public URLs in curl examples carry the nginx /api prefix, which is stripped
-    # before reaching the backend (except routes that themselves start with /api).
-    if path.startswith("/api/"):
-        candidates.add(_norm_path(path[4:]))
+    # The OpenAPI schema lists only the stable /api/v1 routes. Older docs
+    # examples use either the public /api/<path> alias or a direct backend
+    # path (<path>); both map to the same /api/v1 route.
+    if path.startswith("/api/v1/"):
+        pass
+    elif path.startswith("/api/"):
+        candidates.add(_norm_path("/api/v1" + path[4:]))
+    else:
+        candidates.add(_norm_path("/api/v1/" + path.lstrip("/")))
     return any((method, candidate) in routes for candidate in candidates)
 
 

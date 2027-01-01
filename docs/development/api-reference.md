@@ -1,8 +1,11 @@
 # API Reference
 
-Instant Workflow exposes a REST API through FastAPI. The interactive OpenAPI
-documentation for a running backend is at `/docs` (default local URL:
-http://localhost:6000/docs). All routes below are relative to the API root.
+Instant Workflow exposes a REST API through FastAPI. The stable API is under
+`/api/v1`; every route below is relative to that versioned API root. See the
+[API Versioning and Deprecation Policy](./api-versioning.md) for legacy `/api`
+alias rules and the sunset date. The interactive OpenAPI documentation for a
+running backend is at `/docs` (default local URL:
+http://localhost:6000/docs).
 
 Most routes need a bearer token from `POST /auth/login`. Admin routes need an
 admin user. Content routes are scoped to the caller's tenant (send `X-Tenant-Id`

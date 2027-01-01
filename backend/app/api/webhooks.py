@@ -434,7 +434,7 @@ async def webhook_trigger(
                 pass
 
 
-@router.post("/api/trigger/{workflow_id}")
+@router.post("/trigger/{workflow_id}")
 async def external_trigger(
     workflow_id: int,
     input_data: dict,
@@ -557,6 +557,19 @@ async def external_trigger(
             detail=str(e), payload=input_data,
         )
         raise HTTPException(status_code=500, detail=f"API trigger failed: {str(e)}")
+
+
+# Compatibility alias for direct backend callers that used the old
+# /api/trigger/{id} path before API versioning. The public legacy /api alias
+# through nginx reaches the root /trigger/{id} route; /api/v1/trigger/{id} is
+# the stable versioned route.
+legacy_router = APIRouter()
+legacy_router.add_api_route(
+    "/api/trigger/{workflow_id}",
+    external_trigger,
+    methods=["POST"],
+    include_in_schema=False,
+)
 
 
 @router.get("/schedules/status")

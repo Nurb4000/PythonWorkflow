@@ -25,10 +25,15 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     proxy: {
+      // Versioned API keeps its /api/v1 prefix in the backend (same as nginx.conf).
+      '/api/v1': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-        // The backend serves routes without the /api prefix (same as nginx.conf).
+        // Legacy aliases strip the old /api prefix (same as nginx.conf).
         rewrite: (path) => path.replace(/^\/api/, '')
       }
     }

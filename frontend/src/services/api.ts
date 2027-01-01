@@ -5,7 +5,7 @@ export { isAxiosError }
 export const hasStoredToken = (): boolean => !!localStorage.getItem('token')
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: '/api/v1',
   headers: {
     'Content-Type': 'application/json'
   },
@@ -57,7 +57,7 @@ const refreshAccessToken = (): Promise<string | null> => {
       if (!refreshToken) return null
       try {
         // Bare axios: skips this client's interceptors (no retry loop).
-        const resp: any = await axios.post('/api/auth/refresh', { refresh_token: refreshToken })
+        const resp: any = await axios.post('/api/v1/auth/refresh', { refresh_token: refreshToken })
         const { access_token, refresh_token: newRefresh } = resp.data || {}
         if (!access_token) return null
         localStorage.setItem('token', access_token)

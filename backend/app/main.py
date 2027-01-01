@@ -61,6 +61,12 @@ from app.api import (
     workflow_testing,
     workflows,
 )
+from app.core.api_versioning import (
+    API_PREFIX,
+    API_VERSION,
+    LEGACY_SUNSET,
+    apply_api_version_headers,
+)
 from app.core.config import settings, validate_startup_config
 from app.core.database import async_session_factory, close_db, engine, get_db, init_db
 from app.middleware.active_tenant import ActiveTenantMiddleware
@@ -411,8 +417,9 @@ app.add_middleware(
     # N5: X-Tenant-Id (sent by the frontend on every request for tenant switching) and
     # X-Request-ID (echoed on every response for distributed tracing) were missing from
     # allow_headers, so cross-origin preflight (OPTIONS) failed for them.
-    # M8/F3: let browser clients read request-level AI provider attribution.
-    expose_headers=["X-AI-Provider"],
+    # M8/F3: let browser clients read request-level AI provider attribution and
+    # API version/deprecation response headers.
+    expose_headers=["X-AI-Provider", "X-API-Version", "Deprecation", "Sunset", "Link"],
 )
 
 # E1: Request ID tracing — attach unique ID to every request
@@ -421,6 +428,7 @@ async def add_request_id(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
+    apply_api_version_headers(response, request.url.path, request.url.query)
     # Basic browser security headers for every response (second review security
     # item). nginx sets the same headers for the SPA; this also covers direct
     # API access and the dev server.
@@ -449,71 +457,93 @@ from app.services.metrics import MetricsMiddleware, metrics_registry  # noqa: E4
 
 app.add_middleware(MetricsMiddleware)
 
-# Include routers (nginx strips /api prefix, so backend routes exclude it)
-app.include_router(workflows.router, prefix="/workflows", tags=["workflows"])
-app.include_router(workflow_testing.router, prefix="/workflows", tags=["workflow-testing"])
-app.include_router(workflow_runs.router, prefix="/workflows/{workflow_id}/runs", tags=["workflow-runs"])
-app.include_router(workflow_runs.runs_router, tags=["workflow-runs"])
-app.include_router(admin.router, prefix="/admin", tags=["admin"])
-app.include_router(webhook_logs.router, prefix="/admin", tags=["admin"])
-# M5 fix: per-IP rate limiting on the spend-exposed AI routes (in addition to the
-# existing per-user AI cost throttle). Bounds request frequency per source IP.
-app.include_router(
-    ai.router,
-    tags=["ai"],
-    dependencies=[Depends(require_api_rate_limit)],
-)
-app.include_router(knowledge_base.router, tags=["knowledge-base"])
-app.include_router(auth.router)
-app.include_router(portal.router)
-app.include_router(forms.router, tags=["forms"])
-app.include_router(system_settings.router, tags=["system-settings"])
-app.include_router(tasks.router, tags=["tasks"])
-app.include_router(task_escalation_rules.router, tags=["task-escalation-rules"])
-app.include_router(notifications.router, tags=["notifications"])
-app.include_router(tenancy.router, prefix="/tenants", tags=["tenants"])
-app.include_router(webhooks.router, tags=["webhooks"])
-app.include_router(data_fields.router, prefix="/data-fields", tags=["data-fields"])
-# M5 fix: per-IP rate limiting on the unbounded data-query endpoints (DoS guard).
-app.include_router(
-    data_query.router,
-    prefix="/data-query",
-    tags=["data-query"],
-    dependencies=[Depends(require_api_rate_limit)],
-)
-# M5 fix: per-IP rate limiting on the unbounded data-export endpoints (DoS guard
-# against table dumps). G7: the export-specific dependency also emits a deduped
-# admin alert when the throttle fires.
-app.include_router(
-    data_export.router,
-    prefix="/data-export",
-    tags=["data-export"],
-    dependencies=[Depends(require_export_rate_limit)],
-)
-app.include_router(sql_views.router, prefix="/sql-views", tags=["sql-views"])
-app.include_router(workflow_import_export.router, prefix="/workflows", tags=["workflow-import-export"])
-app.include_router(marketplace.router, prefix="/marketplace", tags=["marketplace"])
-app.include_router(cmdb.router, prefix="/cmdb", tags=["cmdb"])
-app.include_router(services.router, prefix="/services", tags=["services"])
-app.include_router(date_targets.router, prefix="/date-targets", tags=["date-targets"])
-app.include_router(field_library.router, tags=["field-library"])
-app.include_router(credentials.router, tags=["credentials"])
-app.include_router(search.router, tags=["search"])
-app.include_router(bulk_operations.router, tags=["bulk-operations"])
-# Mounted before reports.router so /reports/dashboards is not captured by
-# the generic /reports/{report_id} route.
-app.include_router(report_dashboards.router, tags=["report-dashboards"])
-app.include_router(reports.router, tags=["reports"])
-app.include_router(scheduled_reports.router, tags=["scheduled-reports"])
-app.include_router(ldap.router, tags=["ldap"])
-app.include_router(oidc.router, tags=["oidc"])
-app.include_router(saml.router, tags=["saml"])
-app.include_router(lookup.router, tags=["lookup"])
-app.include_router(roles.router, tags=["roles"])
-app.include_router(where_used.router, tags=["where-used"])
-app.include_router(audit.router, tags=["audit"])
-app.include_router(role_permissions.router, tags=["role-permissions"])
-app.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
+def _include_api_routers(target, prefix: str = "", include_in_schema: bool = True) -> None:
+    """Mount every API router under *prefix*.
+
+    Called once with ``/api/v1`` (the documented stable API, included in the
+    OpenAPI schema) and once with no prefix (deprecated legacy aliases, hidden
+    from the schema). Nginx/Vite keep the public ``/api/v1`` prefix and strip
+    only the old ``/api`` prefix before forwarding to these backend paths.
+    """
+    def path(value: str) -> str:
+        return f"{prefix}{value}" if prefix else value
+
+    target.include_router(workflows.router, prefix=path("/workflows"), tags=["workflows"], include_in_schema=include_in_schema)
+    target.include_router(workflow_testing.router, prefix=path("/workflows"), tags=["workflow-testing"], include_in_schema=include_in_schema)
+    target.include_router(workflow_runs.router, prefix=path("/workflows/{workflow_id}/runs"), tags=["workflow-runs"], include_in_schema=include_in_schema)
+    target.include_router(workflow_runs.runs_router, prefix=prefix, tags=["workflow-runs"], include_in_schema=include_in_schema)
+    target.include_router(admin.router, prefix=path("/admin"), tags=["admin"], include_in_schema=include_in_schema)
+    target.include_router(webhook_logs.router, prefix=path("/admin"), tags=["admin"], include_in_schema=include_in_schema)
+    # M5 fix: per-IP rate limiting on the spend-exposed AI routes (in addition to the
+    # existing per-user AI cost throttle). Bounds request frequency per source IP.
+    target.include_router(
+        ai.router,
+        prefix=prefix,
+        tags=["ai"],
+        dependencies=[Depends(require_api_rate_limit)],
+        include_in_schema=include_in_schema,
+    )
+    target.include_router(knowledge_base.router, prefix=prefix, tags=["knowledge-base"], include_in_schema=include_in_schema)
+    target.include_router(auth.router, prefix=prefix, include_in_schema=include_in_schema)
+    target.include_router(portal.router, prefix=prefix, include_in_schema=include_in_schema)
+    target.include_router(forms.router, prefix=prefix, tags=["forms"], include_in_schema=include_in_schema)
+    target.include_router(system_settings.router, prefix=prefix, tags=["system-settings"], include_in_schema=include_in_schema)
+    target.include_router(tasks.router, prefix=prefix, tags=["tasks"], include_in_schema=include_in_schema)
+    target.include_router(task_escalation_rules.router, prefix=prefix, tags=["task-escalation-rules"], include_in_schema=include_in_schema)
+    target.include_router(notifications.router, prefix=prefix, tags=["notifications"], include_in_schema=include_in_schema)
+    target.include_router(tenancy.router, prefix=path("/tenants"), tags=["tenants"], include_in_schema=include_in_schema)
+    target.include_router(webhooks.router, prefix=prefix, tags=["webhooks"], include_in_schema=include_in_schema)
+    if not prefix:
+        # Hidden compatibility alias for the pre-versioning /api/trigger path.
+        target.include_router(webhooks.legacy_router, include_in_schema=False)
+    target.include_router(data_fields.router, prefix=path("/data-fields"), tags=["data-fields"], include_in_schema=include_in_schema)
+    # M5 fix: per-IP rate limiting on the unbounded data-query endpoints (DoS guard).
+    target.include_router(
+        data_query.router,
+        prefix=path("/data-query"),
+        tags=["data-query"],
+        dependencies=[Depends(require_api_rate_limit)],
+        include_in_schema=include_in_schema,
+    )
+    # M5 fix: per-IP rate limiting on the unbounded data-export endpoints (DoS guard
+    # against table dumps). G7: the export-specific dependency also emits a deduped
+    # admin alert when the throttle fires.
+    target.include_router(
+        data_export.router,
+        prefix=path("/data-export"),
+        tags=["data-export"],
+        dependencies=[Depends(require_export_rate_limit)],
+        include_in_schema=include_in_schema,
+    )
+    target.include_router(sql_views.router, prefix=path("/sql-views"), tags=["sql-views"], include_in_schema=include_in_schema)
+    target.include_router(workflow_import_export.router, prefix=path("/workflows"), tags=["workflow-import-export"], include_in_schema=include_in_schema)
+    target.include_router(marketplace.router, prefix=path("/marketplace"), tags=["marketplace"], include_in_schema=include_in_schema)
+    target.include_router(cmdb.router, prefix=path("/cmdb"), tags=["cmdb"], include_in_schema=include_in_schema)
+    target.include_router(services.router, prefix=path("/services"), tags=["services"], include_in_schema=include_in_schema)
+    target.include_router(date_targets.router, prefix=path("/date-targets"), tags=["date-targets"], include_in_schema=include_in_schema)
+    target.include_router(field_library.router, prefix=prefix, tags=["field-library"], include_in_schema=include_in_schema)
+    target.include_router(credentials.router, prefix=prefix, tags=["credentials"], include_in_schema=include_in_schema)
+    target.include_router(search.router, prefix=prefix, tags=["search"], include_in_schema=include_in_schema)
+    target.include_router(bulk_operations.router, prefix=prefix, tags=["bulk-operations"], include_in_schema=include_in_schema)
+    # Mounted before reports.router so /reports/dashboards is not captured by
+    # the generic /reports/{report_id} route.
+    target.include_router(report_dashboards.router, prefix=prefix, tags=["report-dashboards"], include_in_schema=include_in_schema)
+    target.include_router(reports.router, prefix=prefix, tags=["reports"], include_in_schema=include_in_schema)
+    target.include_router(scheduled_reports.router, prefix=prefix, tags=["scheduled-reports"], include_in_schema=include_in_schema)
+    target.include_router(ldap.router, prefix=prefix, tags=["ldap"], include_in_schema=include_in_schema)
+    target.include_router(oidc.router, prefix=prefix, tags=["oidc"], include_in_schema=include_in_schema)
+    target.include_router(saml.router, prefix=prefix, tags=["saml"], include_in_schema=include_in_schema)
+    target.include_router(lookup.router, prefix=prefix, tags=["lookup"], include_in_schema=include_in_schema)
+    target.include_router(roles.router, prefix=prefix, tags=["roles"], include_in_schema=include_in_schema)
+    target.include_router(where_used.router, prefix=prefix, tags=["where-used"], include_in_schema=include_in_schema)
+    target.include_router(audit.router, prefix=prefix, tags=["audit"], include_in_schema=include_in_schema)
+    target.include_router(role_permissions.router, prefix=prefix, tags=["role-permissions"], include_in_schema=include_in_schema)
+    target.include_router(privacy.router, prefix=path("/privacy"), tags=["privacy"], include_in_schema=include_in_schema)
+
+
+# Current stable API under /api/v1, plus deprecated unversioned aliases.
+_include_api_routers(app, API_PREFIX, include_in_schema=True)
+_include_api_routers(app, "", include_in_schema=False)
 
 
 async def create_default_admin():
@@ -774,7 +804,19 @@ A: No, submissions cannot be edited once submitted. If you need changes, please 
 
 @app.get("/")
 async def root():
-    return {"message": "Instant Workflow API", "version": "0.1.0"}
+    return {"message": "Instant Workflow API", "version": "0.1.0", "api_version": API_VERSION}
+
+
+@app.get(f"{API_PREFIX}/version", tags=["observability"])
+async def api_version():
+    """Return the current API version and the legacy deprecation policy."""
+    return {
+        "api_version": API_VERSION,
+        "app_version": app.version,
+        "prefix": API_PREFIX,
+        "legacy_deprecated": True,
+        "legacy_sunset": LEGACY_SUNSET,
+    }
 
 
 @app.get("/health")

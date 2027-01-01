@@ -133,13 +133,19 @@ class TestC3_NoDuplicateRoutes:
     """C3: webhook router has exactly one definition per route."""
 
     def test_external_trigger_defined_once(self):
-        from app.api.webhooks import router
+        from app.api.webhooks import legacy_router, router
 
         trigger_routes = [
             r for r in router.routes
-            if hasattr(r, "path") and r.path == "/api/trigger/{workflow_id}"
+            if hasattr(r, "path") and r.path == "/trigger/{workflow_id}"
         ]
         assert len(trigger_routes) == 1
+        # Hidden compatibility alias for the pre-versioning direct path.
+        legacy_routes = [
+            r for r in legacy_router.routes
+            if hasattr(r, "path") and r.path == "/api/trigger/{workflow_id}"
+        ]
+        assert len(legacy_routes) == 1
 
     def test_schedule_status_defined_once(self):
         from app.api.webhooks import router
