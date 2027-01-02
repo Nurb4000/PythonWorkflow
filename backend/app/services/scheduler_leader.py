@@ -37,10 +37,16 @@ class SchedulerLeader:
         self,
         *,
         engine=None,
-        lock_key: int = _LEADER_LOCK_KEY,
+        lock_key: int | None = None,
         retry_interval: float = DEFAULT_RETRY_INTERVAL_SECONDS,
     ):
         self._engine = engine  # injectable for tests; default is app.core.database.engine
+        if lock_key is None:
+            from app.core.config import scheduler_shard
+
+            shard_index, _shard_count = scheduler_shard()
+            # One owner lock per scheduler shard. Shard 0 keeps the historical key.
+            lock_key = _LEADER_LOCK_KEY + shard_index
         self._lock_key = lock_key
         self._retry_interval = max(0.01, float(retry_interval))
         self._on_become_owner: Optional[Callable[[], Awaitable[None]]] = None
@@ -202,6 +208,11 @@ class SchedulerLeader:
         self._is_owner = False
         self._non_postgres_owner = False
         await self._release_conn(unlock=True)
+
+
+def leader_lock_key_for_shard(shard_index: int) -> int:
+    """Return the advisory lock key for one scheduler shard."""
+    return _LEADER_LOCK_KEY + max(0, int(shard_index))
 
 
 # Process-wide leader for the uvicorn worker.

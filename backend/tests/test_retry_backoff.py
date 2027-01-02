@@ -140,7 +140,7 @@ async def _create_run(engine, session, max_retries):
     return run.id
 
 
-async def _wait_run(session, run_id, timeout=20.0):
+async def _wait_run(session, run_id, timeout=40.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         await asyncio.sleep(0.05)

@@ -464,6 +464,32 @@ class Settings(BaseSettings):
 
     # Scheduler
     scheduler_timezone: str = "UTC"
+    # Optional scheduler sharding. With SCHEDULER_SHARD_COUNT=N (default 1),
+    # workflow schedules and scheduled reports are split across N scheduler
+    # processes by tenant id (tenant_id % N == SCHEDULER_SHARD_INDEX). Each shard
+    # uses its own APScheduler job-store table and its own leader lock, so one
+    # owner per shard runs only its tenants' jobs. Global monitors (SLA, date
+    # targets, retention, IMAP monitor, demo seed) run only on shard 0.
+    # Count 1 (default) keeps the old single scheduler behavior.
+    scheduler_shard_index: int = 0
+    scheduler_shard_count: int = 1
+
+    # Run Monitor WebSocket: server watches run + step rows for changes at this
+    # interval and pushes an update to connected clients. 1 second keeps the UI
+    # near-live without a message broker; raise it for very large deployments.
+    run_ws_poll_seconds: float = 1.0
+
+    @model_validator(mode="after")
+    def check_scheduler_shard(self):
+        count = int(self.scheduler_shard_count)
+        index = int(self.scheduler_shard_index)
+        if count < 1:
+            raise ValueError("SCHEDULER_SHARD_COUNT must be 1 or more")
+        if index < 0 or index >= count:
+            raise ValueError(
+                "SCHEDULER_SHARD_INDEX must be between 0 and SCHEDULER_SHARD_COUNT - 1"
+            )
+        return self
     # APScheduler job store URL. A persistent (DB-backed) job store — instead of
     # APScheduler's default in-memory store — is what makes scheduled workflows safe
     # under horizontal scaling: every app instance shares one job store so each
@@ -515,6 +541,24 @@ def role_runs_workflows(role: str | None) -> bool:
 def role_runs_scheduler(role: str | None) -> bool:
     """Return True when this process role can own background jobs."""
     return (role or "all").strip().lower() in ("all", "scheduler")
+
+
+def scheduler_shard(settings_obj=None) -> tuple[int, int]:
+    """Return (index, count) for the scheduler shard of this process."""
+    cfg = settings_obj or settings
+    count = max(1, int(getattr(cfg, "scheduler_shard_count", 1) or 1))
+    index = int(getattr(cfg, "scheduler_shard_index", 0) or 0)
+    if index < 0 or index >= count:
+        index = 0
+    return index, count
+
+
+def tenant_in_scheduler_shard(tenant_id, settings_obj=None) -> bool:
+    """Return True when a tenant's scheduled jobs belong to this shard."""
+    index, count = scheduler_shard(settings_obj)
+    if count <= 1:
+        return True
+    return int(tenant_id or 0) % count == index
 
 
 def validate_startup_config(config: Settings | None = None) -> None:

@@ -156,3 +156,15 @@ async def test_scheduler_role_takes_ownership_and_stops(monkeypatch):
     scheduler_leader.start.assert_awaited_once()
     scheduler_leader.stop.assert_awaited_once()
     database.close_db.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_api_role_does_not_spawn_runs_in_the_api_process(monkeypatch):
+    """PROCESS_ROLE=api must leave runs pending for queue workers."""
+    from app.core.config import settings
+    from app.services.workflow_engine import WorkflowEngine
+
+    monkeypatch.setattr(settings, "process_role", "api")
+    engine = WorkflowEngine()
+    assert engine._spawn_run(123) is None
+    assert len(engine._background_tasks) == 0

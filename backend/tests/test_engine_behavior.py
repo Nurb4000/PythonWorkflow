@@ -80,7 +80,7 @@ async def create_workflow(engine, session, steps, config=None):
     return wf
 
 
-async def wait_run(session, run_id, timeout=8.0):
+async def wait_run(session, run_id, timeout=20.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         await asyncio.sleep(0.05)

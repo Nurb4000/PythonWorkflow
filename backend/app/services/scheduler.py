@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import scheduler_shard, tenant_in_scheduler_shard
 from app.models.schemas import Schedule, Task, Workflow, WorkflowRun
 from app.models.services import Service
 from app.schemas.workflow import WorkflowRunCreate
@@ -152,8 +153,15 @@ class SchedulerService:
         engine = create_engine(url, **kwargs)
         from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 
+        store_kwargs = {}
+        shard_index, shard_count = scheduler_shard()
+        if shard_count > 1:
+            # Each shard gets its own job-store table so one shard's scheduler
+            # never loads or runs another shard's persisted jobs.
+            store_kwargs["tablename"] = f"apscheduler_jobs_shard_{shard_index}"
+
         return AsyncIOScheduler(
-            jobstores={"default": SQLAlchemyJobStore(engine=engine)},
+            jobstores={"default": SQLAlchemyJobStore(engine=engine, **store_kwargs)},
             default_job_store="default",
         )
 
@@ -208,11 +216,17 @@ class SchedulerService:
 
         self.db_session_factory = db_session_factory
 
-        # Load existing schedules from database
+        shard_index, shard_count = scheduler_shard()
+
+        # Load existing schedules from database that belong to this shard.
         async with db_session_factory() as db:
             stmt = select(Schedule).where(Schedule.is_enabled.is_(True))
             result = await db.execute(stmt)
-            schedules = result.scalars().all()
+            all_schedules = result.scalars().all()
+            schedules = [
+                s for s in all_schedules
+                if tenant_in_scheduler_shard(s.tenant_id)
+            ]
 
             for schedule in schedules:
                 await self._add_schedule_job(schedule)
@@ -220,53 +234,112 @@ class SchedulerService:
         self._initialized = True
         self.scheduler.start()
 
-        # SLA breach monitoring job (Phase 5) — runs every 15 minutes
+        # Keep schedules and scheduled reports in sync with the database. This
+        # lets sharded scheduler processes pick up changes made through the API
+        # process, and lets one API/worker process create a schedule without
+        # owning the scheduler. Remove jobs that no longer belong to this shard.
+        self._remove_stale_schedule_jobs({f"schedule_{s.id}" for s in schedules})
         self.scheduler.add_job(
-            self._check_sla_breaches,
-            trigger=IntervalTrigger(minutes=15),
-            id="sla_breach_monitor",
+            self._sync_schedules_from_db,
+            trigger=IntervalTrigger(seconds=60),
+            id="scheduler_db_sync",
             replace_existing=True,
             misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
             coalesce=True,
         )
 
-        # Date target breach monitoring (INCIDENT_CHANGE_PLAN Phase 0) — runs every 5 minutes
-        self.scheduler.add_job(
-            self._check_date_target_breaches,
-            trigger=IntervalTrigger(minutes=5),
-            id="date_target_breach_monitor",
-            replace_existing=True,
-            misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
-            coalesce=True,
+        if shard_index == 0:
+            # SLA breach monitoring job (Phase 5) — runs every 15 minutes
+            self.scheduler.add_job(
+                self._check_sla_breaches,
+                trigger=IntervalTrigger(minutes=15),
+                id="sla_breach_monitor",
+                replace_existing=True,
+                misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+                coalesce=True,
+            )
+
+            # Date target breach monitoring (INCIDENT_CHANGE_PLAN Phase 0) — runs every 5 minutes
+            self.scheduler.add_job(
+                self._check_date_target_breaches,
+                trigger=IntervalTrigger(minutes=5),
+                id="date_target_breach_monitor",
+                replace_existing=True,
+                misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+                coalesce=True,
+            )
+
+            # Date target due-soon reminders — runs every 15 minutes
+            self.scheduler.add_job(
+                self._check_due_soon_date_targets,
+                trigger=IntervalTrigger(minutes=15),
+                id="date_target_due_soon_monitor",
+                replace_existing=True,
+                misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
+                coalesce=True,
+            )
+
+            # T3.2: prune old workflow run history (runs + steps + tasks + related
+            # logs/submissions) once a day, off-peak. Retention window is configurable
+            # via settings.run_history_retention_days. misfire_grace_time/coalesce mean
+            # a brief downtime does not drop the run or re-run a stale backlog.
+            from app.core.config import settings
+
+            self.scheduler.add_job(
+                self._prune_run_history,
+                trigger=CronTrigger(hour=2, minute=0, timezone=settings.scheduler_timezone),
+                id="run_history_retention",
+                replace_existing=True,
+                misfire_grace_time=3600,
+                coalesce=True,
+            )
+        logger.info(
+            "Scheduler initialized (shard %d/%d) with %d schedules + DB sync%s",
+            shard_index + 1,
+            shard_count,
+            len(schedules),
+            " + SLA monitor + date target monitors + run-history retention"
+            if shard_index == 0 else "",
         )
 
-        # Date target due-soon reminders — runs every 15 minutes
-        self.scheduler.add_job(
-            self._check_due_soon_date_targets,
-            trigger=IntervalTrigger(minutes=15),
-            id="date_target_due_soon_monitor",
-            replace_existing=True,
-            misfire_grace_time=DEFAULT_MISFIRE_GRACE_TIME,
-            coalesce=True,
-        )
+    def _remove_stale_schedule_jobs(self, wanted_ids: set[str]) -> None:
+        """Remove workflow-schedule jobs that are no longer enabled or not ours."""
+        for job in self.scheduler.get_jobs():
+            if job.id.startswith("schedule_") and job.id not in wanted_ids:
+                try:
+                    self.scheduler.remove_job(job.id)
+                except Exception:  # noqa: BLE001 - best effort cleanup
+                    logger.exception("Failed to remove stale schedule job %s", job.id)
 
-        # T3.2: prune old workflow run history (runs + steps + tasks + related
-        # logs/submissions) once a day, off-peak. Retention window is configurable
-        # via settings.run_history_retention_days. misfire_grace_time/coalesce mean
-        # a brief downtime does not drop the run or re-run a stale backlog.
-        from app.core.config import settings
+    async def _sync_schedules_from_db(self) -> None:
+        """Reload enabled workflow schedules and scheduled reports for this shard."""
+        if not self.db_session_factory:
+            return
+        try:
+            async with self.db_session_factory() as db:
+                stmt = select(Schedule).where(Schedule.is_enabled.is_(True))
+                rows = (await db.execute(stmt)).scalars().all()
+                wanted = {
+                    s: f"schedule_{s.id}"
+                    for s in rows
+                    if tenant_in_scheduler_shard(s.tenant_id)
+                }
+                wanted_ids = set(wanted.values())
+                self._remove_stale_schedule_jobs(wanted_ids)
+                for schedule, job_id in wanted.items():
+                    if self.scheduler.get_job(job_id) is None:
+                        await self._add_schedule_job(schedule, persist_next_run=False)
+                # Scheduled reports share the same APScheduler instance.
+                try:
+                    from app.api.scheduled_reports import register_all_schedules
 
-        self.scheduler.add_job(
-            self._prune_run_history,
-            trigger=CronTrigger(hour=2, minute=0, timezone=settings.scheduler_timezone),
-            id="run_history_retention",
-            replace_existing=True,
-            misfire_grace_time=3600,
-            coalesce=True,
-        )
-        logger.info(f"Scheduler initialized with {len(schedules)} schedules + SLA monitor + date target monitors + run-history retention")
+                    await register_all_schedules(db)
+                except Exception:  # noqa: BLE001 - import/registration should not stop schedules
+                    logger.exception("Failed to sync scheduled reports")
+        except Exception as e:  # noqa: BLE001
+            logger.error("Scheduler DB sync failed: %s", e)
 
-    async def _add_schedule_job(self, schedule: Schedule):
+    async def _add_schedule_job(self, schedule: Schedule, *, persist_next_run: bool = True):
         """Add a scheduled workflow run job.
 
         The job callable is the module-level ``_run_scheduled_workflow`` (keyed by
@@ -329,11 +402,12 @@ class SchedulerService:
                 # session closed before the write landed and list_schedules returned a
                 # stale/NULL "next run at". Fetch by id in a fresh session to avoid any
                 # session-attachment conflicts with the caller's session.
-                async with self.db_session_factory() as db:
-                    stored = await db.get(Schedule, schedule.id)
-                    if stored is not None:
-                        stored.next_run_at = next_run
-                        await db.commit()
+                if persist_next_run:
+                    async with self.db_session_factory() as db:
+                        stored = await db.get(Schedule, schedule.id)
+                        if stored is not None:
+                            stored.next_run_at = next_run
+                            await db.commit()
 
             logger.info(f"Added schedule job for workflow {schedule.workflow_id}")
 

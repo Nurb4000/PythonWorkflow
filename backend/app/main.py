@@ -41,6 +41,7 @@ from app.api import (
     portal,
     portfolio,
     privacy,
+    realtime,
     report_dashboards,
     reports,
     role_permissions,
@@ -539,6 +540,7 @@ def _include_api_routers(target, prefix: str = "", include_in_schema: bool = Tru
     target.include_router(audit.router, prefix=prefix, tags=["audit"], include_in_schema=include_in_schema)
     target.include_router(role_permissions.router, prefix=prefix, tags=["role-permissions"], include_in_schema=include_in_schema)
     target.include_router(privacy.router, prefix=path("/privacy"), tags=["privacy"], include_in_schema=include_in_schema)
+    target.include_router(realtime.router, prefix=prefix, tags=["realtime"], include_in_schema=include_in_schema)
 
 
 # Current stable API under /api/v1, plus deprecated unversioned aliases.

@@ -1809,13 +1809,17 @@ def _wrap(obj: Any) -> Any:
     """
     if obj is None:
         return obj  # None.__class__ is rarely useful; leave it bare
+    # Never stack proxies on top of proxies: that made isinstance/unwrap checks
+    # unstable and leaked a proxy into JSON results from safe_eval.
+    if type(obj) is _RestrictedProxy:
+        return obj
     return _RestrictedProxy(obj)
 
 
 def _unwrap(obj: Any) -> Any:
-    """Unwrap a RestrictedProxy to get the real object."""
-    if isinstance(obj, _RestrictedProxy):
-        return obj._obj
+    """Unwrap a RestrictedProxy (all layers) to get the real object."""
+    while type(obj) is _RestrictedProxy:
+        obj = object.__getattribute__(obj, "_obj")
     return obj
 
 

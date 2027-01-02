@@ -60,15 +60,19 @@ async def load_runtime_overrides() -> None:
 async def start_background_owner() -> None:
     """Start scheduler jobs, email monitor and demo seed as the elected owner."""
     from app.api.scheduled_reports import register_all_schedules
+    from app.core.config import scheduler_shard
     from app.core.database import async_session_factory
     from app.services.scheduler import scheduler_service
 
+    shard_index, _shard_count = scheduler_shard()
     await scheduler_service.initialize(async_session_factory)
-    # T2.1: register cron jobs for every enabled scheduled report.
+    # T2.1: register cron jobs for every enabled scheduled report in this shard.
     async with async_session_factory() as db:
         await register_all_schedules(db)
-    await scheduler_service.start_email_monitor()
-    asyncio.create_task(_seed_demos())
+    if shard_index == 0:
+        # Global jobs (IMAP monitor, demo seed) belong to one shard only.
+        await scheduler_service.start_email_monitor()
+        asyncio.create_task(_seed_demos())
 
 
 async def _seed_demos() -> None:

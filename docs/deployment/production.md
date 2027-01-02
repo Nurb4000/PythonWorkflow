@@ -342,6 +342,18 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   `tenant-dedicated` profile for this. Leave both empty to keep one shared pool
   for all tenants. A tenant marked dedicated with no running dedicated worker
   waits in the queue.
+- Scheduler sharding (optional, off by default): one scheduler process owns all
+  tenants by default (`SCHEDULER_SHARD_COUNT=1`). For very heavy cron or
+  scheduled-report load, run N `scheduler` services with the same
+  `SCHEDULER_SHARD_COUNT=N` and a different `SCHEDULER_SHARD_INDEX` (0..N-1) on
+  each. A shard owns tenants where `tenant_id % N == index` for workflow
+  schedules and scheduled reports. Each shard has its own APScheduler job-store
+  table and its own owner lock, so one active process per shard runs its jobs.
+  Global jobs (SLA/date-target monitors, run-history retention, IMAP email
+  monitor and demo seed) run on shard 0 only. Schedules and scheduled reports
+  are synced from the database every 60 s, so changes made through the API
+  process reach the right shard without a restart. Keep the default count 1 for
+  small and medium installs.
 - Database connection pooler (optional): the `pgbouncer` service behind the
   `pooler` profile sits in front of PostgreSQL (PgBouncer in session mode, safe
   with asyncpg prepared statements). Start it with the profile and set
@@ -351,6 +363,22 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   (default 500) and `PGBOUNCER_RESERVE_POOL_SIZE` (default 10). Without the
   pooler, keep `DB_HOST` unset (default `postgres`) and size `DB_POOL_SIZE` /
   `DB_MAX_OVERFLOW` so the total stays below Postgres `max_connections`.
+- Live Run Monitor updates (WebSocket): while a run is active, the Run Monitor
+  page opens `/api/v1/ws/runs/{run_id}?token=<access-token>` and refreshes the
+  run view when the server reports a change in the run or its steps. The
+  server watches the run and step rows every `RUN_WS_POLL_SECONDS` (default
+  1.0) and must be reached through a WebSocket-capable proxy; the bundled nginx
+  and Vite dev proxy support the upgrade. The socket closes when the run
+  reaches a terminal status. If the socket is unavailable, the page falls back
+  to polling every 3 s (15 s when the socket is connected). The same access
+  rules as the run inspector apply; a missing or invalid token closes the
+  socket with code 4401.
+- Load testing and sizing: run `scripts/load_test.py` against a staging
+  deployment to measure run throughput and DB pool use, then tune
+  `RUN_WORKER_MAX_CONCURRENT`, worker replicas, `DB_POOL_SIZE` and
+  `DB_MAX_OVERFLOW`. See [Load Testing and Sizing](load-testing.md) for the
+  script options, a measured example (1 API + 2 workers: 500 runs completed,
+  0 errors, about 244 runs/s in the run phase) and sizing guidance.
 
 ## High Availability
 
@@ -550,5 +578,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs backend
 ## Related Documentation
 
 - [Backup Procedures](../administration/backups.md)
+- [Load Testing and Sizing](load-testing.md)
+- [Large Run History](large-run-history.md)
 - [Monitoring](../administration/monitoring.md)
 - [Admin setup / bootstrap password](../administration/user-management.md)

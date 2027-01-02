@@ -46,6 +46,9 @@ LLAMA_CPP_MODEL=default
 # DB_MAX_OVERFLOW=10        # extra connections above the pool size
 # WORKER_TENANT_IDS=[]      # JSON list: this worker claims only these tenant ids
 # DEDICATED_WORKER_TENANTS=[] # JSON list: shared workers skip these tenant ids
+# SCHEDULER_SHARD_COUNT=1    # split scheduled jobs across N scheduler processes
+# SCHEDULER_SHARD_INDEX=0    # this process's shard (0..COUNT-1); tenant_id % N == index
+# RUN_WS_POLL_SECONDS=1.0    # server-side watch interval for Run Monitor WebSocket
 
 # Connection pooler (optional, with the "pooler" profile and PgBouncer service)
 # DB_HOST=pgbouncer          # compose URL host, default postgres

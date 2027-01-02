@@ -29,10 +29,12 @@ export default defineConfig({
       '/api/v1': {
         target: 'http://localhost:8000',
         changeOrigin: true,
+        ws: true,
       },
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
+        ws: true,
         // Legacy aliases strip the old /api prefix (same as nginx.conf).
         rewrite: (path) => path.replace(/^\/api/, '')
       }

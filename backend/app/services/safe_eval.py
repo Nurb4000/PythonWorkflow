@@ -58,7 +58,11 @@ def safe_eval(expression: str, data: Dict[str, Any]) -> Any:
         ) from e
 
     result = _eval_node(tree.body, data)
-    return result
+    # Sandbox proxies wrap arithmetic and attribute results for security. The
+    # caller gets a plain value so results can be serialized (for example a
+    # calculation result saved into JSON columns) and compared normally.
+    _wrap, _unwrap, _RestrictedProxy = _get_proxy_module()
+    return _unwrap(result)
 
 
 def _eval_node(node: ast.AST, data: Dict[str, Any]) -> Any:
@@ -167,7 +171,7 @@ def _eval_node(node: ast.AST, data: Dict[str, Any]) -> Any:
         wrapped_func = _wrap(func)
         try:
             result = wrapped_func(*args, **kwargs)
-            return _unwrap(result) if isinstance(result, _RestrictedProxy) else result
+            return _unwrap(result)
         except TypeError as e:
             raise SafeEvalError(f"Call failed on {func}: {e}") from e
 

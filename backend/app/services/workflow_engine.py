@@ -162,8 +162,24 @@ class WorkflowEngine:
         """Postgres advisory lock key for one workflow run."""
         return (cls._RUN_LOCK_NAMESPACE << 48) | int(run_id)
 
-    def _spawn_run(self, run_id: int) -> asyncio.Task:
-        """Start ``_execute_workflow`` in the background and retain the task."""
+    def _spawn_run(self, run_id: int) -> asyncio.Task | None:
+        """Start ``_execute_workflow`` in the background and retain the task.
+
+        In a split deployment (``PROCESS_ROLE=api``) the API process must not
+        execute workflow runs itself: the durable queue worker processes claim
+        pending runs. Spawning here used to run whole workflows inside the API
+        process, compete with workers for the run lock and exhaust the API DB
+        pool under concurrent triggers (found in the load test).
+        """
+        from app.core.config import role_runs_workflows
+
+        if not role_runs_workflows(settings.process_role):
+            logger.info(
+                "Run %s left pending for worker processes (PROCESS_ROLE=%s)",
+                run_id,
+                settings.process_role,
+            )
+            return None
         task = asyncio.create_task(self._execute_workflow(run_id))
         self._background_tasks.add(task)
         self._run_tasks[int(run_id)] = task
@@ -2527,6 +2543,16 @@ class WorkflowEngine:
                     waiting_resolved = True
                     logger.info(f"Updated step instance {instance.id} output with task result")
 
+            # In a split deployment the API process hands the resumed run back
+            # to the durable queue: set it pending so a worker claims it.
+            from app.core.config import role_runs_workflows
+
+            hand_to_workers = waiting_resolved and not role_runs_workflows(settings.process_role)
+            if hand_to_workers:
+                run.status = "pending"
+                run.claimed_by = None
+                run.heartbeat_at = None
+
             await db.commit()
 
             if not waiting_resolved:
@@ -2539,6 +2565,7 @@ class WorkflowEngine:
             # the remaining steps must not run inline in the caller's HTTP
             # request). The run stays "waiting" until _execute_workflow claims
             # it atomically, so two concurrent resumes cannot both run steps.
+            # In a split deployment _spawn_run leaves it pending for workers.
             self._spawn_run(run_id)
 
     async def _execute_branching(self, db, run, run_id: int, workflow: Workflow, step_instances):

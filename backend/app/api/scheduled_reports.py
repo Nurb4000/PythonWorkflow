@@ -327,12 +327,13 @@ async def run_history(
 def _register_job(s: ScheduledReport):
     """(Re)register a scheduled-report cron job with the shared scheduler."""
     try:
+        from app.core.config import tenant_in_scheduler_shard
         from app.services.scheduled_report_service import resolve_cron_trigger
 
         job_id = f"scheduled_report_{s.id}"
         if scheduler_service.scheduler.get_job(job_id):
             scheduler_service.scheduler.remove_job(job_id)
-        if not s.enabled:
+        if not s.enabled or not tenant_in_scheduler_shard(s.tenant_id):
             return
         trigger = resolve_cron_trigger(s.cron_expression, s.timezone)
 
@@ -368,10 +369,28 @@ def _remove_job(scheduled_report_id: int):
 
 
 async def register_all_schedules(db: AsyncSession):
-    """Register every enabled scheduled report (called on startup)."""
+    """Sync enabled scheduled reports for this scheduler shard.
+
+    Called on startup and periodically by the scheduler DB sync job. Removes
+    jobs that are disabled, deleted or belong to another shard and adds missing
+    ones, so report schedule changes made through the API process are picked up.
+    """
+    from app.core.config import tenant_in_scheduler_shard
+
     stmt = select(ScheduledReport).where(ScheduledReport.enabled.is_(True))
     rows = (await db.execute(stmt)).scalars().all()
-    for s in rows:
+    wanted = {
+        f"scheduled_report_{s.id}": s
+        for s in rows
+        if tenant_in_scheduler_shard(s.tenant_id)
+    }
+    try:
+        for job in list(scheduler_service.scheduler.get_jobs()):
+            if job.id.startswith("scheduled_report_") and job.id not in wanted:
+                scheduler_service.scheduler.remove_job(job.id)
+    except Exception:  # noqa: BLE001 - scheduler may not be running yet
+        pass
+    for s in wanted.values():
         try:
             _register_job(s)
         except Exception as exc:

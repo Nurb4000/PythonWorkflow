@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react'
+import React, { useState, useCallback, useMemo, useEffect } from 'react'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { usePlainKeyShortcut } from '../hooks/useShortcuts'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -25,6 +25,7 @@ export const RunMonitor: React.FC = () => {
 
   // Determine if run is still active (for polling)
   const isActiveStatus = (status: string) => ['running', 'waiting', 'pending'].includes(status)
+  const [wsLive, setWsLive] = useState(false)
 
   // Fetch inspector data — single call for everything
   const { data: inspector, isLoading } = useQuery({
@@ -35,10 +36,10 @@ export const RunMonitor: React.FC = () => {
     },
     enabled: !!runId,
     refetchInterval: (query) => {
-      // Poll every 3s while the run is active
+      // WebSocket pushes changes; keep a slow poll as a fallback when it is down.
       const data = query.state.data
       if (data && isActiveStatus(data.run?.status)) {
-        return 3000
+        return wsLive ? 15000 : 3000
       }
       return false
     },
@@ -46,6 +47,58 @@ export const RunMonitor: React.FC = () => {
 
   const run = inspector?.run
   const steps = useMemo(() => inspector?.steps || [], [inspector?.steps])
+
+  // Live updates: subscribe to the run WebSocket while the run is active.
+  // Any change message invalidates the inspector query (polling stays as fallback).
+  useEffect(() => {
+    if (!runIdNum || !run || !isActiveStatus(run.status)) {
+      setWsLive(false)
+      return
+    }
+    const token = localStorage.getItem('token')
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
+    const url = `${proto}://${window.location.host}/api/v1/ws/runs/${runIdNum}${token ? `?token=${encodeURIComponent(token)}` : ''}`
+    let closed = false
+    let ws: WebSocket | null = null
+    try {
+      ws = new WebSocket(url)
+    } catch {
+      setWsLive(false)
+      return
+    }
+    ws.onopen = () => {
+      if (!closed) setWsLive(true)
+    }
+    ws.onmessage = (event) => {
+      if (closed) return
+      try {
+        const msg = JSON.parse(event.data)
+        if (msg.type === 'snapshot' || msg.type === 'run_update' || msg.type === 'run_deleted') {
+          queryClient.invalidateQueries({ queryKey: ['run-inspector', runIdNum] })
+          queryClient.invalidateQueries({ queryKey: ['run-date-targets', runIdNum] })
+          queryClient.invalidateQueries({ queryKey: ['admin-runs'] })
+        }
+      } catch {
+        // Ignore malformed messages.
+      }
+    }
+    ws.onerror = () => {
+      if (!closed) setWsLive(false)
+    }
+    ws.onclose = () => {
+      if (!closed) setWsLive(false)
+    }
+    return () => {
+      closed = true
+      try {
+        ws?.close()
+      } catch {
+        // Socket already closed.
+      }
+      setWsLive(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runIdNum, run?.status, queryClient])
 
   // Phase 4.3: date targets for this run (calendar deadlines from calc steps)
   const { data: dateTargets } = useQuery({
