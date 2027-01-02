@@ -91,7 +91,7 @@ def test_seed_demo_data_endpoint_sets_tenant_id(ctx):
     assert body["success"] is True
     assert body["details"]["categories"] == 2
     assert body["details"]["services"] == 3
-    assert body["details"]["groups"] == 16
+    assert body["details"]["groups"] == 33
     assert body["details"]["ci_types"] == 3
     assert body["details"]["kb_articles_created"] == 2
     assert body["details"]["demo_form_id"]
@@ -117,7 +117,7 @@ def test_seed_demo_data_endpoint_sets_tenant_id(ctx):
                 ).scalar_one()
                 assert wrong == 0, f"{model.__name__} has rows with the wrong tenant_id"
             group_total = (await s.execute(select(func.count()).select_from(Group))).scalar_one()
-            assert group_total == 16
+            assert group_total == 33
             group_wrong = (
                 await s.execute(
                     select(func.count()).select_from(Group).where(Group.tenant_id != ctx.tenant.id)

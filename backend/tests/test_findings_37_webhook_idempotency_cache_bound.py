@@ -35,14 +35,15 @@ import app.api.webhooks as wm
 
 
 @pytest.fixture
-async def db():
+async def db(monkeypatch):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", future=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with factory() as session:
         # Neutralize the real rate limiter (shared module state) so tests are isolated.
-        wm._check_rate_limit = lambda key: None
+        # monkeypatch restores the original function after the test.
+        monkeypatch.setattr(wm, "_check_rate_limit", lambda key: None)
         yield session
     await engine.dispose()
 
