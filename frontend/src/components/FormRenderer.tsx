@@ -68,7 +68,7 @@ const LookupFieldInput: React.FC<{
 
   React.useEffect(() => {
     if (value && !query) setQuery(String(value))
-  }, [value])
+  }, [value, query])
 
   React.useEffect(() => {
     const q = query.trim()
@@ -286,6 +286,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
 
   React.useEffect(() => {
     loadForm()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the form id changes
   }, [formId])
 
   const loadForm = async () => {
@@ -326,7 +327,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
     if (serialized === appliedInitialRef.current) return
     appliedInitialRef.current = serialized
     setFormData(buildInitialData(schema.properties || {}, initialData))
-  }, [initialData])
+  }, [initialData, schema])
 
   const handleInputChange = (fieldName: string, value: any) => {
     setFormData({ ...formData, [fieldName]: value })

@@ -1,11 +1,12 @@
 """
 Task API endpoints (P6.2: pagination support)
 """
+
+# ruff: noqa: B008
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -16,7 +17,12 @@ from sqlalchemy.orm import selectinload
 from app.api.auth import get_current_admin, get_current_user, has_role
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    page_envelope,
+    paginate_sequence,
+)
 from app.models.auth import Group, User
 from app.models.schemas import (
     Task,
@@ -103,9 +109,9 @@ async def _notify_task_user(db: AsyncSession, user_id: int, title: str, message:
 
 @router.get("/tasks")
 async def list_tasks(
-    status: Optional[str] = None,
-    assigned_to: Optional[int] = None,
-    workflow_run_id: Optional[int] = None,
+    status: str | None = None,
+    assigned_to: int | None = None,
+    workflow_run_id: int | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
@@ -326,7 +332,7 @@ async def open_task(
         from app.services.workflow_engine import workflow_engine
         try:
             await workflow_engine.resume_workflow(task.workflow_run_id)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Resume after reopen failed for run {task.workflow_run_id}: {e}")
 
     return {"message": "Task reopened", "task_id": task.id}
@@ -405,24 +411,25 @@ async def take_task(
 
     # OLA pickup tracking: evaluate when task is taken
     if task.ola_pickup_target_hours is not None and task.ola_pickup_met is None and task.created_at:
-        from datetime import timezone as tz
-        now = __import__('datetime', fromlist=['datetime']).datetime.now(tz.utc)
-        created = task.created_at.replace(tzinfo=tz.utc) if task.created_at.tzinfo is None else task.created_at
+        now = __import__('datetime', fromlist=['datetime']).datetime.now(UTC)
+        created = task.created_at.replace(tzinfo=UTC) if task.created_at.tzinfo is None else task.created_at
         elapsed_hours = (now - created).total_seconds() / 3600
         task.ola_pickup_met = elapsed_hours <= task.ola_pickup_target_hours
 
     # SLA response tracking (Phase 5): mark response met/breached when first task is taken
     if task.workflow_run_id:
-        from datetime import timezone as tz
         run_stmt = select(WorkflowRun).where(WorkflowRun.id == task.workflow_run_id)
         run_result = await db.execute(run_stmt)
         run = run_result.scalar_one_or_none()
-        if run and run.sla_response_target_hours is not None and run.sla_response_met is None:
-            if run.started_at:
-                elapsed_hours = (
-                    __import__('datetime', fromlist=['datetime']).datetime.now(tz.utc) - run.started_at.replace(tzinfo=tz.utc) if run.started_at.tzinfo is None else run.started_at
-                ).total_seconds() / 3600
-                run.sla_response_met = elapsed_hours <= run.sla_response_target_hours
+        if (
+            run and run.sla_response_target_hours is not None
+            and run.sla_response_met is None and run.started_at
+        ):
+            started = run.started_at
+            if started.tzinfo is None:
+                started = started.replace(tzinfo=UTC)
+            elapsed_hours = (datetime.now(UTC) - started).total_seconds() / 3600
+            run.sla_response_met = elapsed_hours <= run.sla_response_target_hours
 
     await db.commit()
 
@@ -432,7 +439,7 @@ async def take_task(
 @router.post("/tasks/{task_id}/complete")
 async def complete_task(
     task_id: int,
-    result_data: dict = {},
+    result_data: dict = {},  # noqa: B006
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -463,9 +470,8 @@ async def complete_task(
 
     # OLA closure tracking: evaluate when task is completed
     if task.ola_closure_target_hours is not None and task.ola_closure_met is None and task.created_at:
-        from datetime import timezone as tz
-        now = __import__('datetime', fromlist=['datetime']).datetime.now(tz.utc)
-        created = task.created_at.replace(tzinfo=tz.utc) if task.created_at.tzinfo is None else task.created_at
+        now = __import__('datetime', fromlist=['datetime']).datetime.now(UTC)
+        created = task.created_at.replace(tzinfo=UTC) if task.created_at.tzinfo is None else task.created_at
         elapsed_hours = (now - created).total_seconds() / 3600
         task.ola_closure_met = elapsed_hours <= task.ola_closure_target_hours
 
@@ -510,9 +516,8 @@ async def close_task(
 
     # OLA closure tracking: evaluate when task is closed
     if task.ola_closure_target_hours is not None and task.ola_closure_met is None and task.created_at:
-        from datetime import timezone as tz
-        now = __import__('datetime', fromlist=['datetime']).datetime.now(tz.utc)
-        created = task.created_at.replace(tzinfo=tz.utc) if task.created_at.tzinfo is None else task.created_at
+        now = __import__('datetime', fromlist=['datetime']).datetime.now(UTC)
+        created = task.created_at.replace(tzinfo=UTC) if task.created_at.tzinfo is None else task.created_at
         elapsed_hours = (now - created).total_seconds() / 3600
         task.ola_closure_met = elapsed_hours <= task.ola_closure_target_hours
 
@@ -598,9 +603,7 @@ def _task_paused_by(current_user: User, task) -> bool:
         return True
     if task.assigned_to_user_id == current_user.id:
         return True
-    if task.assigned_group_id and task.assigned_group_id in [g.id for g in (current_user.groups or [])]:
-        return True
-    return False
+    return bool(task.assigned_group_id and task.assigned_group_id in [g.id for g in (current_user.groups or [])])
 
 
 @router.post("/tasks/{task_id}/pause")
@@ -622,7 +625,7 @@ async def pause_task(
         raise HTTPException(status_code=403, detail="You are not permitted to pause this task")
 
     task.pause_state = pause_state
-    task.updated_at = datetime.now(timezone.utc)
+    task.updated_at = datetime.now(UTC)
     await db.commit()
 
     return {"message": f"Task paused with state: {pause_state}", "task_id": task.id, "pause_state": task.pause_state}
@@ -646,7 +649,7 @@ async def resume_task(
         raise HTTPException(status_code=403, detail="You are not permitted to resume this task")
 
     task.pause_state = "in_process"
-    task.updated_at = datetime.now(timezone.utc)
+    task.updated_at = datetime.now(UTC)
     await db.commit()
 
     return {"message": "Task resumed", "task_id": task.id}
@@ -710,14 +713,14 @@ async def delegate_task(
         "from_user_id": previous_user_id,
         "to_user_id": to_user_id,
         "by_user_id": current_user.id,
-        "at": datetime.now(timezone.utc).isoformat(),
+        "at": datetime.now(UTC).isoformat(),
         "note": note,
     })
     custom["delegation_history"] = history[-50:]
     task.custom_data = custom
     task.delegated_to_user_id = to_user_id
     task.assigned_to_user_id = to_user_id
-    task.updated_at = datetime.now(timezone.utc)
+    task.updated_at = datetime.now(UTC)
 
     if note:
         db.add(TaskComment(task_id=task.id, author_id=current_user.id, body=note))
@@ -768,7 +771,7 @@ async def reassign_task(
         task.delegated_to_user_id = payload["user_id"]
     if "group_id" in payload:
         task.assigned_group_id = payload["group_id"]
-    task.updated_at = datetime.now(timezone.utc)
+    task.updated_at = datetime.now(UTC)
 
     note = str(payload.get("note") or "").strip()
     if note:
@@ -879,7 +882,7 @@ async def upload_task_attachment(
     stored_path = os.path.join(dir_path, stored_name)
     size = 0
     try:
-        with open(stored_path, "wb") as out:
+        with open(stored_path, "wb") as out:  # noqa: ASYNC230
             while True:
                 chunk = await file.read(1024 * 1024)
                 if not chunk:
@@ -893,7 +896,7 @@ async def upload_task_attachment(
                 out.write(chunk)
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         if os.path.exists(stored_path):
             os.remove(stored_path)
         logger.error(f"Failed to store task attachment: {e}")

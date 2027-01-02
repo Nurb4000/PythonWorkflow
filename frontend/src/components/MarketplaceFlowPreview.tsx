@@ -200,7 +200,7 @@ const FlowGraph: React.FC<{ graphData: any }> = ({ graphData }) => {
     })
 
     return result
-  }, [steps, graphData.start_step_ids, stepMap]))
+  }, [steps, graphData.start_step_ids, stepMap, t]))
 
   const handleNodeClick = (_: any, node: any) => {
     if (!node.id.startsWith('step-')) {

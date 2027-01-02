@@ -19,7 +19,11 @@ from sqlalchemy.orm import selectinload
 
 from app.models.schemas import Workflow, WorkflowStep
 from app.models.workflow_testing import WorkflowDebugSession
-from app.services.workflow_dry_run import HUMAN_PAUSE_TYPES, _all_step_targets, _simulated_output
+from app.services.workflow_dry_run import (
+    HUMAN_PAUSE_TYPES,
+    _all_step_targets,
+    _simulated_output,
+)
 from app.services.workflow_engine import WorkflowEngine
 
 logger = logging.getLogger(__name__)

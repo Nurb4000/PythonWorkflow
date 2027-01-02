@@ -5,7 +5,7 @@
  */
 import React, { useState, useRef } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { cmdbApi } from '../services/api'
 import { useTranslation } from '../i18n'
 
@@ -24,7 +24,6 @@ interface ImportResult {
 
 export const CIBulkImport: React.FC = () => {
   const { id: typeKey } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
   

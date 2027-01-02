@@ -12,25 +12,6 @@ import { PortalIcon, PORTAL_ICON_NAMES, resolvePortalIcon } from '../components/
 import { useTranslation } from '../i18n'
 import { listItems } from '../utils/listItems'
 
-interface Workflow {
-  id: number
-  name: string
-  description: string
-  version: number
-  is_active: boolean
-  is_published: boolean
-  environment: string
-  portal_icon: string
-  portal_order: number
-  portal_visible: boolean
-  show_in_portal: boolean
-  config?: Record<string, any>
-  entry_form_id: number | null
-  service_id: number | null
-  steps: any[]
-  allowed_groups: Array<{id: number, name: string}>
-}
-
 interface Run {
   id: number
   status: string

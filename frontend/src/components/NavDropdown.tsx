@@ -28,6 +28,7 @@ export const NavDropdown: React.FC<{ label: string; children: React.ReactNode }>
       focusItem(pendingFocus.current)
       pendingFocus.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus the pending item only when the menu opens
   }, [open])
 
   useEffect(() => {

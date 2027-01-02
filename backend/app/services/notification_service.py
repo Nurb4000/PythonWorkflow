@@ -8,7 +8,6 @@ describes and rolls back with it.
 """
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,9 +32,9 @@ async def create_notification(
     title: str,
     message: str = "",
     type: str = "info",
-    related_entity_type: Optional[str] = None,
-    related_entity_id: Optional[int] = None,
-    tenant_id: Optional[int] = None,
+    related_entity_type: str | None = None,
+    related_entity_id: int | None = None,
+    tenant_id: int | None = None,
 ) -> Notification:
     """Create and flush a notification for ``user_id`` in the current transaction."""
     notification = Notification(
@@ -62,7 +61,7 @@ async def unread_count(db: AsyncSession, user_id: int) -> int:
 
 
 async def notify_run_failed(
-    db: AsyncSession, run_id: int, message: Optional[str] = None
+    db: AsyncSession, run_id: int, message: str | None = None
 ) -> list[Notification]:
     """Create in-app failed-run notifications for the actor, owner and admins.
 
@@ -158,7 +157,7 @@ async def load_channel_overrides() -> None:
         async with async_session_factory() as db:
             stmt = select(SystemSetting).where(SystemSetting.key.in_(keys))
             rows = {r.key: r.value for r in (await db.execute(stmt)).scalars().all()}
-    except Exception as e:  # never block startup on config loading
+    except Exception as e:  # noqa: BLE001  # never block startup on config loading
         logger.error("Could not load notification channel overrides: %s", e)
         return
 
@@ -212,9 +211,9 @@ async def notify(
     title: str,
     message: str = "",
     *,
-    related_entity_type: Optional[str] = None,
-    related_entity_id: Optional[int] = None,
-    context: Optional[dict] = None,
+    related_entity_type: str | None = None,
+    related_entity_id: int | None = None,
+    context: dict | None = None,
     dispatch: bool = True,
 ) -> tuple:
     """Create an in-app notification for ``user`` and dispatch external channels.
@@ -260,10 +259,10 @@ async def notify_user_id(
     title: str,
     message: str = "",
     *,
-    related_entity_type: Optional[str] = None,
-    related_entity_id: Optional[int] = None,
-    tenant_id: Optional[int] = None,
-    context: Optional[dict] = None,
+    related_entity_type: str | None = None,
+    related_entity_id: int | None = None,
+    tenant_id: int | None = None,
+    context: dict | None = None,
     dispatch: bool = True,
 ) -> tuple:
     """Create an in-app notification for a user id and dispatch external channels.
@@ -308,7 +307,7 @@ async def notify_admins(
     title: str,
     message: str = "",
     *,
-    context: Optional[dict] = None,
+    context: dict | None = None,
 ) -> dict:
     """Push an admin-facing event through every configured external channel.
 

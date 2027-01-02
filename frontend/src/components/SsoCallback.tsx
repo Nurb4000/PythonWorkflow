@@ -44,7 +44,7 @@ export const SsoCallback: React.FC = () => {
         setError(e.response?.data?.detail || t('sso.failed'))
       }
     })()
-  }, [])
+  }, [loginWithTokens, navigate, t])
 
   return (
     <div style={{ maxWidth: '460px', margin: '3rem auto' }}>

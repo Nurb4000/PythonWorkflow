@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { usePlainKeyShortcut } from '../hooks/useShortcuts'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -45,8 +45,7 @@ export const RunMonitor: React.FC = () => {
   })
 
   const run = inspector?.run
-  const steps = inspector?.steps || []
-  const workflow = inspector?.workflow
+  const steps = useMemo(() => inspector?.steps || [], [inspector?.steps])
 
   // Phase 4.3: date targets for this run (calendar deadlines from calc steps)
   const { data: dateTargets } = useQuery({
@@ -61,8 +60,6 @@ export const RunMonitor: React.FC = () => {
   // Stats
   const completedSteps = steps.filter((s: any) => s.status === 'completed')
   const failedSteps = steps.filter((s: any) => s.status === 'failed')
-  const runningSteps = steps.filter((s: any) => s.status === 'running')
-  const skippedSteps = steps.filter((s: any) => s.status === 'skipped')
   const firstFailedStepId = failedSteps[0]?.step_id
 
   // Cancel mutation

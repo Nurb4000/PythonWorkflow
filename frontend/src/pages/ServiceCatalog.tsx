@@ -5,7 +5,6 @@ import { servicesApi, portalApi, priorityApi, kbApi } from '../services/api'
 import { listItems } from '../utils/listItems'
 import { FormRenderer } from '../components/FormRenderer'
 import { PortalIcon } from '../components/PortalIcon'
-import { useAuth } from '../components/Auth'
 import { useTranslation } from '../i18n'
 
 interface CatalogService {
@@ -52,7 +51,6 @@ interface KbArticle {
 export const ServiceCatalog: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { user } = useAuth()
   const [services, setServices] = useState<CatalogService[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -76,7 +74,7 @@ export const ServiceCatalog: React.FC = () => {
 
   // KB search results (Phase 6)
   const [kbSearchResults, setKbSearchResults] = useState<KbArticle[]>([])
-  const [kbSearching, setKbSearching] = useState(false)
+  const [, setKbSearching] = useState(false)
   const [kbSearchTerm, setKbSearchTerm] = useState('')
 
   useEffect(() => {

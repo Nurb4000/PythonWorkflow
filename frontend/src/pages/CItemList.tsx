@@ -513,7 +513,7 @@ export const CItemList: React.FC = () => {
               ) : history && history.length > 0 ? (
                 <div style={{ position: 'relative', paddingLeft: '1.5rem' }}>
                   <div style={{ position: 'absolute', left: '0.6rem', top: 0, bottom: 0, width: '2px', backgroundColor: '#dee2e6' }} />
-                  {history.map((entry, idx) => (
+                  {history.map((entry) => (
                     <div key={entry.id} style={{ position: 'relative', marginBottom: '1rem', paddingLeft: '1rem' }}>
                       <div style={{
                         position: 'absolute', left: '-1.75rem', top: '0.25rem',

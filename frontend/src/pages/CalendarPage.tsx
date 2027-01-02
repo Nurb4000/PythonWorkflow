@@ -25,13 +25,6 @@ interface DateTargetResponse {
 
 const PAGE_SIZE = 100
 
-const isoDay = (d: Date) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 const monthBounds = (monthValue: string) => {
   const [year, month] = monthValue.split('-').map(Number)
   const start = new Date(year, (month || 1) - 1, 1, 0, 0, 0, 0)
@@ -71,8 +64,8 @@ export const CalendarPage: React.FC = () => {
     },
   })
 
-  const items = data?.items || []
   const grouped = useMemo(() => {
+    const items = data?.items || []
     const map = new Map<string, DateTargetRow[]>()
     for (const item of items) {
       const day = item.target_datetime ? item.target_datetime.slice(0, 10) : 'unknown'
@@ -81,7 +74,7 @@ export const CalendarPage: React.FC = () => {
       map.set(day, list)
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b))
-  }, [items])
+  }, [data])
 
   return (
     <div className="page-container">

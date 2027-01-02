@@ -2,8 +2,8 @@
 Enhanced scheduler service with webhook and external trigger support
 """
 import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -31,7 +31,7 @@ DEFAULT_MISFIRE_GRACE_TIME = 60
 def _make_aware(dt: datetime) -> datetime:
     """Ensure a datetime is timezone-aware (UTC)."""
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -39,8 +39,8 @@ async def _alert_schedule_failure(
     schedule_id: int,
     message: str,
     *,
-    workflow_id: Optional[int] = None,
-    tenant_id: Optional[int] = None,
+    workflow_id: int | None = None,
+    tenant_id: int | None = None,
 ) -> None:
     """Send in-app + external admin alerts for a failed scheduled job; never raises."""
     from app.core.database import async_session_factory
@@ -95,12 +95,12 @@ async def _run_scheduled_workflow(schedule_id: int):
             run_data = WorkflowRunCreate(triggered_by="schedule")
             run = await WorkflowEngine().trigger_workflow(db, workflow.id, run_data)
 
-            schedule.last_run_at = datetime.utcnow()
+            schedule.last_run_at = datetime.now(UTC).replace(tzinfo=None)
             await db.commit()
 
             logger.info(f"Scheduled workflow {workflow.id} run {run.id}")
-        except Exception as e:
-            logger.error(f"Scheduled run failed: {str(e)}")
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Scheduled run failed: {e!s}")
             await _alert_schedule_failure(
                 schedule_id,
                 f"Scheduled run failed: {e}",
@@ -254,7 +254,7 @@ class SchedulerService:
         # logs/submissions) once a day, off-peak. Retention window is configurable
         # via settings.run_history_retention_days. misfire_grace_time/coalesce mean
         # a brief downtime does not drop the run or re-run a stale backlog.
-        from app.core.config import settings  # noqa: F401 - imported for timezone
+        from app.core.config import settings
 
         self.scheduler.add_job(
             self._prune_run_history,
@@ -321,7 +321,7 @@ class SchedulerService:
 
             # Recompute the next fire time from the resolved trigger so the stored
             # next_run_at reflects the actual schedule rather than a stale estimate.
-            next_run = trigger.get_next_fire_time(None, datetime.utcnow())
+            next_run = trigger.get_next_fire_time(None, datetime.now(UTC).replace(tzinfo=None))
             if next_run is not None:
                 schedule.next_run_at = next_run
                 # Persist it (findings #23): the previous code only set the attribute
@@ -337,8 +337,8 @@ class SchedulerService:
 
             logger.info(f"Added schedule job for workflow {schedule.workflow_id}")
 
-        except Exception as e:
-            logger.error(f"Failed to add schedule job: {str(e)}")
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"Failed to add schedule job: {e!s}")
 
     async def add_schedule(self, schedule: Schedule):
         """Add a new schedule"""
@@ -356,7 +356,7 @@ class SchedulerService:
         self.remove_schedule(schedule.id)
         await self._add_schedule_job(schedule)
 
-    async def trigger_webhook(self, workflow_id: int, payload: Dict[str, Any], auth_token: Optional[str] = None) -> WorkflowRun:
+    async def trigger_webhook(self, workflow_id: int, payload: dict[str, Any], auth_token: str | None = None) -> WorkflowRun:
         """Trigger a workflow via webhook"""
 
         async with self.db_session_factory() as db:
@@ -381,8 +381,8 @@ class SchedulerService:
             logger.info(f"Webhook triggered workflow {workflow_id} run {run.id}")
             return run
 
-    async def trigger_external_api(self, workflow_id: int, input_data: Dict[str, Any],
-                                    api_key: Optional[str] = None) -> WorkflowRun:
+    async def trigger_external_api(self, workflow_id: int, input_data: dict[str, Any],
+                                    api_key: str | None = None) -> WorkflowRun:
         """Trigger a workflow via external API"""
 
         async with self.db_session_factory() as db:
@@ -407,7 +407,7 @@ class SchedulerService:
             logger.info(f"External API triggered workflow {workflow_id} run {run.id}")
             return run
 
-    def get_active_schedules(self) -> List[Dict[str, Any]]:
+    def get_active_schedules(self) -> list[dict[str, Any]]:
         """Get all active schedules with their next run times"""
         schedules = []
 
@@ -449,7 +449,7 @@ class SchedulerService:
                 result = await db.execute(stmt)
                 runs = result.scalars().all()
 
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 breached_ids = []
 
                 for run in runs:
@@ -532,7 +532,7 @@ class SchedulerService:
                 except Exception:
                     logger.exception("Task escalation rule check failed")
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.error(f"SLA breach check failed: {e}")
 
     async def _check_task_escalations(self, db: AsyncSession, now: datetime) -> int:
@@ -548,7 +548,7 @@ class SchedulerService:
         from app.models.auth import Group, User
 
         stmt = select(Task).where(
-            Task.is_active == True,  # noqa: E712
+            Task.is_active.is_(True),
             Task.status.in_(["open", "review", "owned"]),
             (Task.ola_pickup_target_hours.isnot(None)) | (Task.ola_closure_target_hours.isnot(None)),
         )
@@ -607,7 +607,7 @@ class SchedulerService:
             if task.assigned_to_user_id:
                 recipients.add(task.assigned_to_user_id)
             admin_rows = (await db.execute(
-                select(User.id).where(User.role == "admin", User.is_active == True)  # noqa: E712
+                select(User.id).where(User.role == "admin", User.is_active.is_(True))
             )).scalars().all()
             recipients.update(admin_rows)
             for uid in recipients:
@@ -632,14 +632,13 @@ class SchedulerService:
         if not self.db_session_factory:
             return
 
-        from datetime import timezone as tz
 
         from app.models.date_targets import DateTarget
         from app.services.email_service import notify_admin, run_email_in_executor
 
         async with self.db_session_factory() as db:
             try:
-                now = datetime.now(tz.utc)
+                now = datetime.now(UTC)
 
                 # Exclude date targets for paused tasks
                 from app.models.schemas import Task
@@ -693,7 +692,7 @@ class SchedulerService:
                 await db.commit()
                 logger.info(f"Date target monitor: marked {len(breached)} target(s) as breached")
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.error(f"Date target breach check failed: {e}")
 
     async def _check_due_soon_date_targets(self):
@@ -709,7 +708,7 @@ class SchedulerService:
                 logger.info(
                     "Date target due-soon monitor: notified %s target(s)", notified
                 )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Date target due-soon check failed: {e}")
 
     async def _prune_run_history(self):
@@ -735,7 +734,7 @@ class SchedulerService:
                 )
             else:
                 logger.debug("Run-history retention: nothing older than %d days", retention_days)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Run-history retention job failed: {e}")
 
     def stop(self):

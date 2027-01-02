@@ -588,7 +588,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await api.post(`/settings/branding/logo`, fd)
+      await api.post(`/settings/branding/logo`, fd)
       await refreshBranding()
       setMessage(t('settings.logoUploaded'))
       setMessageType('success')

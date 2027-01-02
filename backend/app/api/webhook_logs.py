@@ -4,8 +4,9 @@ All endpoints are admin-only: log rows can contain internal endpoints, IP
 addresses and redacted payloads, so they are not exposed to regular users.
 Payloads are returned only by the detail endpoint to keep list queries small.
 """
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+
+# ruff: noqa: B008
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -15,7 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import get_current_admin
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    page_envelope,
+    paginate_sequence,
+)
 from app.models.auth import User
 from app.models.schemas import Workflow
 from app.models.webhook_log import WebhookLog
@@ -30,18 +36,18 @@ class RetryPolicyUpdate(BaseModel):
     """Per-endpoint retry/backoff policy. Omitted fields use the defaults."""
 
     endpoint: str
-    max_retries: Optional[int] = None
-    base_delay: Optional[float] = None
-    max_delay: Optional[float] = None
-    timeout: Optional[float] = None
+    max_retries: int | None = None
+    base_delay: float | None = None
+    max_delay: float | None = None
+    timeout: float | None = None
 
 
 class RedactionConfigUpdate(BaseModel):
     """Payload redaction controls. Only provided fields are changed."""
 
-    redact_fields: Optional[object] = None  # comma-separated string or list of names
-    payload_chars: Optional[object] = None
-    store_payloads: Optional[object] = None
+    redact_fields: object | None = None  # comma-separated string or list of names
+    payload_chars: object | None = None
+    store_payloads: object | None = None
 
 
 class InboundWebhookTestRequest(BaseModel):
@@ -53,16 +59,16 @@ class InboundWebhookTestRequest(BaseModel):
 class InboundWebhookSecretUpdate(BaseModel):
     """Optional explicit per-workflow webhook secret. Omit to generate one."""
 
-    secret: Optional[str] = Field(None, min_length=8, max_length=500)
+    secret: str | None = Field(None, min_length=8, max_length=500)
 
 
-def _effective_tenant_id(current_user: User) -> Optional[int]:
+def _effective_tenant_id(current_user: User) -> int | None:
     """Active tenant for this request, falling back to the user's default tenant."""
     active = get_active_tenant_id()
     return active if active is not None else resolve_tenant_id(current_user)
 
 
-def _scoped(stmt, tenant_id: Optional[int]):
+def _scoped(stmt, tenant_id: int | None):
     """Restrict logs to the caller's tenant plus platform-level (null-tenant) rows."""
     if tenant_id is None:
         return stmt
@@ -73,16 +79,16 @@ def _scoped(stmt, tenant_id: Optional[int]):
 
 @router.get("/webhook-logs")
 async def list_webhook_logs(
-    direction: Optional[str] = Query(None, description="incoming | outgoing"),
-    event_type: Optional[str] = None,
-    status: Optional[str] = None,
-    success: Optional[bool] = None,
-    workflow_id: Optional[int] = None,
-    run_id: Optional[int] = None,
-    idempotency_key: Optional[str] = None,
-    q: Optional[str] = Query(None, description="Search endpoint, detail or idempotency key"),
-    since: Optional[datetime] = None,
-    until: Optional[datetime] = None,
+    direction: str | None = Query(None, description="incoming | outgoing"),
+    event_type: str | None = None,
+    status: str | None = None,
+    success: bool | None = None,
+    workflow_id: int | None = None,
+    run_id: int | None = None,
+    idempotency_key: str | None = None,
+    q: str | None = Query(None, description="Search endpoint, detail or idempotency key"),
+    since: datetime | None = None,
+    until: datetime | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -141,7 +147,7 @@ async def webhook_log_stats(
     current_user: User = Depends(get_current_admin),
 ):
     """Summary counters for the dashboard over the last ``hours``."""
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    cutoff = datetime.now(UTC) - timedelta(hours=hours)
     tenant_id = _effective_tenant_id(current_user)
     scoped = _scoped(
         select(WebhookLog).where(WebhookLog.created_at >= cutoff),
@@ -194,8 +200,8 @@ async def webhook_log_stats(
 
 @router.get("/webhook-logs/dead-letter")
 async def list_dead_letter_webhooks(
-    event_type: Optional[str] = None,
-    q: Optional[str] = Query(None, description="Search endpoint, detail or idempotency key"),
+    event_type: str | None = None,
+    q: str | None = Query(None, description="Search endpoint, detail or idempotency key"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -317,7 +323,7 @@ async def list_inbound_webhooks(
     return result
 
 
-def _inbound_workflow_query(workflow_id: int, tenant_id: Optional[int]):
+def _inbound_workflow_query(workflow_id: int, tenant_id: int | None):
     """Tenant-scoped lookup of one workflow for inbound webhook admin actions."""
     stmt = select(Workflow).where(Workflow.id == workflow_id)
     if tenant_id is not None:

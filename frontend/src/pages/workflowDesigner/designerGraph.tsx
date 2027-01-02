@@ -203,7 +203,6 @@ export function nodeLabel(stepType: string, data: any) {
     case 'cmdb_update':
       return `✏️ CMDB Update: ${data.ci_id || data.output_var || '...'}`
     case 'loop': {
-      const src = data.collection_source || 'explicit'
       const hasInner = !!(data.inner_step && data.inner_step.step_type)
       const n = Array.isArray(data.collection) ? data.collection.length : null
       return `🔁 Loop${n != null ? ` (${n})` : ''}${hasInner ? ` → ${data.inner_step.step_type}` : ' (no inner step)'}`
@@ -326,7 +325,7 @@ export const nodeTypes = {
       ))}
     </div>
   ),
-  end: ({ data }: any) => (
+  end: () => (
     <div style={{ padding: '10px 24px', borderRadius: '20px', minWidth: '120px', textAlign: 'center', cursor: 'pointer', ...getNodeStyle('end') }}>
       <Handle type="target" position={Position.Top} />
       <strong>■ {tr('workflowDesigner.nodeEnd')}</strong>
@@ -439,7 +438,7 @@ export const MyNodesList: React.FC<{ onSelect: (node: any) => void }> = ({ onSel
       .then(res => setNodes(listItems(res.data)))
       .catch(() => setError(t('workflowDesigner.failedLoadMyNodes')))
       .finally(() => setLoading(false))
-  }, [])
+  }, [t])
 
   if (loading) return <div style={{ textAlign: 'center', padding: '1rem', color: '#95a5a6' }}>{t('workflowDesigner.loading')}</div>
   if (error) return <div style={{ textAlign: 'center', padding: '1rem', color: '#e74c3c' }}>{error}</div>

@@ -1,13 +1,14 @@
 """
 Admin API endpoints for monitoring and reporting
 """
+
+# ruff: noqa: B008
 import asyncio
 import logging
 import re
 import subprocess
 import threading
-from datetime import datetime, timedelta
-from typing import List, Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, or_, select
@@ -15,7 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_admin
 from app.core.database import get_db
-from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    page_envelope,
+    paginate_sequence,
+)
 from app.models.auth import User
 from app.models.forms import FormUpload
 from app.models.schemas import Schedule, StepInstance, Workflow, WorkflowRun
@@ -27,7 +33,7 @@ router = APIRouter()
 
 
 # In-memory log buffer for recent entries (thread-safe)
-_log_buffer: List[str] = []
+_log_buffer: list[str] = []
 _log_lock = threading.Lock()
 _MAX_LOG_ENTRIES = 10000
 
@@ -51,8 +57,8 @@ logging.getLogger().addHandler(_capture_handler)
 
 @router.get("/logs")
 async def get_system_logs(
-    level: Optional[str] = None,
-    search: Optional[str] = None,
+    level: str | None = None,
+    search: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     source: str = "app",
@@ -72,11 +78,11 @@ async def get_system_logs(
             result = await asyncio.get_event_loop().run_in_executor(
                 None, lambda: subprocess.run(
                     ["docker", "logs", "--tail", str(page_size * max(page, 5)), "pythonworkflow-backend"],
-                    capture_output=True, text=True, timeout=10
+                    capture_output=True, text=True, timeout=10, check=False
                 )
             )
             log_lines = result.stderr.splitlines() if result.stderr else []
-        except Exception:
+        except Exception:  # noqa: BLE001
             with _log_lock:
                 log_lines = list(_log_buffer)
     else:
@@ -98,8 +104,8 @@ async def get_system_logs(
 
 @router.get("/logs/export")
 async def export_system_logs(
-    level: Optional[str] = None,
-    search: Optional[str] = None,
+    level: str | None = None,
+    search: str | None = None,
     lines: int = 5000,
     current_user: User = Depends(get_current_admin),
 ):
@@ -118,7 +124,7 @@ async def export_system_logs(
     return Response(
         content=content,
         media_type="text/plain",
-        headers={"Content-Disposition": f"attachment; filename=system-logs-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.txt"},
+        headers={"Content-Disposition": f"attachment; filename=system-logs-{datetime.now(UTC).replace(tzinfo=None).strftime('%Y%m%d-%H%M%S')}.txt"},
     )
 
 
@@ -159,13 +165,13 @@ def validate_cron_expression(cron_expr: str) -> bool:
 
 @router.get("/stats", response_model=RunStatsResponse)
 async def get_run_stats(
-    workflow_id: Optional[int] = None,
+    workflow_id: int | None = None,
     days: int = 30,
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """Get workflow execution statistics"""
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     since = now - timedelta(days=days)
 
     stmt = select(WorkflowRun).where(WorkflowRun.created_at >= since)
@@ -202,9 +208,9 @@ async def get_run_stats(
 
 @router.get("/runs")
 async def list_all_runs(
-    status: Optional[str] = None,
-    workflow_id: Optional[int] = None,
-    q: Optional[str] = None,
+    status: str | None = None,
+    workflow_id: int | None = None,
+    q: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),
@@ -488,13 +494,13 @@ async def test_schedule(
             "run_id": run.id,
             "message": "Schedule test triggered successfully"
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Test trigger failed: {str(e)}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Test trigger failed: {e!s}")
 
 
 @router.get("/form-uploads")
 async def list_form_uploads(
-    q: Optional[str] = None,
+    q: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_admin),

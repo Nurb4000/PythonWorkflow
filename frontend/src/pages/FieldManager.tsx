@@ -137,7 +137,7 @@ export const FieldManager: React.FC = () => {
         config: { target_table: relTargetTable, target_column: relTargetColumn, display_column: relDisplayColumn },
       }))
     }
-  }, [formData.field_type])
+  }, [formData.field_type, formData.config, relTargetTable, relTargetColumn, relDisplayColumn])
 
   const createMutation = useMutation({
     mutationFn: (data: FieldFormData) => dataFieldApi.create(data),
@@ -160,16 +160,6 @@ export const FieldManager: React.FC = () => {
     },
     onError: (err: any) => {
       setError(err.response?.data?.detail || t('fields.updateFailed'))
-    },
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => dataFieldApi.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['custom-fields'] })
-    },
-    onError: (err: any) => {
-      setError(err.response?.data?.detail || t('fields.deleteFailed'))
     },
   })
 

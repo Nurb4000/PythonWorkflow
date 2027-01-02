@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
@@ -173,7 +173,7 @@ export const FormDesigner: React.FC = () => {
   const [view, setView] = useState<'editor' | 'preview'>('editor')
   const [newForm, setNewForm] = useState({ name: '', description: '' })
   const [fields, setFields] = useState<FormField[]>([])
-  const [schema, setSchema] = useState<FormSchema>({ type: 'object', properties: {}, required: [], columns: 1 })
+  const [, setSchema] = useState<FormSchema>({ type: 'object', properties: {}, required: [], columns: 1 })
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [showAiDialog, setShowAiDialog] = useState(false)
@@ -322,7 +322,8 @@ export const FormDesigner: React.FC = () => {
       // Edit mode: load form for editing
       loadFormForEdit(form)
     }
-  }, [forms.length]) // Only run once after forms load
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when forms finish loading
+  }, [forms.length])
 
   const { data: tableSchemas } = useQuery({
     queryKey: ['data-tables'],
@@ -651,7 +652,7 @@ export const FormDesigner: React.FC = () => {
   }
 
   const renderPreview = () => {
-    const renderField = (field: FormField, i: number) => (
+    const renderField = (field: FormField) => (
       <div className="form-group" style={{ marginBottom: '1rem' }}>
         {field.type === 'info' ? (
           <div style={{
@@ -734,7 +735,7 @@ export const FormDesigner: React.FC = () => {
             const gi = fields.indexOf(f)
             return (
               <div key={gi} style={{ gridColumn: `span ${Math.min(getPreviewColSpan(f), formColumns)}` }}>
-                {renderField(f, gi)}
+                {renderField(f)}
               </div>
             )
           })}
@@ -762,7 +763,7 @@ export const FormDesigner: React.FC = () => {
       if (currentGroup.length > 0) groups.push({ fields: currentGroup, startIdx })
       return groups.map(g =>
         g.fields.length === 1 && (g.fields[0].type === 'info' || g.fields[0].display_size === 'full')
-          ? <div key={g.startIdx}>{renderField(g.fields[0], g.startIdx)}</div>
+          ? <div key={g.startIdx}>{renderField(g.fields[0])}</div>
           : renderColumnGroup(g.fields, g.startIdx)
       )
     }
@@ -773,7 +774,7 @@ export const FormDesigner: React.FC = () => {
         {fields.length === 0 ? (
           <p style={{ color: '#999' }}>{t('formDesigner.noFieldsYet')}</p>
         ) : formColumns === 1 ? (
-          fields.map((field, i) => <div key={i}>{renderField(field, i)}</div>)
+          fields.map((field, i) => <div key={i}>{renderField(field)}</div>)
         ) : (
           renderColumnLayout()
         )}

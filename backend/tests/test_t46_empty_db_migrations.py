@@ -29,8 +29,8 @@ def test_notifications_migration_creates_missing_table_with_guard():
 
 def test_workflow_versions_migration_chains_on_head():
     text = _read("a9b8c7d6e5f4_create_workflow_versions_table.py")
-    assert re.search(r"^revision: str = 'a9b8c7d6e5f4'", text, re.M)
-    assert re.search(r"^down_revision: [^=]+= 'z6a7b8c9d0e1'", text, re.M)
+    assert re.search(r"^revision: str = 'a9b8c7d6e5f4'", text, re.MULTILINE)
+    assert re.search(r"^down_revision: [^=]+= 'z6a7b8c9d0e1'", text, re.MULTILINE)
     assert "if insp.has_table('workflow_versions'):" in text
     assert "op.create_table(\n        'workflow_versions'," in text
     assert "ondelete='CASCADE'" in text
@@ -54,8 +54,8 @@ def test_chain_has_single_head():
     revisions = {}
     for path in VERSIONS_DIR.glob("*.py"):
         src = path.read_text()
-        rev = re.search(r"^revision(?::\s*str)?\s*=\s*['\"]([^'\"]+)['\"]", src, re.M)
-        down = re.search(r"^down_revision(?::[^=]+)?\s*=\s*(.+)$", src, re.M)
+        rev = re.search(r"^revision(?::\s*str)?\s*=\s*['\"]([^'\"]+)['\"]", src, re.MULTILINE)
+        down = re.search(r"^down_revision(?::[^=]+)?\s*=\s*(.+)$", src, re.MULTILINE)
         if rev:
             revisions[rev.group(1)] = down.group(1).strip() if down else None
     children = set()

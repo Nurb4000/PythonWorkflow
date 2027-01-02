@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom'
 import api, { hasStoredToken } from './services/api'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { notificationApi } from './services/api'
 import { AuthProvider, useAuth, LoginForm, RegisterForm, ForgotPasswordForm, ResetPasswordForm, roleDefaultPath } from './components/Auth'
 import { hasRole, userRoles } from './utils/roles'
@@ -241,7 +241,7 @@ const RoleDefault: React.FC = () => {
 const Navbar: React.FC = () => {
   const { branding } = useBranding()
   const { t } = useTranslation()
-  const { user, logout, tenants } = useAuth()
+  const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [navSearch, setNavSearch] = useState('')
   const [showPwdModal, setShowPwdModal] = useState(false)
@@ -570,7 +570,6 @@ const Navbar: React.FC = () => {
 const NotificationBell: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const { data } = useQuery({
     queryKey: ['notification-unread-global'],
     queryFn: async () => (await notificationApi.unreadCount()).data as { unread: number },

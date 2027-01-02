@@ -26,9 +26,6 @@ interface WorkflowVersionsProps {
   canDevelop: boolean
 }
 
-// Snapshot saved by restore() carries its own version metadata; reuse the row shape.
-type AnyVersion = VersionRow & { snapshot?: Record<string, any> }
-
 const fmtDate = (v: string | null, fallback: string) =>
   v ? new Date(v).toLocaleString() : fallback
 

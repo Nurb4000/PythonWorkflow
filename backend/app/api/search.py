@@ -4,6 +4,8 @@ D2: Unified search across workflows, forms, field defs, CI types/items.
 Single endpoint returning grouped results. Server-side, uses ILIKE for
 PostgreSQL text search.
 """
+
+# ruff: noqa: B008
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession

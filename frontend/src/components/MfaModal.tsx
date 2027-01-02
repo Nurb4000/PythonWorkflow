@@ -50,7 +50,7 @@ export const MfaModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
     load()
     return () => { active = false }
-  }, [])
+  }, [t])
 
   const startSetup = async () => {
     setError('')

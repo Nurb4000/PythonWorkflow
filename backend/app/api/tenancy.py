@@ -11,8 +11,9 @@ forms, notifications, ...) restrict each caller to their own tenant via
 ``scope_current_tenant``; this console lets admins create and manage the tenant
 registry itself.
 """
+
+# ruff: noqa: B008
 import re
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -53,7 +54,7 @@ class TenantCreate(BaseModel):
     """Body for POST /tenants."""
 
     name: str = Field(..., min_length=1, max_length=200, description="Display name for the tenant/organization")
-    slug: Optional[str] = Field(
+    slug: str | None = Field(
         None, max_length=120,
         description="URL-safe slug; auto-generated from `name` when omitted",
     )
@@ -66,15 +67,15 @@ class TenantCreate(BaseModel):
 class TenantUpdate(BaseModel):
     """Body for PUT /tenants/{tenant_id}."""
 
-    name: Optional[str] = Field(None, min_length=1, max_length=200, description="New display name")
-    is_active: Optional[bool] = Field(
+    name: str | None = Field(None, min_length=1, max_length=200, description="New display name")
+    is_active: bool | None = Field(
         None,
         description="Deactivate (false) to lock the tenant out; activate (true) to restore.",
     )
-    max_concurrent_runs: Optional[int] = Field(None, ge=0, description="Max pending+running runs (0 = unlimited)")
-    max_run_duration_seconds: Optional[int] = Field(None, ge=0, description="Max run timeout in seconds (0 = unlimited)")
-    max_steps_per_run: Optional[int] = Field(None, ge=0, description="Max steps per run (0 = unlimited)")
-    max_run_input_bytes: Optional[int] = Field(None, ge=0, description="Max run input JSON bytes (0 = unlimited)")
+    max_concurrent_runs: int | None = Field(None, ge=0, description="Max pending+running runs (0 = unlimited)")
+    max_run_duration_seconds: int | None = Field(None, ge=0, description="Max run timeout in seconds (0 = unlimited)")
+    max_steps_per_run: int | None = Field(None, ge=0, description="Max steps per run (0 = unlimited)")
+    max_run_input_bytes: int | None = Field(None, ge=0, description="Max run input JSON bytes (0 = unlimited)")
 
 
 @router.get("/")

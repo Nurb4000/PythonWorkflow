@@ -3,8 +3,9 @@ E2: Bulk operations for workflows, forms, CI types.
 
 Multi-select tag/reassign-owner/move/deactivate in list views.
 """
+
+# ruff: noqa: B008
 from datetime import UTC, datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -30,8 +31,8 @@ class BulkRunRequest(BaseModel):
 
 @router.post("/workflows/deprecate")
 async def bulk_deprecate_workflows(
-    workflow_ids: List[int] = Body(...),
-    suggested_replacement_id: Optional[int] = None,
+    workflow_ids: list[int] = Body(...),
+    suggested_replacement_id: int | None = None,
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -55,7 +56,7 @@ async def bulk_deprecate_workflows(
 
 @router.post("/workflows/reactivate")
 async def bulk_reactivate_workflows(
-    workflow_ids: List[int] = Body(...),
+    workflow_ids: list[int] = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -78,7 +79,7 @@ async def bulk_reactivate_workflows(
 
 @router.post("/workflows/reassign-owner")
 async def bulk_reassign_owner(
-    workflow_ids: List[int] = Body(...),
+    workflow_ids: list[int] = Body(...),
     new_owner_id: int = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
@@ -97,7 +98,7 @@ async def bulk_reassign_owner(
 
 @router.post("/forms/deprecate")
 async def bulk_deprecate_forms(
-    form_ids: List[int] = Body(...),
+    form_ids: list[int] = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -118,7 +119,7 @@ async def bulk_deprecate_forms(
 
 @router.post("/forms/reactivate")
 async def bulk_reactivate_forms(
-    form_ids: List[int] = Body(...),
+    form_ids: list[int] = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -140,7 +141,7 @@ async def bulk_reactivate_forms(
 
 @router.post("/ci-types/deprecate")
 async def bulk_deprecate_ci_types(
-    ci_type_ids: List[int] = Body(...),
+    ci_type_ids: list[int] = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
@@ -158,7 +159,7 @@ async def bulk_deprecate_ci_types(
 
 @router.post("/ci-types/reactivate")
 async def bulk_reactivate_ci_types(
-    ci_type_ids: List[int] = Body(...),
+    ci_type_ids: list[int] = Body(...),
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):

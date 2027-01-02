@@ -1,7 +1,8 @@
 """
 Marketplace API — browse, publish, and manage workflow packages and node templates.
 """
-from typing import List, Optional
+
+# ruff: noqa: B008
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -11,10 +12,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_developer, get_current_user, has_role
 from app.core.database import get_db
-from app.core.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, page_envelope, paginate_sequence
+from app.core.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    page_envelope,
+    paginate_sequence,
+)
 from app.models.auth import User
 from app.models.marketplace import MarketplaceItem
-from app.services.marketplace_service import marketplace_service, set_categories as set_marketplace_categories
+from app.services.marketplace_service import marketplace_service
+from app.services.marketplace_service import (
+    set_categories as set_marketplace_categories,
+)
 from app.services.tenant_scoping import current_tenant_id, scope_current_tenant
 
 router = APIRouter()
@@ -25,10 +34,10 @@ class MarketplaceItemCreate(BaseModel):
     name: str = Field(..., min_length=1)
     description: str = ""
     category: str = "General"
-    tags: List[str] = []
+    tags: list[str] = []
     content: str = ""
     content_format: str = "json"
-    node_type: Optional[str] = None
+    node_type: str | None = None
     status: str = "published"
 
 
@@ -74,11 +83,11 @@ def _saved_node_to_dict(node) -> dict:
 
 @router.get("/items")
 async def list_items(
-    item_type: Optional[str] = Query(None, description="'workflow' or 'node'"),
-    search: Optional[str] = Query(None, description="Search name/description"),
-    category: Optional[str] = Query(None, description="Filter by category"),
-    tag: Optional[str] = Query(None, description="Filter by tag"),
-    status: Optional[str] = Query(None, description="Filter by status"),
+    item_type: str | None = Query(None, description="'workflow' or 'node'"),
+    search: str | None = Query(None, description="Search name/description"),
+    category: str | None = Query(None, description="Filter by category"),
+    tag: str | None = Query(None, description="Filter by tag"),
+    status: str | None = Query(None, description="Filter by status"),
     sort_by: str = Query("updated_at", description="Sort field: name, updated_at, created_at, downloads"),
     sort_order: str = Query("desc", description="asc or desc"),
     page: int = Query(1, ge=1),
@@ -163,15 +172,15 @@ async def create_item(
 @router.put("/items/{item_id}")
 async def update_item(
     item_id: int,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    category: Optional[str] = None,
-    tags: Optional[List[str]] = None,
-    content: Optional[str] = None,
-    content_format: Optional[str] = None,
-    node_type: Optional[str] = None,
-    status: Optional[str] = None,
-    version: Optional[int] = None,
+    name: str | None = None,
+    description: str | None = None,
+    category: str | None = None,
+    tags: list[str] | None = None,
+    content: str | None = None,
+    content_format: str | None = None,
+    node_type: str | None = None,
+    status: str | None = None,
+    version: int | None = None,
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -239,13 +248,13 @@ async def save_node(
     step_type: str,
     title: str,
     description: str = "",
-    definition: Optional[dict] = None,
+    definition: dict | None = None,
     condition_expr: str = "",
     is_enabled: bool = True,
     max_retries: int = 0,
     retry_delay_seconds: int = 0,
     failure_hook_url: str = "",
-    source_marketplace_item_id: Optional[int] = None,
+    source_marketplace_item_id: int | None = None,
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -289,11 +298,11 @@ async def delete_my_node(
 async def install_item(
     item_id: int,
     on_conflict: str = Query("copy", description="'copy', 'skip', or 'overwrite'"),
-    environment: Optional[str] = Query(None, description="Target environment: test, production, or preserve"),
+    environment: str | None = Query(None, description="Target environment: test, production, or preserve"),
     create_forms: bool = Query(True, description="Create missing forms during import"),
     create_groups: bool = Query(True, description="Create missing groups during import"),
     match_users_by_email: bool = Query(True, description="Resolve user refs by email"),
-    workflow_name: Optional[str] = Query(None, description="Custom name for the imported workflow"),
+    workflow_name: str | None = Query(None, description="Custom name for the imported workflow"),
     developer: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -417,8 +426,8 @@ async def update_categories(
 
 @router.get("/export")
 async def export_marketplace(
-    item_type: Optional[str] = None,
-    category: Optional[str] = None,
+    item_type: str | None = None,
+    category: str | None = None,
     current_user: User = Depends(get_current_developer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -461,15 +470,15 @@ class MarketplaceRestoreItem(BaseModel):
     name: str
     description: str = ""
     category: str = "General"
-    tags: List[str] = []
+    tags: list[str] = []
     content: str
     content_format: str = "json"
-    node_type: Optional[str] = None
+    node_type: str | None = None
     status: str = "published"
 
 
 class MarketplaceRestoreRequest(BaseModel):
-    items: List[MarketplaceRestoreItem]
+    items: list[MarketplaceRestoreItem]
 
 
 @router.post("/restore")
@@ -481,7 +490,7 @@ async def restore_marketplace(
     """Restore marketplace items from a previously exported JSON payload."""
     created = 0
     skipped = 0
-    errors: List[str] = []
+    errors: list[str] = []
 
     for item_data in body.items:
         try:
@@ -513,7 +522,7 @@ async def restore_marketplace(
             )
             created += 1
         except ValueError as e:
-            errors.append(f"{item_data.name}: {str(e)}")
+            errors.append(f"{item_data.name}: {e!s}")
 
     return {
         "created": created,

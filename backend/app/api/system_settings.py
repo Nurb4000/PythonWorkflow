@@ -1,13 +1,16 @@
 """
 Settings API endpoints for system configuration
 """
+
+# ruff: noqa: B008
+import asyncio
 import email
 import json
 import json as _json
 import logging
 import os
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
@@ -117,7 +120,7 @@ def parse_fallback_providers(raw: str) -> str:
     else:
         names = [p.strip() for p in str(raw).split(",")]
     if not isinstance(names, list):
-        raise ValueError("Fallback providers must be a list")
+        raise ValueError("Fallback providers must be a list")  # noqa: TRY004
     cleaned = []
     for name in names:
         name = str(name).strip()
@@ -162,7 +165,7 @@ async def load_ai_overrides() -> None:
         async with async_session_factory() as db:
             stmt = select(SystemSetting).where(SystemSetting.key.in_(AI_PERSIST_KEYS))
             rows = {r.key: r.value for r in (await db.execute(stmt)).scalars().all()}
-    except Exception as e:  # never block startup on config loading
+    except Exception as e:  # noqa: BLE001  # never block startup on config loading
         logger.error("Could not load AI settings overrides: %s", e)
         return
 
@@ -229,7 +232,7 @@ async def get_branding_logo(
 
 @router.put("/settings/branding")
 async def update_branding(
-    system_name: Optional[str] = None,
+    system_name: str | None = None,
     request: Request = None,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -278,15 +281,14 @@ async def upload_branding_logo(
             raise HTTPException(status_code=400, detail=str(e))
 
         filename = f"logo{ext}"
-        with open(os.path.join(BRANDING_DIR, filename), "wb") as f:
-            f.write(content)
+        await asyncio.to_thread(Path(os.path.join(BRANDING_DIR, filename)).write_bytes, content)
 
         await set_setting(db, "branding_logo", filename)
 
         return {"message": "Logo uploaded", "logo_url": "/api/branding/logo"}
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -449,7 +451,7 @@ async def update_password_policy(
 
     try:
         normalized = await save_password_policy(db, policy)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"Invalid password policy: {e}")
     return {"message": "Password policy updated", "policy": normalized}
 
@@ -769,7 +771,7 @@ async def test_imap_connection(
             "unseen_count": len(uid_list),
             "preview": preview,
         }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         result = {
             "connected": True,
             "error": f"Failed to list emails: {e}",
@@ -865,7 +867,7 @@ async def simulate_imap_email(
         "email_subject": subject,
         "email_body_text": body,
         "email_body_html": "",
-        "email_date": datetime.now(timezone.utc).isoformat(),
+        "email_date": datetime.now(UTC).isoformat(),
         "email_uid": email_uid,
         "email_attachments": [],
         "rule_matched": rule_match,

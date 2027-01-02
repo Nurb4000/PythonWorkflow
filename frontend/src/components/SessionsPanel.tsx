@@ -48,6 +48,7 @@ export const SessionsPanel: React.FC<SessionsPanelProps> = ({ onActivity, onSign
 
   useEffect(() => {
     loadSessions()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load sessions once on mount
   }, [])
 
   const format = (iso?: string) => {

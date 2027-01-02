@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { adminApi, bulkApi, runApi, aiApi } from '../services/api'
@@ -104,7 +104,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
     },
   })
 
-  const handleAiDiagnose = async (run: Run) => {
+  const handleAiDiagnose = useCallback(async (run: Run) => {
     if (!run.error_message) return
     setAiDiagnosing(run.id)
     try {
@@ -120,7 +120,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
     } finally {
       setAiDiagnosing(null)
     }
-  }
+  }, [t])
 
   const workflows = useMemo(() => {
     const map = new Map<number, string>()
@@ -261,7 +261,7 @@ export const WorkflowRunsAdmin: React.FC = () => {
       ),
       csv: r => r.error_message || ''
     }
-  ], [t])
+  ], [t, aiDiagnosing, aiDiagnosis, formatDateTime, handleAiDiagnose])
 
   const actions = (run: Run) => (
     <div style={{ display: 'flex', gap: '0.35rem' }}>

@@ -2,7 +2,7 @@
  * D3: Data Dictionary — browsable list of all canonical field definitions
  * with type, options, owner, usage counts, linked forms/types.
  */
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../services/api'
 import { useTranslation } from '../i18n'

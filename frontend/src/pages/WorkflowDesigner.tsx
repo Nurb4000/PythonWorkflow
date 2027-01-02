@@ -157,6 +157,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- undo/redo handlers read current state refs; deps cover the state they snapshot
   }, [readOnly, draftSteps, configDraft, deletedStepIds])
 
   const { data: workflow, isLoading } = useQuery({
@@ -509,7 +510,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
 
     setNodes(newNodes)
     setEdges(newEdges)
-  }, [draftSteps, configDraft, users, groups, dateTargets])
+  }, [draftSteps, configDraft, users, groups, dateTargets, readOnly])
 
   // Build instance status map from inspector data — kept as ref fallback for handleNodeClick
   const instanceStatusMap = useRef<Map<number, any>>(new Map())
@@ -542,6 +543,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
         handleNodeClick(nodeId, node?.data)
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus only when the requested step or node list changes
   }, [focusStepId, nodes.length])
 
   const handleNodesChange = useCallback((changes: any[]) => {
@@ -588,6 +590,7 @@ export const WorkflowDesigner: React.FC<WorkflowDesignerProps> = ({
       }))
       setIsDirty(true)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recordHistory reads the current editor state refs
   }, [])
 
   const handleNodeClick = (nodeId: string, nodeData?: any) => {

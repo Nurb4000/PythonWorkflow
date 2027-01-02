@@ -103,6 +103,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       setInitializing(true)
       fetchCurrentUser().finally(() => setInitializing(false))
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore the session once on mount
   }, [])
 
   // Proactive token rotation: exchange the refresh token for a fresh access (+

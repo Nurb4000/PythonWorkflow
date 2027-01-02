@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect } from 'react'
 import { confirmDialog } from '../components/AppDialogs'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -268,6 +268,7 @@ export const Marketplace: React.FC = () => {
       tags: (itemDetail.tags || []).join(', '),
     })
     previewMutation.mutate(itemDetail.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset the form only when the selected item changes
   }, [itemDetail?.id])
 
   const handleSelectItem = (item: MarketplaceItem) => {

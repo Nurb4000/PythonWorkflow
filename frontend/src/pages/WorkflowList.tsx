@@ -29,12 +29,6 @@ interface Group {
   is_active: boolean
 }
 
-interface AssociatedForm {
-  id: number
-  name: string
-  description: string
-}
-
 export const WorkflowList: React.FC = () => {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -87,7 +81,7 @@ export const WorkflowList: React.FC = () => {
         searchInputRef.current.focus()
       }
     }
-  }, [isFetching, workflows])
+  }, [isFetching, workflows, searchInput])
 
   const { data: groups } = useQuery({
     queryKey: ['groups'],

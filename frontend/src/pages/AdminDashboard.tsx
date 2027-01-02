@@ -275,6 +275,7 @@ const SystemLogsViewer: React.FC = () => {
 
   useEffect(() => {
     if (showLogs) fetchLogs()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- filters apply on refresh, not on each keystroke
   }, [showLogs, lines])
 
   const handleExport = async () => {
