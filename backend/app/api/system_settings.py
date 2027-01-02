@@ -3,19 +3,18 @@ Settings API endpoints for system configuration
 """
 
 # ruff: noqa: B008
-import asyncio
 import email
 import json
 import json as _json
 import logging
+import mimetypes
 import os
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi import File as FileParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +28,7 @@ from app.services.password_policy import (
     default_password_policy,
     save_password_policy,
 )
+from app.services.storage import storage
 from app.services.upload_validation import UploadValidationError, validate_upload
 from app.utils.secret_encryption import (
     EXTERNAL_SECRET_KEYS,
@@ -216,18 +216,21 @@ async def get_branding_logo(
         raise HTTPException(status_code=404, detail="No logo uploaded")
 
     path = os.path.join(BRANDING_DIR, logo_filename)
+    # Never let a stored file be sniffed or executed as active content.
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+        "Content-Disposition": "inline",
+    }
+    if storage.is_remote:
+        content = await storage.read(path, f"branding/{logo_filename}")
+        if content is None:
+            raise HTTPException(status_code=404, detail="Logo not found")
+        media_type = mimetypes.guess_type(logo_filename)[0] or "application/octet-stream"
+        return Response(content=content, media_type=media_type, headers=headers)
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Logo not found")
-
-    # Never let a stored file be sniffed or executed as active content.
-    return FileResponse(
-        path,
-        headers={
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'",
-            "Content-Disposition": "inline",
-        },
-    )
+    return FileResponse(path, headers=headers)
 
 
 @router.put("/settings/branding")
@@ -263,8 +266,6 @@ async def upload_branding_logo(
         raise HTTPException(status_code=403, detail="Admin access required")
 
     try:
-        os.makedirs(BRANDING_DIR, exist_ok=True)
-
         original = file.filename or "logo.png"
         ext = os.path.splitext(original)[1].lower() or ".png"
         # SVG is rejected: it can embed script and is served from the API origin.
@@ -281,7 +282,12 @@ async def upload_branding_logo(
             raise HTTPException(status_code=400, detail=str(e))
 
         filename = f"logo{ext}"
-        await asyncio.to_thread(Path(os.path.join(BRANDING_DIR, filename)).write_bytes, content)
+        await storage.write(
+            os.path.join(BRANDING_DIR, filename),
+            f"branding/{filename}",
+            content,
+            content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
 
         await set_setting(db, "branding_logo", filename)
 
@@ -304,8 +310,7 @@ async def remove_branding_logo(
     logo_filename = await get_setting(db, "branding_logo", "")
     if logo_filename:
         path = os.path.join(BRANDING_DIR, logo_filename)
-        if os.path.exists(path):
-            os.remove(path)
+        await storage.delete(path, f"branding/{logo_filename}")
         await set_setting(db, "branding_logo", "")
 
     return {"message": "Logo removed"}

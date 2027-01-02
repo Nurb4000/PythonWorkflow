@@ -309,6 +309,17 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   `MAX_CONCURRENT_RUNS_PER_WORKFLOW` or `MAX_CONCURRENT_RUNS_PER_TENANT`
   (default 0 = unlimited) to limit concurrent runs. If you run several backend
   hosts, also point `SCHEDULER_JOB_STORE_URL` at PostgreSQL (see below).
+- Object storage (optional, off by default): files are stored on local disk
+  (`uploads/` and `backend_data/`) unless `STORAGE_BACKEND=s3` is set. With S3,
+  new form uploads, task attachments, branding logos and scheduled report
+  exports go to the bucket (`S3_BUCKET`, plus `S3_REGION`, `S3_ENDPOINT_URL`,
+  `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, optional `S3_PREFIX`;
+  `S3_ADDRESSING_STYLE=path` for MinIO). The database stores object keys
+  instead of paths. Existing local files are not uploaded automatically: copy
+  them into the bucket under the same keys (`form_uploads/`, `branding/`,
+  `task_attachments/`, `exports/reports/`) before you switch. Back up the bucket
+  with bucket versioning or replication; `scripts/backup.sh` only covers the
+  local volumes and the database.
 - Connection pooling: each process uses `DB_POOL_SIZE` connections (default 20)
   plus up to `DB_MAX_OVERFLOW` extra connections (default 10). Lower these values
   when many processes share one Postgres `max_connections` limit.

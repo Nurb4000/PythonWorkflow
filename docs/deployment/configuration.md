@@ -44,6 +44,16 @@ LLAMA_CPP_MODEL=default
 # PROCESS_ROLE=all          # all | api | worker | scheduler
 # DB_POOL_SIZE=20           # connections per process
 # DB_MAX_OVERFLOW=10        # extra connections above the pool size
+
+# File storage (optional; default is local disk)
+# STORAGE_BACKEND=local     # local | s3 (AWS S3, MinIO, Ceph, ...)
+# S3_BUCKET=
+# S3_REGION=
+# S3_ENDPOINT_URL=          # set for MinIO or other S3-compatible services
+# S3_ACCESS_KEY_ID=
+# S3_SECRET_ACCESS_KEY=
+# S3_PREFIX=                # optional key prefix, e.g. pythonworkflow
+# S3_ADDRESSING_STYLE=auto  # auto | path | virtual (use path for MinIO)
 ```
 
 See `.env.example` for the full list of settings. Admin-managed options (SSO,

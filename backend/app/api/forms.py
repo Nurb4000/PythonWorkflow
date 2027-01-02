@@ -4,10 +4,11 @@ Form API endpoints
 import os
 import uuid
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi import File as FileParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from app.models.auth import User
 from app.models.forms import FormUpload
 from app.models.schemas import Task, WorkflowRun
 from app.services.form_service import form_service
+from app.services.storage import storage
 from app.services.tenant_scoping import current_tenant_id, resolve_creation_tenant_id
 
 router = APIRouter()
@@ -105,12 +107,15 @@ async def upload_form_file(
             validate_upload(filename, content)
         except UploadValidationError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
         original = os.path.basename(file.filename or "file")
         stored = f"{uuid.uuid4().hex}_{original}"
-        path = os.path.join(UPLOAD_DIR, stored)
-        with open(path, "wb") as f:
-            f.write(content)
+        # Local disk (default) keeps the current path; S3 stores the key.
+        await storage.write(
+            os.path.join(UPLOAD_DIR, stored),
+            f"form_uploads/{stored}",
+            content,
+            content_type=file.content_type or "application/octet-stream",
+        )
         # Multi-tenancy (§3.1): assign the uploading user's tenant (or default).
         tenant_id = await resolve_creation_tenant_id(db, current_user)
         upload = FormUpload(
@@ -141,13 +146,20 @@ async def download_form_file(
         safe = os.path.basename(filename)
         if not await _file_accessible(db, current_user, safe):
             raise HTTPException(status_code=403, detail="You do not have access to this file")
-        path = os.path.join(UPLOAD_DIR, safe)
-        if not os.path.exists(path):
-            raise HTTPException(status_code=404, detail="File not found")
         result = await db.execute(select(FormUpload).where(FormUpload.stored_name == safe))
         upload = result.scalar_one_or_none()
         download_name = upload.original_name if upload else safe
-        return FileResponse(path, filename=download_name)
+        if not storage.is_remote:
+            path = os.path.join(UPLOAD_DIR, safe)
+            if not os.path.exists(path):
+                raise HTTPException(status_code=404, detail="File not found")
+            return FileResponse(path, filename=download_name)
+        content = await storage.read(safe, f"form_uploads/{safe}")
+        if content is None:
+            raise HTTPException(status_code=404, detail="File not found")
+        media_type = (upload.content_type if upload else "") or "application/octet-stream"
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(download_name)}"}
+        return Response(content=content, media_type=media_type, headers=headers)
     except HTTPException:
         raise
     except Exception as e:

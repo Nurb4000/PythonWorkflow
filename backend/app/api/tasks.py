@@ -7,9 +7,10 @@ import logging
 import os
 import uuid
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -31,6 +32,7 @@ from app.models.schemas import (
     WorkflowRun,
 )
 from app.services.notification_service import notify_user_id
+from app.services.storage import storage
 from app.services.tenant_scoping import scope_current_tenant
 
 logger = logging.getLogger(__name__)
@@ -42,9 +44,14 @@ TASK_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 
 def _task_attachment_dir() -> str:
-    path = os.path.join(settings.data_dir, "task_attachments")
-    os.makedirs(path, exist_ok=True)
-    return path
+    return os.path.join(settings.data_dir, "task_attachments")
+
+
+def _task_attachment_key(ref: str) -> str:
+    """Object key for a task attachment reference (path or key)."""
+    if ref.startswith("task_attachments/"):
+        return ref
+    return f"task_attachments/{os.path.basename(ref)}"
 
 
 def _can_access_task(current_user: User, task: Task) -> bool:
@@ -879,26 +886,25 @@ async def upload_task_attachment(
     dir_path = _task_attachment_dir()
     original_name = os.path.basename(file.filename or "attachment")
     stored_name = f"{uuid.uuid4().hex}_{original_name}"
-    stored_path = os.path.join(dir_path, stored_name)
-    size = 0
+    buffer = bytearray()
     try:
-        with open(stored_path, "wb") as out:  # noqa: ASYNC230
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > TASK_ATTACHMENT_MAX_BYTES:
-                    out.close()
-                    if os.path.exists(stored_path):
-                        os.remove(stored_path)
-                    raise HTTPException(status_code=413, detail="Attachment exceeds the 10 MiB limit")
-                out.write(chunk)
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            buffer.extend(chunk)
+            if len(buffer) > TASK_ATTACHMENT_MAX_BYTES:
+                raise HTTPException(status_code=413, detail="Attachment exceeds the 10 MiB limit")
+        size = len(buffer)
+        stored_path = await storage.write(
+            os.path.join(dir_path, stored_name),
+            f"task_attachments/{stored_name}",
+            bytes(buffer),
+            content_type=file.content_type or "application/octet-stream",
+        )
     except HTTPException:
         raise
     except Exception as e:  # noqa: BLE001
-        if os.path.exists(stored_path):
-            os.remove(stored_path)
         logger.error(f"Failed to store task attachment: {e}")
         raise HTTPException(status_code=500, detail="Failed to store attachment")
 
@@ -931,6 +937,16 @@ async def download_task_attachment(
     att = await db.get(TaskAttachment, attachment_id)
     if not att or att.task_id != task_id:
         raise HTTPException(status_code=404, detail="Attachment not found")
+    if storage.is_remote:
+        data = await storage.read(att.stored_path, _task_attachment_key(att.stored_path))
+        if data is None:
+            raise HTTPException(status_code=404, detail="Attachment file is missing")
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(att.filename)}"}
+        return Response(
+            content=data,
+            media_type=att.content_type or "application/octet-stream",
+            headers=headers,
+        )
     if not os.path.isfile(att.stored_path):
         raise HTTPException(status_code=404, detail="Attachment file is missing")
     return FileResponse(att.stored_path, filename=att.filename, media_type=att.content_type or "application/octet-stream")

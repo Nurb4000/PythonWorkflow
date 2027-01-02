@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.reports import ReportDefinition, ScheduledReport, ScheduledReportRun
 from app.services.email_service import send_email
+from app.services.storage import storage
 
 logger = logging.getLogger(__name__)
 
@@ -196,20 +197,8 @@ async def cleanup_old_exports(days: Optional[int] = None) -> int:
     """Delete export files older than ``days``. Returns count removed."""
     if days is None:
         days = getattr(settings, "scheduled_export_retention_days", 30)
-    directory = _export_dir()
-    if not os.path.isdir(directory):
-        return 0
     cutoff = datetime.now().timestamp() - days * 86400
-    removed = 0
-    for name in os.listdir(directory):
-        path = os.path.join(directory, name)
-        try:
-            if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
-                os.remove(path)
-                removed += 1
-        except OSError:
-            logger.warning("Failed to remove stale export file %s", path)
-    return removed
+    return await storage.delete_older_than(_export_dir(), "exports/reports", cutoff)
 
 
 # ---------------------------------------------------------------------------
@@ -270,13 +259,16 @@ async def run_scheduled_report(
     # Persist the file (used for attachment + download history).
     filename = f"{report.name or 'report'}_{started.strftime('%Y%m%d_%H%M%S')}.{suffix}"
     output_dir = _export_dir()
-    os.makedirs(output_dir, exist_ok=True)
     output_path = os.path.join(output_dir, filename)
-    with open(output_path, "wb") as fh:
-        fh.write(content)
+    # Local disk (default) stores the path; S3 stores the key.
+    run.output_path = await storage.write(
+        output_path,
+        f"exports/reports/{filename}",
+        content,
+        content_type="text/csv" if suffix == "csv" else "application/json",
+    )
 
     run.rows_exported = len(rows)
-    run.output_path = output_path
 
     # Email delivery (best-effort; attachment only when configured + non-empty).
     recipients = _parse_recipients(scheduled_report.recipients)

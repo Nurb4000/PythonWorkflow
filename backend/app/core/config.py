@@ -240,6 +240,36 @@ class Settings(BaseSettings):
     custom_code_sandbox_mode: str = "subprocess"
     custom_code_docker_image: str = "python:3.13-alpine"
 
+    # File storage (scale). "local" (default) keeps the current local disk
+    # paths under uploads/ and data_dir/; small and medium installs need no
+    # change. "s3" stores new files in an S3-compatible bucket (AWS S3, MinIO,
+    # Ceph, ...). See app/services/storage.py for the key layout.
+    storage_backend: str = "local"
+    s3_bucket: str = ""
+    s3_region: str = ""
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_prefix: str = ""
+    # "auto" (default), "path" or "virtual". Use "path" for MinIO/server URLs.
+    s3_addressing_style: str = "auto"
+
+    @field_validator("storage_backend")
+    @classmethod
+    def check_storage_backend(cls, v):
+        value = (v or "local").strip().lower()
+        if value not in ("local", "s3"):
+            raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
+        return value
+
+    @field_validator("s3_addressing_style")
+    @classmethod
+    def check_s3_addressing_style(cls, v):
+        value = (v or "auto").strip().lower()
+        if value not in ("auto", "path", "virtual"):
+            raise ValueError("S3_ADDRESSING_STYLE must be 'auto', 'path' or 'virtual'")
+        return value
+
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389
     ldap_base_dn: str = ""  # e.g., dc=example,dc=com
@@ -468,6 +498,9 @@ def validate_startup_config(config: Settings | None = None) -> None:
             "SCHEDULER_JOB_STORE_URL must be PostgreSQL or MySQL in production "
             "(file SQLite is not safe for multiple backend hosts)"
         )
+    storage_backend = (getattr(cfg, "storage_backend", "local") or "local").strip().lower()
+    if storage_backend == "s3" and not (getattr(cfg, "s3_bucket", "") or "").strip():
+        problems.append("S3_BUCKET must be set when STORAGE_BACKEND=s3")
 
     if problems:
         message = "Invalid production configuration:\n- " + "\n- ".join(problems)

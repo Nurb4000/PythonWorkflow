@@ -52,6 +52,9 @@ lxml==6.2.1
 
 # Logging
 python-json-logger==2.0.7
+# Optional S3-compatible object storage (STORAGE_BACKEND=s3). Imported only
+# when the S3 backend is selected; the default local disk backend needs no S3.
+boto3==1.45.11
 # OpenTelemetry run/step tracing (optional; enabled with OTEL_TRACING_ENABLED=true).
 opentelemetry-api==1.46.2
 opentelemetry-sdk==1.46.2
