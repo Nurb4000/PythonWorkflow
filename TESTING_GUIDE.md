@@ -241,9 +241,13 @@ GitHub Actions:
   upgrade is a no-op), then the full pytest suite on PostgreSQL.
 - **frontend** (Node 20): `npm ci`, `npm audit`, `npx tsc --noEmit`, `npm run
   lint`, `npm test`, `npm run build`.
+- **e2e smoke**: `scripts/e2e_smoke.sh` hits a real stack (health, version,
+  login, workflow list/create/read/delete). Use `--skip-e2e` to skip it.
 - **docker images**: builds the full backend and frontend Docker images.
 
-E2E tests need a running stack and Chromium, so they are not part of the gate.
+Browser E2E tests need Chromium and run with `make test-e2e`.
+Install the fast pre-push hook with `make install-hooks` (`git config
+core.hooksPath .githooks`); it runs `scripts/pre_push.sh`.
 The script and gates are pinned by `backend/tests/test_n8_ci_gates.py`.
 
 ## Test Maintenance

@@ -1,4 +1,4 @@
-.PHONY: ci test-backend test-e2e build-backend db-upgrade db-revision
+.PHONY: ci test-backend test-e2e build-backend db-upgrade db-revision install-hooks pre-push backup restore-drill-latest
 
 # Run backend tests inside the app container (Python 3.13, pinned deps).
 # Tests run against PostgreSQL (workflow_db_test, auto-created); the
@@ -18,6 +18,22 @@ ci:
 # Run frontend E2E regression (needs Chromium on 127.0.0.1:9222, see tests/e2e/README.md)
 test-e2e:
 	bash tests/e2e/run-e2e.sh
+
+# Install the tracked git hooks (fast pre-push lint/typecheck gate)
+install-hooks:
+	git config core.hooksPath .githooks
+
+# Run the fast pre-push checks by hand
+pre-push:
+	bash scripts/pre_push.sh
+
+# Run a backup using the default compose files
+backup:
+	bash scripts/backup.sh
+
+# Run a restore drill against the newest backup in BACKUP_DIR
+restore-drill-latest:
+	bash scripts/scheduled_restore_drill.sh
 
 # Rebuild the backend image (picks up requirements.txt changes)
 build-backend:

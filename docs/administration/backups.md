@@ -16,6 +16,7 @@ Two helper scripts implement this procedure:
 - `scripts/backup.sh` creates a verified, timestamped backup and prunes old backups (retention).
 - `scripts/restore.sh` verifies a backup and restores the database and uploaded files.
 - `scripts/restore_drill.sh` proves a backup restores into a scratch database and temporary directory. It does not change live data.
+- `scripts/scheduled_restore_drill.sh` runs that drill against the newest backup, so a cron/systemd timer can schedule it.
 
 The scripts need `bash`, Docker Compose, `tar`, `gzip` and `sha256sum` on the host.
 They work inside the Docker stack, so no database-client package is needed on the host.
@@ -76,6 +77,12 @@ backup is never kept as "the latest".
 | `POSTGRES_SERVICE` | `postgres` | Compose service name for PostgreSQL |
 | `BACKEND_SERVICE` | `backend` | Compose service name for the backend |
 | `FRONTEND_SERVICE` | `frontend` | Compose service name for the frontend; set an empty value to skip it when the API has no bundled frontend |
+| `BACKUP_ENCRYPTION` | `none` | Optional archive encryption: `none`, `age` or `openssl` |
+| `BACKUP_AGE_RECIPIENT` | empty | age public key/recipient (required for `BACKUP_ENCRYPTION=age`) |
+| `BACKUP_ENCRYPTION_PASSPHRASE_FILE` | empty | passphrase file on the host (required for `BACKUP_ENCRYPTION=openssl`) |
+| `BACKUP_OFFSITE_TARGET` | empty | Optional off-site copy destination: rclone `remote:path` or rsync directory/`user@host:/path` |
+| `BACKUP_OFFSITE_TOOL` | `auto` | `auto` (rclone for `remote:path`, else rsync), `rclone` or `rsync` |
+| `BACKUP_OFFSITE_ALLOW_UNENCRYPTED` | `0` | Set to `1` to allow an unencrypted off-site copy (not recommended: `config/.env` is plain text) |
 
 For a local development stack without the production override:
 
@@ -129,6 +136,21 @@ the Restore Verification Checklist below.
 
 Record each drill or test restore in the Restore Test Log below.
 
+### Scheduled Restore Drill
+
+Schedule the drill with host cron or a systemd timer. It does not need the app
+scheduler and never changes live data.
+
+```bash
+# Weekly at 03:00 on Sunday; drills the newest backup_* in /backups
+0 3 * * 0 cd /opt/pythonworkflow && BACKUP_DIR=/backups scripts/scheduled_restore_drill.sh >> /var/log/pw-restore-drill.log 2>&1
+```
+
+Run it by hand with `make restore-drill-latest` or
+`scripts/scheduled_restore_drill.sh BACKUP_DIR` (with `--print-latest`, it only
+prints the chosen backup path). The log line `Restore drill PASSED` is the
+success signal for monitoring.
+
 ---
 
 ## Scheduled Backups and Retention
@@ -164,20 +186,42 @@ BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=14 scripts/backup.sh --prune-only
 Recommended policy:
 
 - Daily backups: keep 7–30 days on the host (`BACKUP_RETENTION_DAYS=30`).
-- Copy or sync the latest backup off the host each day (for example with `rsync`, `aws s3 cp` or your backup agent). The script does not upload data.
-- Encrypt the backup before it leaves the host, because `config/.env` is in plain text. Use a tool such as `age`, `gpg` or `restic`. Keep the key or passphrase separate from the backup files.
+- Encrypt the backup before it leaves the host, because `config/.env` is in plain text. `scripts/backup.sh` can encrypt automatically with `age` or `openssl` and copy the result off-site with `rclone` or `rsync`. Keep the key or passphrase separate from the backup files.
 
-Example with `age` (replace the recipient with your public key):
+Automatic encryption with `age` (replace the recipient with your public key):
 
 ```bash
-tar -C /backups -czf - backup_20261228_020000 \
-  | age -r "$AGE_RECIPIENT" > /backups/offsite/backup_20261228_020000.tar.gz.age
+BACKUP_ENCRYPTION=age BACKUP_AGE_RECIPIENT="age1..." scripts/backup.sh
 ```
 
-Copy only the encrypted file to off-site storage. Test decryption and restore on a
-separate host at regular intervals. If you use `gpg`, encrypt with a passphrase
-or a key stored outside the backup server. Never upload an unencrypted backup
-directory to shared or cloud storage.
+Automatic encryption with `openssl` and a passphrase file kept outside the backup directory:
+
+```bash
+BACKUP_ENCRYPTION=openssl BACKUP_ENCRYPTION_PASSPHRASE_FILE=/etc/pw-backup.pass scripts/backup.sh
+```
+
+The encrypted archive is written next to the backup directory as
+`backup_<timestamp>.tar.gz.age` (or `.enc`) and is pruned by the same retention
+rule. To encrypt and copy in one run:
+
+```bash
+BACKUP_ENCRYPTION=age BACKUP_AGE_RECIPIENT="age1..." \
+  BACKUP_OFFSITE_TARGET="remote:backups" BACKUP_OFFSITE_TOOL=rclone scripts/backup.sh
+```
+
+For a local or SSH copy target, use rsync (the target is treated as a directory):
+
+```bash
+BACKUP_ENCRYPTION=age BACKUP_AGE_RECIPIENT="age1..." \
+  BACKUP_OFFSITE_TARGET="backup@host:/srv/backups" BACKUP_OFFSITE_TOOL=rsync scripts/backup.sh
+```
+
+Off-site copy refuses to run without encryption unless you set
+`BACKUP_OFFSITE_ALLOW_UNENCRYPTED=1`. The script checks the required tool and
+settings before it starts a backup. Without these variables it behaves as
+before (local backup only).
+
+Test decryption and restore on a separate host at regular intervals. Never upload an unencrypted backup directory to shared or cloud storage.
 
 - Keep at least one encrypted copy outside the server, so a host loss does not lose every backup.
 
@@ -334,6 +378,8 @@ on a host and volume that only trusted administrators can access.
 ### Monitoring
 
 Alert on:
+
+- The scheduled restore drill exits non-zero or its log has no new `Restore drill PASSED` line.
 
 - Backup script exit status is non-zero or the log has no new "Backup complete" line.
 - Backup directory size is much smaller than usual, or a daily backup is missing.

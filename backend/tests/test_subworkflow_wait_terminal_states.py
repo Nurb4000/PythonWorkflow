@@ -15,15 +15,14 @@ import types
 import pytest
 from sqlalchemy import select, update
 
-from app.models.auth import User
 from app.models.schemas import Workflow, WorkflowRun
 from app.services.step_executors import SubWorkflowExecutor
 
 
 @pytest.fixture
 async def db_session(db_engine):
-    from sqlalchemy.orm import sessionmaker
     from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import sessionmaker
 
     async_session = sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     async with async_session() as session:
@@ -37,6 +36,10 @@ async def _seed_run(db, status: str):
     run = WorkflowRun(workflow_id=wf.id, status=status)
     db.add(run)
     await db.flush()
+    # The poll loop uses a short-lived session (residual 3), so the row must
+    # be visible on another connection.
+    await db.commit()
+    await db.refresh(run)
     return run
 
 
@@ -122,7 +125,7 @@ async def test_execute_timeout_cancels_child_run(db_session, monkeypatch):
         return types.SimpleNamespace(id=run_id, status="running", custom_data={})
 
     async def fake_wait(db, rid, timeout):
-        raise asyncio.TimeoutError()
+        raise TimeoutError()
 
     monkeypatch.setattr(engine_module.workflow_engine, "trigger_workflow", fake_trigger)
     executor = SubWorkflowExecutor()

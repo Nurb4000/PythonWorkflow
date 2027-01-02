@@ -51,6 +51,31 @@ def test_ci_gate_builds_both_docker_images():
     assert "--target builder" not in script
 
 
+def test_ci_gate_runs_end_to_end_smoke():
+    script = _read(CI_SCRIPT)
+    assert "--skip-e2e" in script
+    assert "RUN_E2E=1" in script
+    assert "scripts/e2e_smoke.sh" in script
+    smoke = _read(REPO_ROOT / "scripts" / "e2e_smoke.sh")
+    assert "/liveness" in smoke
+    assert "/api/v1/auth/login" in smoke
+    assert "/api/v1/workflows/" in smoke
+
+
+def test_pre_push_hook_is_tracked_and_runs_fast_checks():
+    hook = REPO_ROOT / ".githooks" / "pre-push"
+    assert hook.is_file()
+    assert hook.stat().st_mode & 0o111, ".githooks/pre-push must be executable"
+    hook_text = _read(hook)
+    assert "scripts/pre_push.sh" in hook_text
+    pre_push = _read(REPO_ROOT / "scripts" / "pre_push.sh")
+    assert "ruff check app/ --select E,F,W,I --ignore E501" in pre_push
+    assert "npm run lint" in pre_push and "npx tsc --noEmit" in pre_push
+    assert "PRE_PUSH_SKIP_BACKEND" in pre_push and "PRE_PUSH_SKIP_FRONTEND" in pre_push
+    makefile = _read(REPO_ROOT / "Makefile")
+    assert "core.hooksPath .githooks" in makefile
+
+
 def test_ci_gate_runs_migrations_on_empty_database():
     script = _read(CI_SCRIPT)
     assert "workflow_db_migrate" in script
@@ -96,10 +121,15 @@ def test_docs_document_the_local_ci_gate():
     assert "scripts/ci.sh" in testing
     assert "github/workflows" not in testing
     assert "ci.yml" not in testing
+    assert "make install-hooks" in testing
+    assert "scripts/pre_push.sh" in testing
+    assert "scripts/e2e_smoke.sh" in testing
     guide = _read(REPO_ROOT / "TESTING_GUIDE.md")
     assert "scripts/ci.sh" in guide
     assert "github/workflows" not in guide
     assert "ci.yml" not in guide
+    assert "make install-hooks" in guide
+    assert "scripts/e2e_smoke.sh" in guide
     contributor = _read(REPO_ROOT / "docs" / "development" / "contributor-guide.md")
     assert "scripts/ci.sh" in contributor
     readme = _read(REPO_ROOT / "README.md")

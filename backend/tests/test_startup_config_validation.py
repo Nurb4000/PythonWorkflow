@@ -17,7 +17,7 @@ def _production(**overrides):
         redis_url="redis://redis:6379/0",
         cors_origins=["https://workflow.example.com"],
         frontend_url="https://workflow.example.com",
-        scheduler_job_store_url="sqlite:////app/backend_data/jobstore.db",
+        scheduler_job_store_url="postgresql://workflow_user:workflow_password@postgres:5432/workflow_db",
     )
     values.update(overrides)
     return Settings(**values)
@@ -56,6 +56,7 @@ def test_environment_value_is_validated():
         ({"cors_origins": ["*"]}, "CORS_ORIGINS must not contain the wildcard"),
         ({"frontend_url": ""}, "FRONTEND_URL must be set"),
         ({"scheduler_job_store_url": "sqlite:///:memory:"}, "SCHEDULER_JOB_STORE_URL"),
+        ({"scheduler_job_store_url": "sqlite:////app/backend_data/jobstore.db"}, "SCHEDULER_JOB_STORE_URL"),
         ({"scheduler_job_store_url": ""}, "SCHEDULER_JOB_STORE_URL"),
     ],
 )

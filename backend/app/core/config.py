@@ -194,6 +194,17 @@ class Settings(BaseSettings):
     max_step_output_bytes: int = 1_048_576   # 1 MiB per step output
     max_run_context_bytes: int = 5_242_880  # 5 MiB accumulated run context
 
+    # Engine residual limits: sub-workflow and loop nesting depths are configurable
+    # (previously fixed constants of 5).
+    max_subworkflow_depth: int = 5
+    max_loop_depth: int = 5
+
+    # Custom-code isolation mode: "subprocess" (default, Python-level sandbox in a
+    # separate process) or "docker" (run inside a locked-down, network-less
+    # container when the Docker CLI and image are available).
+    custom_code_sandbox_mode: str = "subprocess"
+    custom_code_docker_image: str = "python:3.13-alpine"
+
     # LDAP configuration (optional)
     ldap_server_url: str = ""  # e.g., ldap://ldap.example.com:389
     ldap_base_dn: str = ""  # e.g., dc=example,dc=com
@@ -407,8 +418,11 @@ def validate_startup_config(config: Settings | None = None) -> None:
     if not (getattr(cfg, "frontend_url", "") or "").strip():
         problems.append("FRONTEND_URL must be set in production")
     job_store = (getattr(cfg, "scheduler_job_store_url", "") or "").strip()
-    if not job_store or job_store in ("sqlite://", "sqlite:///:memory:"):
-        problems.append("SCHEDULER_JOB_STORE_URL must be a persistent job store in production")
+    if not job_store or job_store.startswith("sqlite"):
+        problems.append(
+            "SCHEDULER_JOB_STORE_URL must be PostgreSQL or MySQL in production "
+            "(file SQLite is not safe for multiple backend hosts)"
+        )
 
     if problems:
         message = "Invalid production configuration:\n- " + "\n- ".join(problems)

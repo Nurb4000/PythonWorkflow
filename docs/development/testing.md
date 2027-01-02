@@ -259,13 +259,14 @@ before you push:
 make ci              # or: bash scripts/ci.sh
 ```
 
-`scripts/ci.sh` has three parts (`--skip-backend`, `--skip-frontend` and
-`--skip-docker` let you run only some of them):
+`scripts/ci.sh` has five parts (`--skip-backend`, `--skip-frontend`,
+`--skip-docker` and `--skip-e2e` let you run only some of them):
 
 | Part | What it checks |
 |------|----------------|
 | Backend | Python 3.13 container (same as `Dockerfile.backend`); ruff, bandit and `pip-audit` pinned in `backend/requirements-dev.txt` and installed in the dev image; **migrations from an empty database** (`workflow_db_migrate`: `alembic upgrade head`, one head, `alembic current` at head, second upgrade is a no-op); full pytest suite against PostgreSQL |
 | Frontend | Node 20 (same as `Dockerfile.frontend`); `npm ci`; `npm audit`; `npx tsc --noEmit`; `npm run lint` (ESLint); `npm test` (Vitest); `npm run build` |
+| E2E smoke | `scripts/e2e_smoke.sh` starts the Compose stack and runs a real HTTP flow: `/liveness`, `/api/v1/version`, create a temporary developer account, login, list workflows, and create/read/delete a disposable workflow. The temporary account and workflow are removed. |
 | Docker images | Builds the full `Dockerfile.backend` image and the `Dockerfile.frontend` image |
 
 The backend test fixture creates tables with `metadata.create_all`, so the
@@ -274,8 +275,22 @@ end to end. `backend/tests/test_n8_ci_gates.py` pins these gates, the matching
 Python/Node versions, and that `frontend/package-lock.json` stays in sync with
 `frontend/package.json` (needed by `npm ci`).
 
-E2E tests (`tests/e2e/run-e2e.sh`) still need a running full stack and
-Chromium, so they are not part of the gate.
+The browser E2E tests (`tests/e2e/run-e2e.sh`) still need Chromium on a running
+stack, so they are not part of the gate; `make test-e2e` runs them by hand.
+
+### Pre-push Hook
+
+Install the tracked hook once per clone:
+
+```bash
+make install-hooks   # git config core.hooksPath .githooks
+```
+
+The hook `.githooks/pre-push` runs `scripts/pre_push.sh` before every push. It
+checks shell syntax, runs the backend ruff gate in the backend container, and
+runs frontend lint + `tsc --noEmit` when `frontend/node_modules` is present. Set
+`PRE_PUSH_SKIP_BACKEND=1` or `PRE_PUSH_SKIP_FRONTEND=1` to skip a part, or run
+`make pre-push` by hand. Use `bash scripts/ci.sh` for the full gate.
 
 ---
 

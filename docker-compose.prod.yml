@@ -56,6 +56,7 @@ services:
         required: false
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SCHEDULER_JOB_STORE_URL=postgresql+psycopg2://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
       - DEBUG=False
       - ENVIRONMENT=production

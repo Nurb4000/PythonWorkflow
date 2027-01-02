@@ -7,9 +7,10 @@
 #   2. Alembic migrations from an empty database (real revision chain)
 #   3. Full backend test suite against PostgreSQL
 #   4. Frontend on Node 20: npm ci, npm audit, tsc --noEmit, ESLint, npm test (Vitest), npm run build
-#   5. Full Docker image builds for Dockerfile.backend and Dockerfile.frontend
+#   5. End-to-end API smoke against the running Docker stack (scripts/e2e_smoke.sh)
+#   6. Full Docker image builds for Dockerfile.backend and Dockerfile.frontend
 #
-# Usage: bash scripts/ci.sh [--skip-backend] [--skip-frontend] [--skip-docker]
+# Usage: bash scripts/ci.sh [--skip-backend] [--skip-frontend] [--skip-docker] [--skip-e2e]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,13 +18,15 @@ cd "$(dirname "$0")/.."
 RUN_BACKEND=1
 RUN_FRONTEND=1
 RUN_DOCKER=1
+RUN_E2E=1
 
 for arg in "$@"; do
   case "$arg" in
     --skip-backend) RUN_BACKEND=0 ;;
     --skip-frontend) RUN_FRONTEND=0 ;;
     --skip-docker) RUN_DOCKER=0 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --skip-e2e) RUN_E2E=0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -81,6 +84,12 @@ if [ "$RUN_FRONTEND" = 1 ]; then
     npm test
     npm run build
   )
+fi
+
+if [ "$RUN_E2E" = 1 ]; then
+  echo "==> End-to-end API smoke on the running Docker stack"
+  export SECRET_KEY="${SECRET_KEY:-ci-local-dev-secret-key}"
+  bash scripts/e2e_smoke.sh
 fi
 
 if [ "$RUN_DOCKER" = 1 ]; then

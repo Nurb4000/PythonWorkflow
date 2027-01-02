@@ -88,7 +88,7 @@ required production setting is missing or unsafe:
 - `RATE_LIMITER_BACKEND` must be `redis` and `REDIS_URL` must be set.
 - `CORS_ORIGINS` must not contain the wildcard `*`.
 - `FRONTEND_URL` must be set (used for email links such as password reset).
-- `SCHEDULER_JOB_STORE_URL` must not be the in-memory SQLite store.
+- `SCHEDULER_JOB_STORE_URL` must be PostgreSQL or MySQL (file SQLite is rejected because it is not safe for multiple backend hosts).
 
 All problems are listed in one error message, so you can fix them together.
 Local development (`ENVIRONMENT=development`, the default) skips these checks.

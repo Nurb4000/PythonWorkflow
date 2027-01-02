@@ -52,5 +52,5 @@ backend validates its configuration at startup and fails fast with one error
 message that lists every problem: `DEBUG` must be `False`, `SECRET_KEY` must be
 at least 32 characters, `RATE_LIMITER_BACKEND` must be `redis` with `REDIS_URL`
 set, `CORS_ORIGINS` must not contain `*`, `FRONTEND_URL` must be set and
-`SCHEDULER_JOB_STORE_URL` must be a persistent store. `docker-compose.prod.yml`
+`SCHEDULER_JOB_STORE_URL` must be PostgreSQL or MySQL (file SQLite is rejected). `docker-compose.prod.yml`
 sets `ENVIRONMENT=production`; local development skips these checks.

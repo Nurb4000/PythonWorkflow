@@ -26,7 +26,12 @@ def _find_repo_file(relative: str) -> Path:
 
 
 def test_scripts_are_executable_and_parse():
-    for name in ("scripts/backup.sh", "scripts/restore.sh", "scripts/restore_drill.sh"):
+    for name in (
+        "scripts/backup.sh",
+        "scripts/restore.sh",
+        "scripts/restore_drill.sh",
+        "scripts/scheduled_restore_drill.sh",
+    ):
         path = _find_repo_file(name)
         assert os.access(path, os.X_OK), f"{name} must be executable"
         result = subprocess.run(
@@ -48,6 +53,16 @@ def test_backup_script_has_required_steps():
         "chmod 600",
         "plain-text secrets",
         "Encrypt off-site copies",
+        "BACKUP_ENCRYPTION",
+        "BACKUP_AGE_RECIPIENT",
+        "BACKUP_ENCRYPTION_PASSPHRASE_FILE",
+        "BACKUP_OFFSITE_TARGET",
+        "BACKUP_OFFSITE_TOOL",
+        "BACKUP_OFFSITE_ALLOW_UNENCRYPTED",
+        "age -r",
+        "openssl enc -aes-256-cbc",
+        "rclone copyto",
+        "rsync -a",
     ):
         assert expected in script
 
@@ -178,6 +193,69 @@ def test_prune_only_rejects_invalid_retention(tmp_path):
     assert "BACKUP_RETENTION_DAYS" in result.stderr
 
 
+def test_prune_only_removes_old_encrypted_archives(tmp_path):
+    backup_script = _find_repo_file("scripts/backup.sh")
+    old_file = tmp_path / "backup_20200101_020000.tar.gz.age"
+    new_file = tmp_path / "backup_20990101_020000.tar.gz.age"
+    for f in (old_file, new_file):
+        f.write_text("encrypted")
+    old_time = 40 * 24 * 60 * 60
+    os.utime(old_file, (old_file.stat().st_atime - old_time, old_file.stat().st_mtime - old_time))
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path), BACKUP_RETENTION_DAYS="30")
+    result = subprocess.run(
+        ["bash", str(backup_script), "--prune-only"],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not old_file.exists()
+    assert new_file.exists()
+
+
+def test_backup_preflight_rejects_bad_encryption_before_docker(tmp_path):
+    backup_script = _find_repo_file("scripts/backup.sh")
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "docker"
+    shim.write_text("#!/bin/sh\necho docker-called >&2\nexit 99\n")
+    shim.chmod(0o755)
+    base_env = dict(os.environ, PATH=f"{shim_dir}:{os.environ['PATH']}", BACKUP_DIR=str(tmp_path))
+
+    for extra in (
+        {"BACKUP_ENCRYPTION": "age"},
+        {"BACKUP_ENCRYPTION": "bogus"},
+        {"BACKUP_ENCRYPTION": "openssl", "BACKUP_ENCRYPTION_PASSPHRASE_FILE": str(tmp_path / "missing")},
+        {"BACKUP_OFFSITE_TARGET": "host:/backups"},
+    ):
+        env = dict(base_env, **extra)
+        result = subprocess.run(
+            ["bash", str(backup_script)], capture_output=True, text=True, env=env,
+        )
+        assert result.returncode != 0, extra
+        assert "docker-called" not in result.stderr, extra
+
+
+def test_scheduled_restore_drill_helper_picks_latest_backup(tmp_path):
+    helper = _find_repo_file("scripts/scheduled_restore_drill.sh")
+    for name in ("backup_20260101_020000", "backup_20261231_020000", "other_dir"):
+        (tmp_path / name).mkdir()
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path))
+    result = subprocess.run(
+        ["bash", str(helper), "--print-latest"], capture_output=True, text=True, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("backup_20261231_020000")
+
+
+def test_scheduled_restore_drill_helper_fails_without_backups(tmp_path):
+    helper = _find_repo_file("scripts/scheduled_restore_drill.sh")
+    env = dict(os.environ, BACKUP_DIR=str(tmp_path))
+    result = subprocess.run(
+        ["bash", str(helper)], capture_output=True, text=True, env=env,
+    )
+    assert result.returncode != 0
+    assert "no backup_* directory" in result.stderr
+
+
 def _make_fake_backup(directory: Path) -> None:
     directory.mkdir(parents=True)
     (directory / "config").mkdir()
@@ -275,6 +353,11 @@ def test_backups_doc_has_scripts_retention_and_checklist():
         "scratch database",
         "workflow_db_restore_drill_",
         "Restore drill PASSED",
+        "scheduled_restore_drill.sh",
+        "BACKUP_ENCRYPTION",
+        "BACKUP_OFFSITE_TARGET",
+        "BACKUP_OFFSITE_ALLOW_UNENCRYPTED",
+        "BACKUP_AGE_RECIPIENT",
     ):
         assert expected in doc, f"backups.md must mention {expected!r}"
 

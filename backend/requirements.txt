@@ -9,6 +9,7 @@ pydantic==2.14.3        # was 2.5.2
 pydantic-settings==2.1.0   # unchanged (working; 2.16.3 available for later review)
 
 # Database
+psycopg2-binary==2.9.10  # Sync PostgreSQL driver for the shared APScheduler job store
 asyncpg==0.32.0  # For PostgreSQL async support. Bumped from 0.29.0: on this mirror
                  # 0.29.0 ships only an sdist (no cp313 wheel) and its Cython-generated
                  # C does not compile against Python 3.13's changed _PyLong_AsByteArray.

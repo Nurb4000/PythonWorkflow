@@ -6,8 +6,8 @@ import logging
 import multiprocessing as mp
 import re
 import resource
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, NamedTuple, Optional, Set
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
 
 import httpx
 from sqlalchemy import func, select
@@ -39,7 +39,9 @@ async def _resolve_effective_run_user(db, run):
         if wf is not None:
             user_id = wf.owner_user_id or wf.created_by
     if user_id is None:
-        return None
+        # Residual 4: fail closed. A run with no triggering user and no workflow
+        # owner/creator cannot be checked, so deny instead of skipping checks.
+        raise ValueError("Run has no triggering user or workflow owner for permission checks")
     try:
         user_id = int(user_id)
     except (TypeError, ValueError):
@@ -116,7 +118,7 @@ def _is_safe_url(url: str, allow_loopback: bool = False) -> bool:
     # DNS resolution: check all A/AAAA records
     try:
         addr_infos = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except (socket.gaierror, socket.timeout):
+    except (TimeoutError, socket.gaierror):
         logger.info(f"SSRF check: hostname {host!r} failed DNS resolution — blocked")
         return False
 
@@ -137,7 +139,7 @@ class _PinnedTarget(NamedTuple):
     """A validated outbound request target pinned to one resolved IP address."""
     url: str          # URL rewritten to the pinned IP literal
     host_header: str  # original Host header (hostname[:port])
-    extensions: Dict[str, str]  # httpx extensions (TLS SNI hostname)
+    extensions: dict[str, str]  # httpx extensions (TLS SNI hostname)
 
 
 def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarget:
@@ -184,7 +186,7 @@ def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarge
     except ValueError:
         literal_ip = None
 
-    sni_host: Optional[str] = None
+    sni_host: str | None = None
     if literal_ip is not None:
         if _is_private_ip(literal_ip) and not allow_loopback:
             raise ValueError(f"address {host} is private, loopback, reserved or multicast")
@@ -199,10 +201,10 @@ def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarge
             addr_infos = socket.getaddrinfo(
                 host, effective_port, socket.AF_UNSPEC, socket.SOCK_STREAM
             )
-        except (socket.gaierror, socket.timeout, OSError) as e:
+        except (TimeoutError, socket.gaierror, OSError) as e:
             raise ValueError(f"host {host!r} failed DNS resolution") from e
 
-        candidates: List[str] = []
+        candidates: list[str] = []
         for info in addr_infos:
             ip_str = info[4][0]
             try:
@@ -238,7 +240,7 @@ def _resolve_safe_target(url: str, allow_loopback: bool = False) -> _PinnedTarge
 
 
 def _prepare_pinned_request(
-    url: str, headers: Optional[Dict[str, Any]] = None, allow_loopback: bool = False
+    url: str, headers: dict[str, Any] | None = None, allow_loopback: bool = False
 ) -> tuple:
     """Pin *url* to its validated IP and apply the original Host header.
 
@@ -422,16 +424,16 @@ def _next_cron_occurrence(expression: str, now: datetime) -> datetime:
 class BaseExecutor:
     """Base class for step executors"""
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         raise NotImplementedError
 
     async def compensate(
         self,
-        input_data: Dict[str, Any],
-        step_definition: Dict[str, Any],
-        output_data: Dict[str, Any],
-        db: Optional[AsyncSession] = None,
-    ) -> Dict[str, Any]:
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
         """Reverse this step's side effects as a SAGA compensating transaction (G6).
 
         Default is a no-op: read-only or naturally idempotent steps have nothing to
@@ -443,9 +445,9 @@ class BaseExecutor:
 
 
 async def _credential_for_step(
-    db: Optional[AsyncSession],
-    input_data: Dict[str, Any],
-    step_definition: Dict[str, Any],
+    db: AsyncSession | None,
+    input_data: dict[str, Any],
+    step_definition: dict[str, Any],
 ):
     """Load the named credential for an outbound step inside the run tenant.
 
@@ -481,11 +483,11 @@ async def _credential_for_step(
 
 
 async def _credential_headers_for_step(
-    db: Optional[AsyncSession],
-    input_data: Dict[str, Any],
-    step_definition: Dict[str, Any],
+    db: AsyncSession | None,
+    input_data: dict[str, Any],
+    step_definition: dict[str, Any],
     force_refresh: bool = False,
-) -> Dict[str, str]:
+) -> dict[str, str]:
     """Resolve auth headers for a step credential, refreshing OAuth2 tokens."""
     credential = await _credential_for_step(db, input_data, step_definition)
     if credential is None:
@@ -506,7 +508,7 @@ class APICallExecutor(BaseExecutor):
         """
         return _is_safe_url(url, allow_loopback=allow_loopback)
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         method = step_definition.get("method", "GET").upper()
         url = step_definition.get("url", "")
         # Engine item 11: work on a copy. headers.update(input_data) used to
@@ -579,8 +581,8 @@ class APICallExecutor(BaseExecutor):
             except ValueError:
                 raise
             except Exception as e:
-                logger.error(f"API call failed: {str(e)}")
-                raise ValueError(f"API call failed: {str(e)}")
+                logger.error(f"API call failed: {e!s}")
+                raise ValueError(f"API call failed: {e!s}")
 
             if fail_on_error and response.status_code >= 400:
                 snippet = (response.text or "")[:300]
@@ -600,11 +602,11 @@ class APICallExecutor(BaseExecutor):
 
     async def compensate(
         self,
-        input_data: Dict[str, Any],
-        step_definition: Dict[str, Any],
-        output_data: Dict[str, Any],
-        db: Optional[AsyncSession] = None,
-    ) -> Dict[str, Any]:
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
         """Undo a completed API call via a declared compensating request (G6).
 
         If the step definition carries a ``compensate`` block
@@ -683,7 +685,7 @@ class DatabaseQueryExecutor(BaseExecutor):
         return mapping
 
     async def _run_user_for_query(
-        self, db: Optional[AsyncSession], input_data: Dict[str, Any],
+        self, db: AsyncSession | None, input_data: dict[str, Any],
         table: str, action: str,
     ):
         """Return the run user when the run context has one; enforce table access.
@@ -703,7 +705,7 @@ class DatabaseQueryExecutor(BaseExecutor):
         return user
 
     async def _validate_editable_fields(
-        self, db: Optional[AsyncSession], user, table: str, data: Any
+        self, db: AsyncSession | None, user, table: str, data: Any
     ) -> None:
         """Engine item 6: writes may only set fields the run user can edit."""
         if user is None or db is None or not isinstance(data, dict):
@@ -722,7 +724,7 @@ class DatabaseQueryExecutor(BaseExecutor):
         if denied:
             raise ValueError(f"Access denied to fields: {', '.join(denied)}")
 
-    def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
+    def _interpolate_value(self, value: Any, input_data: dict[str, Any]) -> Any:
         """Recursively interpolate $input.* references in values."""
         if isinstance(value, str) and value.startswith("$input."):
             field = value[7:]  # Remove "$input." prefix
@@ -733,7 +735,7 @@ class DatabaseQueryExecutor(BaseExecutor):
             return [self._interpolate_value(item, input_data) for item in value]
         return value
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         # Check for visual_query format from QueryBuilder
         visual_query = step_definition.get("visual_query")
         if visual_query and isinstance(visual_query, dict):
@@ -753,6 +755,12 @@ class DatabaseQueryExecutor(BaseExecutor):
                 result["rows"] = await query_security_service.filter_query_results(
                     db, run_user, table, result["rows"], "view"
                 )
+                tenant_value = getattr(run_user, "tenant_id", None)
+                if tenant_value is not None:
+                    result["rows"] = [
+                        row for row in result["rows"]
+                        if not isinstance(row, dict) or row.get("tenant_id") in (None, tenant_value)
+                    ]
                 result["row_count"] = len(result["rows"])
             return result
 
@@ -782,6 +790,24 @@ class DatabaseQueryExecutor(BaseExecutor):
         run_user = await self._run_user_for_query(db, input_data, table, action)
         if action in ("edit", "delete") and data is not None:
             await self._validate_editable_fields(db, run_user, table, data)
+
+        # Residual 4: tenant row-level scope. When the run user belongs to a tenant
+        # and the target table has a tenant_id column, force that predicate on reads
+        # and writes so query steps cannot read or change another tenant's rows.
+        tenant_value = getattr(run_user, "tenant_id", None) if run_user is not None else None
+        table_has_tenant = False
+        if tenant_value is not None:
+            from app.core.database import Base
+            table_obj = Base.metadata.tables.get(table)
+            table_has_tenant = table_obj is not None and "tenant_id" in table_obj.columns
+        if table_has_tenant:
+            if query_type in ("select", "update", "delete"):
+                conditions = dict(conditions or {})
+                conditions["tenant_id"] = tenant_value
+            elif query_type in ("insert", "upsert") and isinstance(data, dict):
+                if data.get("tenant_id") not in (None, tenant_value):
+                    raise ValueError("Tenant mismatch: run user cannot write another tenant's rows")
+                data = {**data, "tenant_id": tenant_value}
 
         # Build parameterized query (simulated for now — real impl would use asyncpg)
         param_idx = 1
@@ -876,7 +902,27 @@ class DatabaseQueryExecutor(BaseExecutor):
 
         logger.info(f"DatabaseQueryExecutor: {named_sql} with {len(named_params)} params")
 
-        rows: List[Dict[str, Any]] = []
+        # Residual 2: capture a compensation snapshot before mutating rows.
+        compensation: dict[str, Any] = {}
+        before_rows: list[dict[str, Any]] = []
+        if db is not None and query_type in ("update", "delete") and isinstance(conditions, dict) and conditions:
+            cond_keys = list(conditions.keys())
+            before_sql = (
+                f"SELECT * FROM {table} WHERE "
+                + " AND ".join(f"{k} = :b{i}" for i, k in enumerate(cond_keys, 1))
+            )
+            before_params = {f"b{i}": v for i, v in enumerate(conditions.values(), 1)}
+            before_result = await db.execute(sa_text(before_sql).bindparams(**before_params))
+            before_rows = [dict(r) for r in before_result.mappings().all()]
+        if query_type in ("insert", "update", "delete"):
+            compensation = {
+                "query_type": query_type,
+                "table": table,
+                "data": data if isinstance(data, dict) else None,
+                "before_rows": [self._json_safe_row(r) for r in before_rows],
+            }
+
+        rows: list[dict[str, Any]] = []
         row_count = 0
         truncated = False
         if db is not None:
@@ -912,9 +958,136 @@ class DatabaseQueryExecutor(BaseExecutor):
             "executed_at": datetime.utcnow().isoformat(),
             "sql": named_sql,
             "params_count": len(named_params),
+            "_compensation": compensation,
         }
 
-    async def _execute_visual_query(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], visual_query: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    @staticmethod
+    def _json_safe_row(row: dict[str, Any]) -> dict[str, Any]:
+        """Make a row dict JSON-safe for the compensation audit payload."""
+        safe: dict[str, Any] = {}
+        for key, value in row.items():
+            if isinstance(value, (datetime,)):
+                safe[key] = value.isoformat()
+            elif value is None or isinstance(value, (str, int, float, bool, list, dict)):
+                safe[key] = value
+            else:
+                safe[key] = str(value)
+        return safe
+
+    @staticmethod
+    def _coerce_compensation_row(table: str, row: dict[str, Any]) -> dict[str, Any]:
+        """Convert ISO strings back to datetimes for typed timestamp columns."""
+
+        from sqlalchemy import DateTime
+
+        from app.core.database import Base
+
+        table_obj = Base.metadata.tables.get(table)
+        coerced: dict[str, Any] = {}
+        for key, value in row.items():
+            col = table_obj.columns.get(key) if table_obj is not None else None
+            if isinstance(value, str) and col is not None and isinstance(col.type, DateTime):
+                try:
+                    value = datetime.fromisoformat(value)
+                except ValueError:
+                    pass
+            coerced[key] = value
+        return coerced
+
+    @staticmethod
+    def _comp_bind(name: str, table: str, column: str, value: Any):
+        """Build a typed bind parameter so JSON/timestamp columns adapt correctly."""
+        from sqlalchemy import bindparam
+
+        from app.core.database import Base
+
+        table_obj = Base.metadata.tables.get(table)
+        col = table_obj.columns.get(column) if table_obj is not None else None
+        if col is None:
+            return bindparam(name, value=value)
+        return bindparam(name, value=value, type_=col.type)
+
+    async def compensate(
+        self,
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
+        """Residual 2: undo a database_query mutation where the snapshot allows it."""
+        comp = (output_data or {}).get("_compensation")
+        if not isinstance(comp, dict) or not comp.get("query_type"):
+            return {"compensated": False, "note": "no compensation snapshot"}
+        if db is None:
+            return {"compensated": False, "note": "no database session"}
+        query_type = comp.get("query_type")
+        table = self._validate_identifier(comp.get("table"), "table name")
+        if query_type == "insert":
+            data = comp.get("data") or {}
+            if not isinstance(data, dict) or not data:
+                return {"compensated": False, "note": "insert has no key values to undo"}
+            cols = list(data.keys())
+            for col in cols:
+                self._validate_identifier(col, "column name")
+            sql = f"DELETE FROM {table} WHERE " + " AND ".join(
+                f"{c} = :p{i}" for i, c in enumerate(cols, 1)
+            )  # nosec B608 - identifiers validated, values bound
+            res = await db.execute(
+                sa_text(sql).bindparams(**{f"p{i}": v for i, v in enumerate(data.values(), 1)})
+            )
+            await db.flush()
+            affected = res.rowcount if res.rowcount is not None else 0
+            return {"compensated": affected > 0, "rows_affected": affected}
+        if query_type == "update":
+            rows = comp.get("before_rows") or []
+            if not rows:
+                return {"compensated": False, "note": "no previous rows captured"}
+            restored = 0
+            for row in rows:
+                if "id" not in row:
+                    continue
+                cols = [c for c in row if c != "id"]
+                for col in cols:
+                    self._validate_identifier(col, "column name")
+                if not cols:
+                    continue
+                sql = f"UPDATE {table} SET " + ", ".join(
+                    f"{c} = :p{i}" for i, c in enumerate(cols, 1)
+                ) + " WHERE id = :row_id"  # nosec B608 - identifiers validated, values bound
+                coerced = self._coerce_compensation_row(table, row)
+                binds = [
+                    self._comp_bind(f"p{i}", table, c, coerced[c])
+                    for i, c in enumerate(cols, 1)
+                ]
+                binds.append(self._comp_bind("row_id", table, "id", coerced["id"]))
+                res = await db.execute(sa_text(sql).bindparams(*binds))
+                restored += res.rowcount if res.rowcount is not None else 0
+            await db.flush()
+            return {"compensated": restored > 0, "rows_affected": restored}
+        if query_type == "delete":
+            rows = comp.get("before_rows") or []
+            if not rows:
+                return {"compensated": False, "note": "no deleted rows captured"}
+            reinserted = 0
+            for row in rows:
+                cols = list(row.keys())
+                for col in cols:
+                    self._validate_identifier(col, "column name")
+                sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES (" + ", ".join(
+                    f":p{i}" for i in range(1, len(cols) + 1)
+                ) + ")"  # nosec B608 - identifiers validated, values bound
+                coerced = self._coerce_compensation_row(table, row)
+                binds = [
+                    self._comp_bind(f"p{i}", table, c, coerced[c])
+                    for i, c in enumerate(cols, 1)
+                ]
+                await db.execute(sa_text(sql).bindparams(*binds))
+                reinserted += 1
+            await db.flush()
+            return {"compensated": reinserted > 0, "rows_affected": reinserted}
+        return {"compensated": False, "note": f"{query_type} cannot be compensated"}
+
+    async def _execute_visual_query(self, input_data: dict[str, Any], step_definition: dict[str, Any], visual_query: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         """Execute a visual query built with the QueryBuilder component.
 
         Delegates to shared query_executor service (Phase 4).
@@ -964,7 +1137,7 @@ class DatabaseQueryExecutor(BaseExecutor):
 class EmailExecutor(BaseExecutor):
     """Send email notifications via SMTP (P2.1)."""
 
-    def _interpolate(self, value: str, input_data: Dict[str, Any]) -> str:
+    def _interpolate(self, value: str, input_data: dict[str, Any]) -> str:
         """Replace $input.field references with actual values from input_data."""
         if not isinstance(value, str) or "$input." not in value:
             return str(value)
@@ -976,12 +1149,12 @@ class EmailExecutor(BaseExecutor):
 
         return re.sub(r'\$input\.(\w+)', replace_match, value)
 
-    def _recipient_list(self, value: Any, input_data: Dict[str, Any]) -> List[str]:
+    def _recipient_list(self, value: Any, input_data: dict[str, Any]) -> list[str]:
         """Interpolate and split a string/list of recipients into clean addresses."""
         if value is None:
             return []
         items = value if isinstance(value, (list, tuple)) else [value]
-        addresses: List[str] = []
+        addresses: list[str] = []
         for item in items:
             if item is None:
                 continue
@@ -993,12 +1166,12 @@ class EmailExecutor(BaseExecutor):
         return addresses
 
     @staticmethod
-    def _config_values(value: Any) -> List[str]:
+    def _config_values(value: Any) -> list[str]:
         """Return non-empty config values from a list or comma-separated string."""
         if value is None:
             return []
         items = value if isinstance(value, (list, tuple)) else [value]
-        out: List[str] = []
+        out: list[str] = []
         for item in items:
             if item is None:
                 continue
@@ -1009,9 +1182,9 @@ class EmailExecutor(BaseExecutor):
         return out
 
     @staticmethod
-    def _dedupe(addresses: List[str]) -> List[str]:
+    def _dedupe(addresses: list[str]) -> list[str]:
         seen = set()
-        out: List[str] = []
+        out: list[str] = []
         for addr in addresses:
             key = addr.lower()
             if key not in seen:
@@ -1019,7 +1192,7 @@ class EmailExecutor(BaseExecutor):
                 out.append(addr)
         return out
 
-    async def _tenant_for_run(self, db: AsyncSession, input_data: Dict[str, Any]) -> Optional[int]:
+    async def _tenant_for_run(self, db: AsyncSession, input_data: dict[str, Any]) -> int | None:
         """Resolve the workflow run's tenant for template/group scoping."""
         run_id = input_data.get("_workflow_run_id") or input_data.get("workflow_run_id")
         if not run_id:
@@ -1035,7 +1208,7 @@ class EmailExecutor(BaseExecutor):
         result = await db.execute(select(WorkflowRun.tenant_id).where(WorkflowRun.id == run_id_int))
         return result.scalar_one_or_none()
 
-    async def _resolve_template(self, db: AsyncSession, input_data: Dict[str, Any], step_definition: Dict[str, Any]):
+    async def _resolve_template(self, db: AsyncSession, input_data: dict[str, Any], step_definition: dict[str, Any]):
         """Load an active EmailTemplate by id or name, scoped to the run tenant."""
         from sqlalchemy import select
 
@@ -1075,12 +1248,12 @@ class EmailExecutor(BaseExecutor):
     async def _resolve_groups(
         self,
         db: AsyncSession,
-        input_data: Dict[str, Any],
-        step_definition: Dict[str, Any],
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
         ids_key: str,
         names_key: str,
         generic_key: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """Resolve requested recipient groups into a deduplicated address list."""
         ids = self._config_values(step_definition.get(ids_key))
         names = self._config_values(step_definition.get(names_key))
@@ -1119,12 +1292,12 @@ class EmailExecutor(BaseExecutor):
                 raise ValueError(f"Recipient group '{value}' not found")
             found.append(group)
 
-        addresses: List[str] = []
+        addresses: list[str] = []
         for group in found:
             addresses.extend(self._recipient_list(group.emails or "", input_data))
         return self._dedupe(addresses)
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         definition = step_definition or {}
         to_list = self._recipient_list(definition.get("to", ""), input_data)
         cc_list = self._recipient_list(definition.get("cc"), input_data)
@@ -1192,7 +1365,7 @@ class EmailExecutor(BaseExecutor):
         # M11 fix: run blocking SMTP I/O in a thread pool so the async event
         # loop is not blocked for the duration of the SMTP transaction.
         from app.services.email_service import send_email
-        kwargs: Dict[str, Any] = {"to": to, "subject": subject, "body": body}
+        kwargs: dict[str, Any] = {"to": to, "subject": subject, "body": body}
         if cc_list:
             kwargs["cc"] = cc_list
         if bcc_list:
@@ -1211,7 +1384,7 @@ class EmailExecutor(BaseExecutor):
 class ConditionExecutor(BaseExecutor):
     """Evaluate conditions for branching"""
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         routes = step_definition.get("routes")
         expression = "True"
         if isinstance(routes, list) and routes:
@@ -1241,7 +1414,7 @@ class ConditionExecutor(BaseExecutor):
 class DelayExecutor(BaseExecutor):
     """Add a delay/sleep"""
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         # Engine item 12: numeric strings (templated input) now work, invalid
         # or oversized delays raise ValueError instead of TypeError/sleeping forever.
         seconds = _coerce_delay_seconds(step_definition.get("seconds", 0))
@@ -1262,7 +1435,7 @@ class FormExecutor(BaseExecutor):
     If no submission exists, creates a new one from input_data.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         form_id = step_definition.get("form_id")
         if not form_id:
             raise ValueError("Form step requires a 'form_id'")
@@ -1289,6 +1462,7 @@ class FormExecutor(BaseExecutor):
             else:
                 session = owned_cm
         owns_session = owned_cm is not None and hasattr(owned_cm, "__aenter__")
+        created_new = False
 
         try:
             # Get the form
@@ -1322,9 +1496,7 @@ class FormExecutor(BaseExecutor):
                         expected_type = field_def.get("type", "string")
                         if expected_type in ("number", "currency") and isinstance(value, (int, float)) and not isinstance(value, bool):
                             filtered_data[field_name] = float(value)
-                        elif expected_type == "integer" and isinstance(value, int):
-                            filtered_data[field_name] = value
-                        elif expected_type == "boolean" and isinstance(value, bool):
+                        elif expected_type == "integer" and isinstance(value, int) or expected_type == "boolean" and isinstance(value, bool):
                             filtered_data[field_name] = value
                         else:
                             filtered_data[field_name] = str(value) if value is not None else ""
@@ -1335,6 +1507,7 @@ class FormExecutor(BaseExecutor):
                     session, form_id, filtered_data, commit=(db is None),
                     tenant_id=form.tenant_id,
                 )
+                created_new = True
                 if run_id is not None:
                     submission.workflow_run_id = int(run_id)
                     if db is not None:
@@ -1351,8 +1524,31 @@ class FormExecutor(BaseExecutor):
             "submission_id": submission.id,
             "data": submission_data,
             "status": "form_submitted",
+            "created_new": created_new,
             "executed_at": datetime.utcnow().isoformat(),
         }
+
+    async def compensate(
+        self,
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
+        """Residual 2: delete a submission this step created (reused ones stay)."""
+        if not (output_data or {}).get("created_new"):
+            return {"compensated": False, "note": "no new submission created"}
+        submission_id = (output_data or {}).get("submission_id")
+        if not submission_id or db is None:
+            return {"compensated": False, "note": "no database session or submission id"}
+        from app.models.forms import FormSubmission
+
+        submission = await db.get(FormSubmission, int(submission_id))
+        if submission is None:
+            return {"compensated": False, "note": "submission already gone"}
+        await db.delete(submission)
+        await db.flush()
+        return {"compensated": True, "deleted_submission_id": int(submission_id)}
 
 
 class WebhookExecutor(BaseExecutor):
@@ -1361,7 +1557,7 @@ class WebhookExecutor(BaseExecutor):
     Makes an HTTP POST request to the configured URL with the input data as JSON.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         url = step_definition.get("url")
         if not url:
             raise ValueError("Webhook step requires a 'url'")
@@ -1396,8 +1592,8 @@ class WebhookExecutor(BaseExecutor):
                     "executed_at": datetime.utcnow().isoformat(),
                 }
             except Exception as e:
-                logger.error(f"Webhook call to {url} failed: {str(e)}")
-                raise ValueError(f"Webhook call failed: {str(e)}")
+                logger.error(f"Webhook call to {url} failed: {e!s}")
+                raise ValueError(f"Webhook call failed: {e!s}")
 
 
 # ---------------------------------------------------------------------------
@@ -1469,11 +1665,11 @@ class _RestrictedProxy:
         obj = object.__getattribute__(self, "_obj")
         return bool(obj)
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         obj = object.__getattribute__(self, "_obj")
         return obj == _unwrap(other)
 
-    def __ne__(self, other: Any) -> bool:
+    def __ne__(self, other: object) -> bool:
         obj = object.__getattribute__(self, "_obj")
         return obj != _unwrap(other)
 
@@ -1765,7 +1961,7 @@ def _custom_code_context():
     return mp.get_context()
 
 
-def _custom_code_worker(code: str, input_data: Dict[str, Any], result_path: str, timeout: int) -> None:
+def _custom_code_worker(code: str, input_data: dict[str, Any], result_path: str, timeout: int) -> None:
     """Run custom code inside a child process and report the result by writing it
     to ``result_path`` (a temp file).
 
@@ -1868,6 +2064,70 @@ def _reconstruct_exception(err_type: str, err_msg: str) -> BaseException:
         return RuntimeError(err_msg)
 
 
+def _run_custom_code_in_docker(code: str, input_data: dict[str, Any], timeout: int) -> dict[str, Any]:
+    """Residual 1: run custom code in a locked-down, network-less container.
+
+    Enabled with ``CUSTOM_CODE_SANDBOX_MODE=docker``. The backend source is mounted
+    read-only and the container runs as an unprivileged user with all capabilities
+    dropped, a read-only root filesystem, no network, a small /tmp, and memory/PID
+    limits. The Python-level AST sandbox in ``_custom_code_worker`` still applies
+    inside the container.
+    """
+    import base64
+    import pickle as _pickle
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from app.core.config import settings
+
+    docker = shutil.which("docker")
+    if not docker:
+        raise ValueError("custom_code_sandbox_mode='docker' requires the docker CLI")
+    app_root = Path(__file__).resolve().parents[2]
+    image = (
+        getattr(settings, "custom_code_docker_image", "pythonworkflow-backend:latest")
+        or "pythonworkflow-backend:latest"
+    )
+    runner = (
+        "import base64,pickle,sys;"
+        "from app.services.step_executors import _custom_code_worker;"
+        "code,data,timeout=pickle.loads(sys.stdin.buffer.read());"
+        "path='/tmp/cc_result.pkl';"
+        "_custom_code_worker(code,data,path,timeout);"
+        "sys.stdout.buffer.write(base64.b64encode(open(path,'rb').read()))"
+    )
+    cmd = [
+        docker, "run", "--rm", "-i", "--network", "none", "--read-only",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "64", "--memory", "256m",
+        "--tmpfs", "/tmp:rw,size=32m", "--user", "65534:65534",
+        "-e", "PYTHONPATH=/app", "-v", f"{app_root}:/app:ro",
+        image, "python", "-c", runner,
+    ]
+    payload = _pickle.dumps((code, input_data, timeout))
+    try:
+        completed = subprocess.run(
+            cmd, input=payload, capture_output=True, timeout=timeout + 15, check=False
+        )
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(
+            f"Custom code step exceeded timeout of {timeout}s and was terminated"
+        ) from None
+    if completed.returncode != 0:
+        err = completed.stderr.decode("utf-8", "replace")[:500]
+        raise RuntimeError(f"Custom code sandbox container failed: {err}")
+    try:
+        record = _pickle.loads(base64.b64decode(completed.stdout))  # nosec B301 - own container output
+    except Exception as exc:
+        raise RuntimeError("Custom code sandbox container returned no valid result") from exc
+    status = record[0] if isinstance(record, tuple) and record else None
+    if status == "err":
+        _, err_type, err_msg = record
+        raise _reconstruct_exception(err_type, err_msg)
+    return record[1]
+
+
 class CustomCodeExecutor(BaseExecutor):
     """Execute custom Python code in a thread with timeout (P2.4).
 
@@ -1887,19 +2147,19 @@ class CustomCodeExecutor(BaseExecutor):
 
     DEFAULT_TIMEOUT = 60
 
-    def _run_code(self, code: str, input_data: Dict[str, Any], timeout: int) -> Dict[str, Any]:
+    def _run_code(self, code: str, input_data: dict[str, Any], timeout: int) -> dict[str, Any]:
         """Synchronous code execution in restricted namespace."""
         # H9: reject code before running it (dunder/frame/format/import checks).
         _validate_custom_code(code)
         # Wrap input_data so that every value accessed by the user code is
         # proxied through _RestrictedProxy.
         wrapped_input = {k: _wrap(v) for k, v in (input_data or {}).items()}
-        output_dict: Dict[str, Any] = {}
+        output_dict: dict[str, Any] = {}
         local_vars = {"input_data": wrapped_input, "output": output_dict}
 
         # Restrict builtins to safe subset.  getattr/hasattr/setattr are
         # customised so they route through the proxy gate.
-        safe_builtins: Dict[str, Any] = {
+        safe_builtins: dict[str, Any] = {
             "len": len,
             "str": str,
             "int": int,
@@ -1966,12 +2226,32 @@ class CustomCodeExecutor(BaseExecutor):
         # Unwrap output values before returning
         return {k: _unwrap(v) for k, v in (output_dict or {}).items()}
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         code = step_definition.get("code", "")
         if not code:
             raise ValueError("Custom code step requires 'code'")
 
         timeout = step_definition.get("timeout", self.DEFAULT_TIMEOUT)
+
+        from app.core.config import settings
+
+        sandbox_mode = str(
+            getattr(settings, "custom_code_sandbox_mode", "subprocess") or "subprocess"
+        ).strip().lower()
+        if sandbox_mode == "docker":
+            loop = asyncio.get_running_loop()
+            try:
+                output = await loop.run_in_executor(
+                    None, _run_custom_code_in_docker, code, input_data, timeout
+                )
+            except TimeoutError:
+                raise
+            except Exception as e:
+                raise ValueError(f"Custom code execution failed: {e!s}")
+            return {
+                **output,
+                "executed_at": datetime.utcnow().isoformat(),
+            }
 
         # Run in a child process so we can enforce a *hard* wall-clock timeout
         # (terminate a runaway / infinite-loop step) and apply per-process
@@ -2080,11 +2360,24 @@ class CustomCodeExecutor(BaseExecutor):
         except TimeoutError:
             raise
         except Exception as e:
-            raise ValueError(f"Custom code execution failed: {str(e)}")
+            raise ValueError(f"Custom code execution failed: {e!s}")
 
         return {
             **output,
             "executed_at": datetime.utcnow().isoformat(),
+        }
+
+    async def compensate(
+        self,
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
+        """Custom code can do arbitrary side effects; these cannot be undone safely."""
+        return {
+            "compensated": False,
+            "note": "custom code side effects cannot be reversed automatically",
         }
 
 
@@ -2107,7 +2400,7 @@ class CalculationExecutor(BaseExecutor):
     created target as ``{"target_key": key, "id": id}``.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         expression = step_definition.get("expression", "")
         if not expression:
             raise ValueError("Calculation step requires an 'expression'")
@@ -2129,7 +2422,7 @@ class CalculationExecutor(BaseExecutor):
 
         date_target_key = step_definition.get("date_target_key")
         date_targets = step_definition.get("date_targets")
-        created_targets: List[Dict[str, Any]] = []
+        created_targets: list[dict[str, Any]] = []
 
         # Phase 0.4: create DateTarget when date_target_key is present
         if date_target_key and db is not None:
@@ -2177,7 +2470,7 @@ class CalculationExecutor(BaseExecutor):
         return output
 
     @staticmethod
-    async def _create_date_target(db: AsyncSession, input_data: Dict[str, Any], target_key: str, result) -> int:
+    async def _create_date_target(db: AsyncSession, input_data: dict[str, Any], target_key: str, result) -> int:
         """Persist a DateTarget record and return its ID."""
         from app.models.date_targets import DateTarget
 
@@ -2261,7 +2554,7 @@ class TransformExecutor(BaseExecutor):
     only ``$input.*`` references are interpolated here.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         operations = step_definition.get("operations")
         if not isinstance(operations, list) or not operations:
             raise ValueError("Transform step requires a non-empty 'operations' list")
@@ -2279,7 +2572,7 @@ class TransformExecutor(BaseExecutor):
         }
 
     # -- operation dispatch -------------------------------------------------- #
-    def _apply_op(self, data: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, Any]:
+    def _apply_op(self, data: dict[str, Any], op: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(op, dict) or "op" not in op:
             raise ValueError(f"Invalid transform operation: {op!r} (expected an 'op' key)")
         kind = op["op"]
@@ -2392,7 +2685,7 @@ class TransformExecutor(BaseExecutor):
 
     # -- helpers ------------------------------------------------------------- #
     @staticmethod
-    def _deep_merge(dst: Dict[str, Any], src: Dict[str, Any]) -> Dict[str, Any]:
+    def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
         for key, value in src.items():
             if isinstance(value, dict) and isinstance(dst.get(key), dict):
                 TransformExecutor._deep_merge(dst[key], value)
@@ -2400,7 +2693,7 @@ class TransformExecutor(BaseExecutor):
                 dst[key] = value
         return dst
 
-    def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
+    def _interpolate_value(self, value: Any, input_data: dict[str, Any]) -> Any:
         """Recursively interpolate $input.* references (same style as other executors)."""
         if isinstance(value, str) and value.startswith("$input."):
             field = value[len("$input."):]
@@ -2450,7 +2743,7 @@ class JoinExecutor(BaseExecutor):
 
     META_KEYS = {"_workflow_run_id", "_workflow_step_id"}
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         sources = step_definition.get("sources") or []
         if not isinstance(sources, list):
             raise ValueError("Join 'sources' must be a list")
@@ -2551,7 +2844,7 @@ class JoinExecutor(BaseExecutor):
             raise ValueError(f"Join source #{index} has an invalid alias: {alias!r}")
         return step_id, key, alias
 
-    async def _load_step_outputs(self, sources, input_data: Dict[str, Any], db):
+    async def _load_step_outputs(self, sources, input_data: dict[str, Any], db):
         """Fetch latest completed/skipped outputs for all step_id sources at once."""
         if db is None:
             raise ValueError(
@@ -2599,7 +2892,7 @@ class ReportExecutor(BaseExecutor):
     Supports visual_query format from the QueryBuilder component (Phase 3).
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         report_type = step_definition.get("report_type", "table")
         title = step_definition.get("title", "Report")
         data_source_step_id = step_definition.get("data_source_step_id")
@@ -2622,7 +2915,7 @@ class ReportExecutor(BaseExecutor):
             "executed_at": datetime.utcnow().isoformat(),
         }
 
-    async def _execute_visual_query(self, title: str, step_definition: Dict[str, Any], visual_query: Dict[str, Any], input_data: Dict[str, Any], db: Optional[AsyncSession]) -> Dict[str, Any]:
+    async def _execute_visual_query(self, title: str, step_definition: dict[str, Any], visual_query: dict[str, Any], input_data: dict[str, Any], db: AsyncSession | None) -> dict[str, Any]:
         """Execute a visual query via shared query_executor service (Phase 4)."""
         from app.core.database import async_session_factory
         from app.services.query_executor import execute_visual_query as run_visual
@@ -2676,7 +2969,7 @@ class ReportExecutor(BaseExecutor):
             "executed_at": datetime.utcnow().isoformat(),
         }
 
-    async def _execute_sql(self, title: str, step_definition: Dict[str, Any], input_data: Dict[str, Any], db: Optional[AsyncSession]) -> Dict[str, Any]:
+    async def _execute_sql(self, title: str, step_definition: dict[str, Any], input_data: dict[str, Any], db: AsyncSession | None) -> dict[str, Any]:
         """Execute raw SQL via shared query_executor service (Phase 4).
 
         C3 fix: delegates parameterization to execute_raw_sql which uses
@@ -2718,14 +3011,14 @@ class ReportExecutor(BaseExecutor):
             }
         except Exception as e:
             # L2: Raise consistently like other executors instead of returning error dict
-            logger.error(f"SQL report query failed: {str(e)}")
-            raise ValueError(f"SQL report query failed: {str(e)}") from e
+            logger.error(f"SQL report query failed: {e!s}")
+            raise ValueError(f"SQL report query failed: {e!s}") from e
 
 
 class ReadonlyFormExecutor(BaseExecutor):
     """Render read-only form (P5.3)."""
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         form_id = step_definition.get("form_id")
         title = step_definition.get("title", "Form")
 
@@ -2744,7 +3037,7 @@ class AIConditionExecutor(BaseExecutor):
     Falls back to a default expression if AI generation fails.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         description = step_definition.get("description", "")
         fallback_expression = step_definition.get("fallback_expression", "True")
 
@@ -2762,7 +3055,7 @@ class AIConditionExecutor(BaseExecutor):
             logger.warning(f"AI condition generation failed, using fallback: {e}")
             return await self._evaluate_expression(fallback_expression, input_data)
 
-    async def _evaluate_expression(self, expression: str, input_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _evaluate_expression(self, expression: str, input_data: dict[str, Any]) -> dict[str, Any]:
         """Evaluate an expression using the shared AST-based safe evaluator (C2 fix)."""
         from app.services.safe_eval import SafeEvalError, safe_eval
         try:
@@ -2775,7 +3068,7 @@ class AIConditionExecutor(BaseExecutor):
         except SafeEvalError as e:
             raise ValueError(f"AI condition evaluation failed: {e}") from e
         except Exception as e:
-            raise ValueError(f"AI condition evaluation failed: {str(e)}")
+            raise ValueError(f"AI condition evaluation failed: {e!s}")
 
 
 class ProgrammableDelayExecutor(BaseExecutor):
@@ -2788,7 +3081,7 @@ class ProgrammableDelayExecutor(BaseExecutor):
     - Cron-like expressions (basic)
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         delay_type = step_definition.get("delay_type", "seconds")
 
         if delay_type == "seconds":
@@ -2816,8 +3109,18 @@ class ProgrammableDelayExecutor(BaseExecutor):
         elif delay_type == "cron":
             # Engine item 12: wait until the next time the expression matches
             # (day/month/day-of-week fields, steps and ranges are honoured).
+            # Residual 6: use the configured scheduler timezone (default UTC).
             cron_expr = str(step_definition.get("cron_expression", "") or "")
-            now = datetime.now(timezone.utc)
+            from zoneinfo import ZoneInfo
+
+            from app.core.config import settings
+
+            tz_name = (getattr(settings, "scheduler_timezone", "UTC") or "UTC").strip() or "UTC"
+            try:
+                tz = ZoneInfo(tz_name)
+            except Exception:
+                tz = UTC
+            now = datetime.now(tz)
             target = _next_cron_occurrence(cron_expr, now)
             delay_seconds = (target - now).total_seconds()
             if delay_seconds > MAX_CRON_DELAY_SECONDS:
@@ -2851,7 +3154,7 @@ class CmdbLookupExecutor(BaseExecutor):
       match_mode: "first" (default) or "all" — return first match or all matches
     """
 
-    def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
+    def _interpolate_value(self, value: Any, input_data: dict[str, Any]) -> Any:
         if isinstance(value, str) and value.startswith("$input."):
             field = value[7:]
             return input_data.get(field, value)
@@ -2895,7 +3198,7 @@ class CmdbLookupExecutor(BaseExecutor):
             return str(ci_value).lower().endswith(str(lookup_value).lower())
         return str(ci_value) == str(lookup_value)
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         if not db:
             raise ValueError("cmdb_lookup requires a database session")
 
@@ -3024,7 +3327,7 @@ class CmdbUpdateExecutor(BaseExecutor):
       name: str — optional: update the CI's name
     """
 
-    def _interpolate_value(self, value: Any, input_data: Dict[str, Any]) -> Any:
+    def _interpolate_value(self, value: Any, input_data: dict[str, Any]) -> Any:
         if isinstance(value, str) and value.startswith("$input."):
             field = value[7:]
             return input_data.get(field, value)
@@ -3034,7 +3337,7 @@ class CmdbUpdateExecutor(BaseExecutor):
             return [self._interpolate_value(item, input_data) for item in value]
         return value
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any], db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any], db: AsyncSession | None = None) -> dict[str, Any]:
         if not db:
             raise ValueError("cmdb_update requires a database session")
 
@@ -3107,6 +3410,8 @@ class CmdbUpdateExecutor(BaseExecutor):
 
         # Apply updates
         old_data = dict(item.ci_data or {})
+        old_status = item.status
+        old_name = item.name
         new_data = dict(old_data)
 
         updates = self._interpolate_value(step_definition.get("updates", {}), input_data)
@@ -3138,8 +3443,37 @@ class CmdbUpdateExecutor(BaseExecutor):
             "ci_type_key": ci_type.key if ci_type else "",
             "fields_updated": list(updates.keys()) if updates else [],
             "old_values": {k: old_data.get(k) for k in updates} if updates else {},
+            "previous_ci_data": old_data,
+            "previous_status": old_status,
+            "previous_name": old_name,
             "executed_at": datetime.utcnow().isoformat(),
         }
+
+    async def compensate(
+        self,
+        input_data: dict[str, Any],
+        step_definition: dict[str, Any],
+        output_data: dict[str, Any],
+        db: AsyncSession | None = None,
+    ) -> dict[str, Any]:
+        """Residual 2: restore the CI fields changed by this step."""
+        if not (output_data or {}).get("updated"):
+            return {"compensated": False, "note": "nothing updated"}
+        if db is None or not output_data.get("ci_id"):
+            return {"compensated": False, "note": "no database session or ci_id"}
+        from app.models.cmdb import ConfigurationItem
+
+        item = await db.get(ConfigurationItem, int(output_data["ci_id"]))
+        if item is None:
+            return {"compensated": False, "note": "configuration item no longer exists"}
+        if "previous_ci_data" in output_data:
+            item.ci_data = output_data.get("previous_ci_data") or {}
+        if "previous_status" in output_data:
+            item.status = output_data.get("previous_status")
+        if "previous_name" in output_data:
+            item.name = output_data.get("previous_name")
+        await db.flush()
+        return {"compensated": True, "ci_id": item.id}
 
 
 class LoopExecutor(BaseExecutor):
@@ -3179,8 +3513,8 @@ class LoopExecutor(BaseExecutor):
       executed_at
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any],
-                        db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any],
+                        db: AsyncSession | None = None) -> dict[str, Any]:
         # Engine item 9: a loop whose inner step is another loop recursed until
         # RecursionError. Count nesting through input_data["_loop_depth"] and
         # fail with a clear error at the limit.
@@ -3188,10 +3522,14 @@ class LoopExecutor(BaseExecutor):
             loop_depth = int((input_data or {}).get("_loop_depth", 0) or 0)
         except (TypeError, ValueError):
             loop_depth = 0
-        if loop_depth >= MAX_LOOP_DEPTH:
+        from app.core.config import settings
+
+        _loop_setting = getattr(settings, "max_loop_depth", MAX_LOOP_DEPTH)
+        max_loop_depth = int(_loop_setting) if _loop_setting is not None else MAX_LOOP_DEPTH
+        if loop_depth >= max_loop_depth:
             raise ValueError(
                 f"Loop nesting too deep: depth {loop_depth + 1} exceeds the "
-                f"maximum of {MAX_LOOP_DEPTH}"
+                f"maximum of {max_loop_depth}"
             )
 
         item_key = step_definition.get("item_key", "item")
@@ -3227,7 +3565,7 @@ class LoopExecutor(BaseExecutor):
             )
 
         # --- Run one item -----------------------------------------------------------
-        async def run_one(i: int) -> Dict[str, Any]:
+        async def run_one(i: int) -> dict[str, Any]:
             item = collection[i]
             item_input = {
                 **(input_data or {}), item_key: item, index_key: i,
@@ -3242,7 +3580,7 @@ class LoopExecutor(BaseExecutor):
                 entry["output"] = _unwrap(output)
             return entry
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         if concurrent and len(collection) > 1:
             # Low finding: concurrent mode used an unbounded bare gather()
             # (max_workers ignored), so one failing item did not stop the
@@ -3252,14 +3590,14 @@ class LoopExecutor(BaseExecutor):
             workers = max(1, min(int(max_workers or 5), len(collection)))
             sem = asyncio.Semaphore(workers)
 
-            async def _guarded(i: int) -> Dict[str, Any]:
+            async def _guarded(i: int) -> dict[str, Any]:
                 async with sem:
                     return await run_one(i)
 
             tasks = {asyncio.ensure_future(_guarded(i)): i for i in range(len(collection))}
             pending = set(tasks)
-            by_index: Dict[int, Dict[str, Any]] = {}
-            broken_at: Optional[int] = None
+            by_index: dict[int, dict[str, Any]] = {}
+            broken_at: int | None = None
             cancelled_tasks = []
             try:
                 while pending:
@@ -3301,7 +3639,7 @@ class LoopExecutor(BaseExecutor):
                     break
 
         processed_items = [e["item"] for e in results]
-        output: Dict[str, Any] = {
+        output: dict[str, Any] = {
             "loop_count": len(results),
             "loop_requested": requested,
             "loop_items": processed_items,
@@ -3311,9 +3649,9 @@ class LoopExecutor(BaseExecutor):
         output["executed_at"] = datetime.utcnow().isoformat()
         return output
 
-    async def _resolve_collection(self, input_data: Dict[str, Any],
-                                  step_definition: Dict[str, Any],
-                                  db: Optional[AsyncSession]) -> Any:
+    async def _resolve_collection(self, input_data: dict[str, Any],
+                                  step_definition: dict[str, Any],
+                                  db: AsyncSession | None) -> Any:
         """Resolve the loop collection from its configured source.
 
         Sources:
@@ -3407,8 +3745,8 @@ class TryCatchExecutor(BaseExecutor):
     those are required.
     """
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any],
-                      db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any],
+                      db: AsyncSession | None = None) -> dict[str, Any]:
         try_steps = step_definition.get("try_steps") or []
         catch_steps = step_definition.get("catch_steps") or []
         if not isinstance(try_steps, list) or not try_steps:
@@ -3422,8 +3760,8 @@ class TryCatchExecutor(BaseExecutor):
         self._validate_steps(catch_steps, "catch_steps")
 
         compensate_try_steps = step_definition.get("compensate_try_steps", True) is not False
-        completed: List[Dict[str, Any]] = []
-        result: Dict[str, Any] = {"try_results": [], "catch_results": [], "compensations": []}
+        completed: list[dict[str, Any]] = []
+        result: dict[str, Any] = {"try_results": [], "catch_results": [], "compensations": []}
 
         try:
             await self._run_steps(
@@ -3475,7 +3813,7 @@ class TryCatchExecutor(BaseExecutor):
     @staticmethod
     def _error_context(
         input_data, error: Exception, error_msg: str, failed_step_type=None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Error fields injected into every catch step's input."""
         return {
             "error": error_msg,
@@ -3503,7 +3841,7 @@ class TryCatchExecutor(BaseExecutor):
                     f"{spec['step_type']!r}"
                 )
 
-    async def _run_steps(self, steps, input_data, db, completed, results) -> List[Dict[str, Any]]:
+    async def _run_steps(self, steps, input_data, db, completed, results) -> list[dict[str, Any]]:
         """Run nested steps sequentially through the shared executor registry.
 
         ``results`` is supplied by the caller so a failing step is still visible
@@ -3551,9 +3889,9 @@ class TryCatchExecutor(BaseExecutor):
                 })
         return results
 
-    async def _compensate(self, completed, db) -> List[Dict[str, Any]]:
+    async def _compensate(self, completed, db) -> list[dict[str, Any]]:
         """Undo completed try steps in reverse order; never abort on one failure."""
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for rec in reversed(completed):
             try:
                 detail = await rec["executor"].compensate(
@@ -3595,7 +3933,7 @@ class SubWorkflowExecutor(BaseExecutor):
     the parent — the child run owns its own outcome and error hooks.
     """
 
-    def _interpolate_input(self, template: Any, input_data: Dict[str, Any]) -> Any:
+    def _interpolate_input(self, template: Any, input_data: dict[str, Any]) -> Any:
         """Recursively interpolate $input.* in a template value."""
         if isinstance(template, str) and "$input." in template:
             import re
@@ -3609,8 +3947,8 @@ class SubWorkflowExecutor(BaseExecutor):
             return [self._interpolate_input(item, input_data) for item in template]
         return template
 
-    async def execute(self, input_data: Dict[str, Any], step_definition: Dict[str, Any],
-                     db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def execute(self, input_data: dict[str, Any], step_definition: dict[str, Any],
+                     db: AsyncSession | None = None) -> dict[str, Any]:
         """Execute a sub-workflow synchronously, or launch it in the background."""
         from app.services.workflow_engine import workflow_engine
 
@@ -3637,8 +3975,8 @@ class SubWorkflowExecutor(BaseExecutor):
             ) from None
 
         parent_run_id = input_data.get("_workflow_run_id")
-        child_depth: Optional[int] = None
-        child_user_id: Optional[int] = None
+        child_depth: int | None = None
+        child_user_id: int | None = None
         if db is not None:
             from app.models.schemas import Workflow as WorkflowModel
             from app.models.schemas import WorkflowRun as WorkflowRunModel
@@ -3672,7 +4010,7 @@ class SubWorkflowExecutor(BaseExecutor):
                         )
                     child_user_id = int(effective_user.id)
                 # Walk the parent chain: reject a cycle (A -> B -> A) and cap depth.
-                seen_runs: Set[int] = set()
+                seen_runs: set[int] = set()
                 cur = parent_run
                 chain_length = 0
                 while cur is not None and cur.id not in seen_runs:
@@ -3693,12 +4031,18 @@ class SubWorkflowExecutor(BaseExecutor):
                             cur = await db.get(WorkflowRunModel, int(parent_pid))
                         except (TypeError, ValueError):
                             cur = None
+                from app.core.config import settings
+
+                _depth_setting = getattr(settings, "max_subworkflow_depth", MAX_SUBWORKFLOW_DEPTH)
+                max_depth = (
+                    int(_depth_setting) if _depth_setting is not None else MAX_SUBWORKFLOW_DEPTH
+                )
                 recorded_depth = int((parent_run.custom_data or {}).get("sub_workflow_depth", 0) or 0)
                 child_depth = max(chain_length, recorded_depth + 1)
-                if child_depth > MAX_SUBWORKFLOW_DEPTH:
+                if child_depth > max_depth:
                     raise ValueError(
                         f"Sub-workflow nesting too deep: depth {child_depth} exceeds "
-                        f"the maximum of {MAX_SUBWORKFLOW_DEPTH}"
+                        f"the maximum of {max_depth}"
                     )
 
         # Interpolate input data
@@ -3763,7 +4107,7 @@ class SubWorkflowExecutor(BaseExecutor):
                 self._wait_for_run_completion(db, sub_run.id, timeout),
                 timeout=timeout
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # H8: do not leave the child running after the parent step gave up.
             await self._cancel_run_if_active(db, sub_run.id)
             # M6: surface a timed-out child as a failed *step* so on-failure
@@ -3832,23 +4176,24 @@ class SubWorkflowExecutor(BaseExecutor):
 
         from sqlalchemy import select as sa_select
 
+        from app.core.database import async_session_factory
         from app.models.schemas import WorkflowRun
 
         start = asyncio.get_event_loop().time()
         while True:
             await asyncio.sleep(5)  # Poll every 5 seconds
 
-            # H8: populate_existing refreshes the identity-map copy. Without it,
-            # expire_on_commit=False meant this query kept returning the stale
-            # 'pending'/'running' object loaded when the child was triggered, so a
-            # real synchronous sub-workflow waited until timeout and failed.
+            # H8: populate_existing refreshes the identity-map copy. Residual 3:
+            # poll in a short-lived session so the parent's transaction is not
+            # held open for the whole wait (the child writes on its own session).
             stmt = (
                 sa_select(WorkflowRun)
                 .where(WorkflowRun.id == run_id)
                 .execution_options(populate_existing=True)
             )
-            result = await db.execute(stmt)
-            run = result.scalar_one_or_none()
+            async with async_session_factory() as poll_db:
+                result = await poll_db.execute(stmt)
+                run = result.scalar_one_or_none()
 
             if not run:
                 raise ValueError(f"Sub-workflow run {run_id} not found")
@@ -3858,7 +4203,7 @@ class SubWorkflowExecutor(BaseExecutor):
 
             elapsed = asyncio.get_event_loop().time() - start
             if elapsed > timeout:
-                raise asyncio.TimeoutError(f"Timed out after {timeout}s")
+                raise TimeoutError(f"Timed out after {timeout}s")
 
     async def _cancel_run_if_active(self, db: AsyncSession, run_id: int) -> None:
         """H8: mark an unfinished child run cancelled when the parent gives up.
@@ -3879,7 +4224,7 @@ class SubWorkflowExecutor(BaseExecutor):
             if run is None or run.status not in ("pending", "running", "waiting", "paused"):
                 return
             run.status = "cancelled"
-            run.completed_at = datetime.now(timezone.utc)
+            run.completed_at = datetime.now(UTC)
             if not run.error_message:
                 run.error_message = (
                     f"Cancelled: parent sub-workflow step timed out (run {run_id})"
