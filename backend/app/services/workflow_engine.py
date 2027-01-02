@@ -149,6 +149,9 @@ class WorkflowEngine:
         # Strong references to in-flight run tasks so the event loop cannot
         # garbage-collect them mid-run (findings 1/2: unretained create_task).
         self._background_tasks: Set[asyncio.Task] = set()
+        # Latest in-flight task per run id, so a replay can wait for the old
+        # worker to finish finalizing and release its advisory lock.
+        self._run_tasks: Dict[int, asyncio.Task] = {}
         # Identity written to workflow_runs.claimed_by by the queue worker and
         # used to refresh heartbeat_at while a run executes.
         self.worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
@@ -163,16 +166,37 @@ class WorkflowEngine:
         """Start ``_execute_workflow`` in the background and retain the task."""
         task = asyncio.create_task(self._execute_workflow(run_id))
         self._background_tasks.add(task)
-        task.add_done_callback(self._on_run_task_done)
+        self._run_tasks[int(run_id)] = task
+        task.add_done_callback(lambda t, rid=run_id: self._on_run_task_done(t, rid))
         return task
 
-    def _on_run_task_done(self, task: asyncio.Task) -> None:
+    def _on_run_task_done(self, task: asyncio.Task, run_id: int | None = None) -> None:
         self._background_tasks.discard(task)
+        if run_id is not None and self._run_tasks.get(int(run_id)) is task:
+            self._run_tasks.pop(int(run_id), None)
         if task.cancelled():
             return
         exc = task.exception()
         if exc is not None:
             logger.error("Background workflow run task failed: %s", exc)
+
+    async def _wait_for_active_run_task(self, run_id: int, timeout: float = 5.0) -> None:
+        """Wait for an in-process task for this run to finish before replay.
+
+        A failed run's background task can commit ``failed`` and still hold its
+        advisory lock while it finalizes compensation, notifications and the
+        remaining step rows. Replaying during that window spawns a task that
+        cannot take the lock and is skipped; the run then stays pending.
+        """
+        task = self._run_tasks.get(int(run_id))
+        if task is None or task.done():
+            return
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except asyncio.TimeoutError:
+            raise ValueError("Run is still stopping; try the replay again shortly") from None
+        except Exception:
+            pass
 
     async def _acquire_run_lock(self, run_id: int):
         """Try to take this process's ownership lock for a run.
@@ -894,6 +918,14 @@ class WorkflowEngine:
         completed steps were actually undone by SAGA compensation are rejected:
         skipping them would leave their side effects reversed.
         """
+        await self._wait_for_active_run_task(run_id)
+        # Another worker process may still be finalizing the failed run. The
+        # advisory lock is the cross-process signal for that window.
+        probe_lock = await self._acquire_run_lock(run_id)
+        if probe_lock is None:
+            raise ValueError("Run is still stopping; try the replay again shortly")
+        await self._release_run_lock(probe_lock, run_id)
+
         result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
         run = result.scalar_one_or_none()
         if not run:
