@@ -25,7 +25,7 @@ A production-ready workflow automation platform with a visual designer, AI-assis
 Instant Workflow is a FastAPI backend with a React frontend and a PostgreSQL database. Users design workflows in the browser, run them manually, by schedule, by webhook, or from portal forms, and follow each run step by step. Human steps pause a run and create tasks for users or groups. Admins manage users, roles, tenants, forms, the service catalog, the CMDB, and integrations from the web UI.
 
 - **Tech Stack**: Python 3.13+ and FastAPI, SQLAlchemy 2.0 (async) and Alembic; React 18 and TypeScript; PostgreSQL 15; optional AI provider (`llama.cpp`, OpenAI, or Anthropic); SMTP; Docker Compose.
-- **Architecture**: One backend service, one frontend service, and PostgreSQL. See the [System Architecture](docs/development/architecture.md) for the diagram, data flow, and database schema.
+- **Architecture**: One backend service, one frontend service, and PostgreSQL by default. Larger installs can add opt-in `worker` and `scheduler` services behind the `scale` profile, a shared Redis rate limiter, and optional S3-compatible object storage. See [Scaling and Enterprise Deployment](#scaling-and-enterprise-deployment-optional-off-by-default) and the [System Architecture](docs/development/architecture.md) for the diagram, data flow, and database schema.
 - **API**: REST endpoints with interactive OpenAPI docs at `/docs` on a running backend. See the [API Reference](docs/development/api-reference.md).
 
 ## Features
@@ -59,6 +59,16 @@ Instant Workflow is a FastAPI backend with a React frontend and a PostgreSQL dat
 - Shared-schema isolation: tenant-owned rows carry `tenant_id`, and content queries are scoped to the caller's tenant.
 - Content is scoped across workflows, runs, forms, CMDB, KB, services, schedules, fields, reports, SQL views, marketplace, custom fields, date targets, and the email log.
 - Users can belong to more than one tenant. Send `X-Tenant-Id` to switch the active tenant; the navbar has a tenant switcher.
+- Large tenants can get a dedicated worker pool (see below); the default keeps one shared pool for all tenants.
+
+### Scaling and Enterprise Deployment (optional, off by default)
+These options let one deployment grow from a small or medium install to separate web, workflow and scheduler capacity, and per-tenant capacity. Defaults do not change for existing installs, and no message broker is needed.
+- **Process roles**: `PROCESS_ROLE` selects what a process runs: `all` (default: HTTP API, run queue worker and scheduler owner in one process), `api`, `worker`, or `scheduler`. Dedicated processes use the same image (`python -m app.process_roles worker|scheduler`). They share the PostgreSQL run queue and advisory locks, so no run or scheduled job runs twice.
+- **Scale profile**: `docker-compose.prod.yml` adds `worker` and `scheduler` services behind the `scale` profile. Set `BACKEND_PROCESS_ROLE=api` so the API process serves HTTP only. Small installs never enable this profile.
+- **Durable run queue and limits**: pending runs are rows in PostgreSQL, claimed with `FOR UPDATE SKIP LOCKED` and a heartbeat. Controls exist for runs per worker (`RUN_WORKER_MAX_CONCURRENT`), per workflow, per tenant, database connections per process (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`) and shutdown drain time.
+- **Per-tenant worker pools**: a worker with `WORKER_TENANT_IDS` claims runs only for those tenants. Shared workers skip tenants listed in `DEDICATED_WORKER_TENANTS`, so a large tenant's load cannot fill the shared queue. Both default to `[]` (one shared pool for all tenants).
+- **Object storage**: files are stored on local disk (`uploads/`, `backend_data/`) by default. `STORAGE_BACKEND=s3` moves new form uploads, task attachments, branding logos and scheduled report exports to an S3-compatible bucket (AWS S3, MinIO, Ceph). Existing local files must be copied to the bucket under the same keys before switching; see the [Production Guide](docs/deployment/production.md).
+- **Intent**: a small or medium install stays a single backend container with local disk. The same code and image grow into separate roles, object storage and dedicated tenant pools only when an install needs them.
 
 ### Marketplace
 - Publish and install workflows and step templates, browse and search, keep a personal My Nodes library, and review a security audit before install.
@@ -123,6 +133,8 @@ See the [Contributor Guide](docs/development/contributor-guide.md) for setup, re
 ## Configuration
 
 Copy `.env.example` to `.env` and set the database URL and optional services (SMTP, webhook secret, AI provider). See the [Configuration Reference](docs/deployment/configuration.md) for all environment variables, and the [Production Guide](docs/deployment/production.md) for a production deployment.
+
+Scaling options are also optional and default to the single-process, local-disk setup: `PROCESS_ROLE`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `WORKER_TENANT_IDS`, `DEDICATED_WORKER_TENANTS`, `STORAGE_BACKEND` and the `S3_*` settings. See [Scaling and Enterprise Deployment](#scaling-and-enterprise-deployment-optional-off-by-default).
 
 ## API
 

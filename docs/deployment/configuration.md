@@ -44,6 +44,8 @@ LLAMA_CPP_MODEL=default
 # PROCESS_ROLE=all          # all | api | worker | scheduler
 # DB_POOL_SIZE=20           # connections per process
 # DB_MAX_OVERFLOW=10        # extra connections above the pool size
+# WORKER_TENANT_IDS=[]      # JSON list: this worker claims only these tenant ids
+# DEDICATED_WORKER_TENANTS=[] # JSON list: shared workers skip these tenant ids
 
 # File storage (optional; default is local disk)
 # STORAGE_BACKEND=local     # local | s3 (AWS S3, MinIO, Ceph, ...)

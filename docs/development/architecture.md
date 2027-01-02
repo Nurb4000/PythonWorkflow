@@ -267,6 +267,15 @@ Flexible data stored as JSON:
 - **Caching:** Redis (optional) for frequently accessed data
 - **Background tasks:** APScheduler for non-blocking operations
 
+### Scaling Architecture (optional, off by default)
+
+Default installs run one backend process (`PROCESS_ROLE=all`) that serves HTTP, runs the workflow queue worker and owns the scheduler. Larger installs can split those duties without a new codebase or a message broker:
+
+- **Process roles:** `PROCESS_ROLE=api|worker|scheduler` (see `app/process_roles.py`). Dedicated roles use the same image, share the PostgreSQL run queue (`FOR UPDATE SKIP LOCKED` plus heartbeats) and the Postgres advisory locks for single run ownership and single scheduler ownership.
+- **Worker pools per tenant:** `WORKER_TENANT_IDS` limits a worker to certain tenants; `DEDICATED_WORKER_TENANTS` makes shared workers skip those tenants. Empty lists keep one shared pool.
+- **File storage:** `app/services/storage.py` stores files on local disk by default (current paths) or in an S3-compatible bucket with `STORAGE_BACKEND=s3`. Form uploads, task attachments, branding logos and scheduled report exports share this layer.
+- **Rate limits and connection pools:** shared Redis rate limiter in production; `DB_POOL_SIZE` and `DB_MAX_OVERFLOW` set connections per process.
+
 ### Frontend
 
 - **Code splitting:** Lazy loading of route components

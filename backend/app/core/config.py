@@ -221,6 +221,32 @@ class Settings(BaseSettings):
     max_concurrent_runs_per_tenant: int = 0
     shutdown_drain_timeout_seconds: float = 30.0
 
+    # Per-tenant worker pools (optional, Phase 3). JSON lists of tenant ids.
+    # worker_tenant_ids: when set (for example [3,4]), this worker claims runs
+    # only for these tenants. dedicated_worker_tenants: on shared workers,
+    # tenants that have their own dedicated workers; shared workers never claim
+    # their runs. Both empty (default) keep one shared pool for all tenants.
+    worker_tenant_ids: List[int] = []
+    dedicated_worker_tenants: List[int] = []
+
+    @field_validator("worker_tenant_ids", "dedicated_worker_tenants")
+    @classmethod
+    def check_worker_tenant_ids(cls, v):
+        values = []
+        for item in v or []:
+            try:
+                tenant_id = int(item)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "WORKER_TENANT_IDS and DEDICATED_WORKER_TENANTS must be JSON lists of positive integers"
+                ) from exc
+            if tenant_id < 1:
+                raise ValueError(
+                    "WORKER_TENANT_IDS and DEDICATED_WORKER_TENANTS must be JSON lists of positive integers"
+                )
+            values.append(tenant_id)
+        return values
+
     # T4.3: size caps for run data (T4.3 runs). A runaway step output or an
     # unbounded chain of merges can bloat the run context and the JSON columns in
     # Postgres. Both limits are measured as UTF-8 bytes of the canonical JSON

@@ -67,6 +67,8 @@ services:
       # "scale" profile, set BACKEND_PROCESS_ROLE=api so the API process serves
       # HTTP only and runs/scheduler jobs move to the worker and scheduler services.
       - PROCESS_ROLE=${BACKEND_PROCESS_ROLE:-all}
+      # Per-tenant pools: shared workers skip these tenant ids (JSON list, default []).
+      - DEDICATED_WORKER_TENANTS=${DEDICATED_WORKER_TENANTS:-[]}
     # Only the frontend is published; reach the API through its /api proxy.
     ports: !reset []
     # Run from the built image only: drop the dev source bind mounts from the base
@@ -108,6 +110,7 @@ services:
       - RATE_LIMITER_BACKEND=redis
       - REDIS_URL=redis://redis:6379/0
       - PROCESS_ROLE=worker
+      - DEDICATED_WORKER_TENANTS=${DEDICATED_WORKER_TENANTS:-[]}
     volumes:
       - uploads_data:/app/uploads
       - backend_data:/app/backend_data
@@ -119,6 +122,43 @@ services:
     command: python -m app.process_roles worker
     restart: unless-stopped
     # The image healthcheck probes the HTTP port; this service has no HTTP server.
+    healthcheck:
+      disable: true
+
+  # Scaling (optional): dedicated worker pool for large tenants. Enable with the
+  # "tenant-dedicated" profile, set WORKER_TENANT_IDS to the tenant ids (JSON
+  # list, e.g. [3]) and list the same ids in DEDICATED_WORKER_TENANTS so shared
+  # workers skip them. Scale replicas or add one service per large tenant.
+  worker-tenant:
+    profiles: ["tenant-dedicated"]
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        INSTALL_DEV: "false"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
+      - DEBUG=False
+      - ENVIRONMENT=production
+      - PYTHONPATH=/app
+      - RATE_LIMITER_BACKEND=redis
+      - REDIS_URL=redis://redis:6379/0
+      - PROCESS_ROLE=worker
+      - WORKER_TENANT_IDS=${WORKER_TENANT_IDS:-[]}
+    volumes:
+      - uploads_data:/app/uploads
+      - backend_data:/app/backend_data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: python -m app.process_roles worker
+    restart: unless-stopped
     healthcheck:
       disable: true
 

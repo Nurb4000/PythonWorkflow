@@ -334,6 +334,14 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   the database queue and the advisory locks, and take no HTTP port. Add more
   `worker` replicas for run concurrency; each worker uses `RUN_WORKER_MAX_CONCURRENT`
   runs (default 4).
+- Per-tenant worker pools (optional): a worker started with `WORKER_TENANT_IDS`
+  as a JSON list (for example `[3]`) claims runs only for those tenants. Shared
+  workers skip tenants listed in `DEDICATED_WORKER_TENANTS` (JSON list, default
+  `[]`), so a large tenant's load cannot fill the shared queue. The
+  `docker-compose.prod.yml` file has a `worker-tenant` service behind the
+  `tenant-dedicated` profile for this. Leave both empty to keep one shared pool
+  for all tenants. A tenant marked dedicated with no running dedicated worker
+  waits in the queue.
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared
   PostgreSQL URL so scheduled jobs run once (the default file-backed store is for a
   single host)

@@ -43,6 +43,7 @@ class RunWorker:
         poll_seconds: float | None = None,
         max_concurrent: int | None = None,
         session_factory=None,
+        tenant_ids: list[int] | None = None,
     ):
         self._engine = engine
         self.worker_id = worker_id or (
@@ -60,6 +61,15 @@ class RunWorker:
             ),
         )
         self._session_factory = session_factory
+        # Per-tenant pools: a dedicated worker claims only its tenants; a shared
+        # worker skips tenants that have dedicated workers. Empty = one shared
+        # pool for all tenants (the default).
+        if tenant_ids is None:
+            tenant_ids = getattr(settings, "worker_tenant_ids", None) or []
+        self._tenant_ids = [int(t) for t in tenant_ids]
+        self._dedicated_tenants = [
+            int(t) for t in (getattr(settings, "dedicated_worker_tenants", None) or [])
+        ]
         self._loop_task: asyncio.Task | None = None
         self._active: dict[int, asyncio.Task] = {}
         self._stopping = False
@@ -163,6 +173,17 @@ class RunWorker:
                 )
                 if excluded:
                     stmt = stmt.where(WorkflowRun.id.notin_(excluded))
+                if self._tenant_ids:
+                    # Dedicated tenant pool: claim only the assigned tenants.
+                    stmt = stmt.where(WorkflowRun.tenant_id.in_(self._tenant_ids))
+                elif self._dedicated_tenants:
+                    # Shared pool: skip tenants served by dedicated workers.
+                    stmt = stmt.where(
+                        or_(
+                            WorkflowRun.tenant_id.is_(None),
+                            WorkflowRun.tenant_id.notin_(self._dedicated_tenants),
+                        )
+                    )
                 try:
                     dialect = db.get_bind().dialect.name
                 except Exception:  # noqa: BLE001 - dialect lookup is best effort
