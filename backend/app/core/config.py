@@ -31,6 +31,21 @@ class Settings(BaseSettings):
             raise ValueError("ENVIRONMENT must be 'development' or 'production'")
         return value
 
+    # Process role (scaling). "all" (default) keeps the current single-process
+    # behavior: HTTP API, run queue worker and scheduler owner in one process.
+    # "api" serves HTTP only, "worker" runs only the run queue worker, and
+    # "scheduler" runs only the scheduler owner (cron, scheduled reports, IMAP
+    # monitor, demo seed). Small and medium installs keep the default.
+    process_role: str = "all"
+
+    @field_validator("process_role")
+    @classmethod
+    def check_process_role(cls, v):
+        value = (v or "all").strip().lower()
+        if value not in ("all", "api", "worker", "scheduler"):
+            raise ValueError("PROCESS_ROLE must be 'all', 'api', 'worker' or 'scheduler'")
+        return value
+
     # Database (PostgreSQL only).
     # L3 fix: no shipped credentials. In deployment DATABASE_URL is provided via
     # environment variable / secret manager (docker-compose sets it); this
@@ -42,6 +57,26 @@ class Settings(BaseSettings):
     def check_database_url(cls, v):
         if not v.startswith('postgresql+asyncpg://'):
             raise ValueError('database_url must start with postgresql+asyncpg:// (SQLite not supported)')
+        return v
+
+    # Database pool size per process. Defaults match the previous fixed values
+    # (20 + 10 overflow). Lower them when many processes share one Postgres
+    # max_connections limit; raise them only with a connection pooler in front.
+    db_pool_size: int = 20
+    db_max_overflow: int = 10
+
+    @field_validator("db_pool_size")
+    @classmethod
+    def check_db_pool_size(cls, v):
+        if v is not None and int(v) < 1:
+            raise ValueError("DB_POOL_SIZE must be at least 1")
+        return v
+
+    @field_validator("db_max_overflow")
+    @classmethod
+    def check_db_max_overflow(cls, v):
+        if v is not None and int(v) < 0:
+            raise ValueError("DB_MAX_OVERFLOW must be 0 or more")
         return v
 
     # CORS
@@ -378,6 +413,16 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def role_runs_workflows(role: str | None) -> bool:
+    """Return True when this process role executes workflow runs."""
+    return (role or "all").strip().lower() in ("all", "worker")
+
+
+def role_runs_scheduler(role: str | None) -> bool:
+    """Return True when this process role can own background jobs."""
+    return (role or "all").strip().lower() in ("all", "scheduler")
 
 
 def validate_startup_config(config: Settings | None = None) -> None:

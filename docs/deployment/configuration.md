@@ -39,6 +39,11 @@ LLAMA_CPP_MODEL=default
 # OPENAI_MODEL=gpt-4o
 # ANTHROPIC_API_KEY=
 # ANTHROPIC_MODEL=claude-sonnet-5-5
+
+# Scaling (optional; defaults keep the single-process setup)
+# PROCESS_ROLE=all          # all | api | worker | scheduler
+# DB_POOL_SIZE=20           # connections per process
+# DB_MAX_OVERFLOW=10        # extra connections above the pool size
 ```
 
 See `.env.example` for the full list of settings. Admin-managed options (SSO,

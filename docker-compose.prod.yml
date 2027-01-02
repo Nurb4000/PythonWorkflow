@@ -63,6 +63,10 @@ services:
       - PYTHONPATH=/app
       - RATE_LIMITER_BACKEND=redis
       - REDIS_URL=redis://redis:6379/0
+      # Scaling: keep "all" (default) for small installs. With the optional
+      # "scale" profile, set BACKEND_PROCESS_ROLE=api so the API process serves
+      # HTTP only and runs/scheduler jobs move to the worker and scheduler services.
+      - PROCESS_ROLE=${BACKEND_PROCESS_ROLE:-all}
     # Only the frontend is published; reach the API through its /api proxy.
     ports: !reset []
     # Run from the built image only: drop the dev source bind mounts from the base
@@ -80,6 +84,79 @@ services:
     # when you need more request concurrency.
     command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BACKEND_WORKERS:-1}"
     restart: unless-stopped
+
+  # Scaling (optional): dedicated workflow worker process. Same image as the
+  # backend, no HTTP server. Enable with the "scale" profile and set
+  # BACKEND_PROCESS_ROLE=api for the backend service. Small and medium installs
+  # never enable this profile; they keep everything in the backend process.
+  worker:
+    profiles: ["scale"]
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        INSTALL_DEV: "false"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
+      - DEBUG=False
+      - ENVIRONMENT=production
+      - PYTHONPATH=/app
+      - RATE_LIMITER_BACKEND=redis
+      - REDIS_URL=redis://redis:6379/0
+      - PROCESS_ROLE=worker
+    volumes:
+      - uploads_data:/app/uploads
+      - backend_data:/app/backend_data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: python -m app.process_roles worker
+    restart: unless-stopped
+    # The image healthcheck probes the HTTP port; this service has no HTTP server.
+    healthcheck:
+      disable: true
+
+  # Scaling (optional): dedicated scheduler owner (cron jobs, scheduled reports,
+  # IMAP monitor, demo seed). Stands by if another process holds the ownership lock.
+  scheduler:
+    profiles: ["scale"]
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        INSTALL_DEV: "false"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SCHEDULER_JOB_STORE_URL=postgresql+psycopg2://${POSTGRES_USER:-workflow_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-workflow_db}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set}
+      - DEBUG=False
+      - ENVIRONMENT=production
+      - PYTHONPATH=/app
+      - RATE_LIMITER_BACKEND=redis
+      - REDIS_URL=redis://redis:6379/0
+      - PROCESS_ROLE=scheduler
+    volumes:
+      - uploads_data:/app/uploads
+      - backend_data:/app/backend_data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: python -m app.process_roles scheduler
+    restart: unless-stopped
+    # The image healthcheck probes the HTTP port; this service has no HTTP server.
+    healthcheck:
+      disable: true
 
   frontend:
     restart: unless-stopped

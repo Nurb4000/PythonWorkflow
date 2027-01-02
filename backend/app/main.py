@@ -1,7 +1,6 @@
 """
 Instant Workflow - Main Application
 """
-import asyncio
 import json
 import logging
 import secrets
@@ -69,50 +68,22 @@ from app.core.api_versioning import (
     LEGACY_SUNSET,
     apply_api_version_headers,
 )
-from app.core.config import settings, validate_startup_config
+from app.core.config import (
+    role_runs_scheduler,
+    role_runs_workflows,
+    settings,
+    validate_startup_config,
+)
 from app.core.database import async_session_factory, close_db, engine, get_db, init_db
+from app.core.logging_config import configure_logging as _configure_logging
 from app.middleware.active_tenant import ActiveTenantMiddleware
 from app.services.rate_limiter import require_api_rate_limit, require_export_rate_limit
 from app.services.scheduler import scheduler_service
 
-
 # E2 / N11: Configure logging — stdout with a configurable level (LOG_LEVEL) and
-# JSON format for production (LOG_FORMAT=json), text for development.
-def _configure_logging() -> None:
-    """Set up root logger (stdout) with the level and formatter from settings."""
-    import sys
-
-    level = getattr(logging, settings.log_level, logging.INFO)
-    root_logger = logging.getLogger()
-    root_logger.setLevel(level)
-
-    # Remove existing stream handlers to avoid duplicates on reload, but keep the
-    # admin log viewer's in-memory capture handler attached (it is registered when
-    # app.api.admin is imported).
-    for handler in root_logger.handlers[:]:
-        if handler.__class__.__name__ == "LogCaptureHandler":
-            continue
-        root_logger.removeHandler(handler)
-
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setLevel(level)
-
-    if settings.log_format == "json":
-        from pythonjsonlogger import jsonlogger
-        formatter = jsonlogger.JsonFormatter(
-            "%(asctime)s %(levelname)s %(name)s %(message)s %(filename)s %(lineno)d",
-            datefmt="%Y-%m-%dT%H:%M:%S%z",
-        )
-    else:
-        formatter = logging.Formatter(
-            "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        )
-
-    handler.setFormatter(formatter)
-    root_logger.addHandler(handler)
-
-
+# JSON format for production (LOG_FORMAT=json), text for development. The
+# implementation lives in app.core.logging_config so dedicated worker and
+# scheduler processes log in the same format.
 _configure_logging()
 logger = logging.getLogger(__name__)
 
@@ -264,7 +235,12 @@ async def _check_migrations() -> None:
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
-    """Initialize database and scheduler on startup; cleanup on shutdown."""
+    """Initialize database and background services based on PROCESS_ROLE.
+
+    PROCESS_ROLE=all (default): API + run queue worker + scheduler owner in one
+    process, as before. PROCESS_ROLE=api: HTTP only. Dedicated worker and
+    scheduler processes use ``python -m app.process_roles``.
+    """
     # Fail fast in production when required settings are missing or unsafe.
     validate_startup_config()
     # Optional OpenTelemetry run/step tracing (OTEL_TRACING_ENABLED=true).
@@ -275,104 +251,68 @@ async def lifespan(fastapi_app: FastAPI):
     except Exception:
         logger.exception("Database initialization failed at startup; check /readiness")
     await create_default_admin()
-    from app.services.email_service import load_smtp_overrides
-    await load_smtp_overrides()
-    # N2: re-apply DB-persisted AI/LLM settings at startup so admin edits
-    # (provider, models, base URLs, API keys) survive restarts instead of
-    # resetting to env defaults.
-    from app.api.system_settings import load_ai_overrides
-    await load_ai_overrides()
-    # G4: re-apply DB-persisted notification channel config + routing at startup
-    # so admin edits (Slack/webhook URLs, per-type channel routing) survive restarts.
-    from app.services.notification_service import apply_routing, load_channel_overrides
-    await load_channel_overrides()
-    try:
-        async with async_session_factory() as db:
-            await apply_routing(db)
-    except Exception:
-        logger.exception("Could not load notification routing at startup; using defaults")
-    # N14: re-apply DB-persisted webhook retry policies + payload redaction config.
-    from app.services.webhook_ops_service import load_webhook_ops_config
-    await load_webhook_ops_config()
-    # M9 fix: re-apply DB-persisted LDAP config (incl. bind password) at startup
-    # so admin edits survive restarts instead of resetting to env defaults.
-    from app.services.ldap_service import load_ldap_overrides
-    await load_ldap_overrides()
-    # T3.4: re-apply DB-persisted OIDC SSO settings (incl. encrypted client secret).
-    from app.services.oidc_service import load_oidc_overrides
-    await load_oidc_overrides()
-    # T3.4: re-apply DB-persisted SAML SSO settings.
-    from app.services.saml_service import load_saml_overrides
-    await load_saml_overrides()
-    # T5.1: seed the in-memory maintenance/read-only flag from persisted settings so
-    # an operator's read-only window survives restarts.
-    from app.services.maintenance_mode import load_maintenance_mode
-    try:
-        async with async_session_factory() as db:
-            await load_maintenance_mode(db)
-    except Exception:
-        logger.exception("Could not load maintenance mode at startup")
+    # Re-apply DB-persisted overrides (SMTP, AI, notifications, webhooks, LDAP,
+    # SSO, maintenance mode). Shared with the dedicated process roles.
+    from app.services.runtime_bootstrap import (
+        load_runtime_overrides,
+        start_background_owner,
+        stop_background_owner,
+    )
+    await load_runtime_overrides()
     from app.services.sql_view_service import sql_view_service
     try:
         async with async_session_factory() as db:
             await sql_view_service.sync_views(db)
     except Exception:
         logger.exception("Could not sync SQL views at startup")
+    role = settings.process_role
+    run_scheduler_owner = role_runs_scheduler(role)
+    run_execution = role_runs_workflows(role)
     # H5: exactly one worker owns the scheduler, scheduled reports, IMAP email
     # monitor and marketplace demo seed. A Postgres advisory lock elects the
-    # owner; standbys take over if the owner exits or loses its lock. Before,
-    # every uvicorn worker ran all of these and duplicated runs/emails/seeds.
+    # owner; standbys take over if the owner exits or loses its lock.
     from app.services.scheduler_leader import scheduler_leader
-
-    async def _start_background_owner() -> None:
-        await scheduler_service.initialize(async_session_factory)
-        # T2.1: register cron jobs for every enabled scheduled report now that the
-        # scheduler is up (mirrors workflow schedules loaded in initialize()).
-        from app.api.scheduled_reports import register_all_schedules
-        async with async_session_factory() as db:
-            await register_all_schedules(db)
-        await scheduler_service.start_email_monitor()
-        asyncio.create_task(seed_marketplace_demos())
-
-    def _stop_background_owner() -> None:
-        try:
-            scheduler_service.stop()
-        except Exception:
-            logger.exception("Failed to stop scheduler after losing ownership")
-
-    scheduler_leader.configure(
-        on_become_owner=_start_background_owner,
-        on_lose_owner=_stop_background_owner,
-    )
-    if await scheduler_leader.start():
-        logger.info("This worker owns the scheduler, email monitor and demo seed")
+    if run_scheduler_owner:
+        scheduler_leader.configure(
+            on_become_owner=start_background_owner,
+            on_lose_owner=stop_background_owner,
+        )
+        if await scheduler_leader.start():
+            logger.info("This worker owns the scheduler, email monitor and demo seed")
+        else:
+            logger.info("Another worker owns background jobs; this worker is standing by")
     else:
-        logger.info("Another worker owns background jobs; this worker is standing by")
+        logger.info("PROCESS_ROLE=%s: background jobs run in a separate process", role)
     # E3/I7: Check migration version at startup (actually runs now)
     await _check_migrations()
-    # Engine findings 1/2: runs left in running/pending by a crashed or
-    # restarted worker are marked failed so they can be replayed or re-run.
-    try:
-        from app.services.workflow_engine import workflow_engine
-        recovered = await workflow_engine.recover_orphaned_runs()
-        if recovered:
-            logger.warning(
-                "Marked %d interrupted workflow run(s) as failed after restart",
-                recovered,
-            )
-    except Exception:
-        logger.exception("Failed to recover orphaned workflow runs at startup")
-    # Durable run queue: each API/worker process polls pending runs and claims
-    # them with FOR UPDATE SKIP LOCKED. Runs stay durable in the database, so a
-    # restart or a crash does not lose queued work.
     from app.services.run_worker import run_worker
-    if settings.run_queue_enabled:
+    if run_execution:
+        # Engine findings 1/2: runs left in running/pending by a crashed or
+        # restarted worker are marked failed so they can be replayed or re-run.
         try:
-            await run_worker.start()
-            logger.info("Run queue worker started (id=%s)", run_worker.worker_id)
+            from app.services.workflow_engine import workflow_engine
+            recovered = await workflow_engine.recover_orphaned_runs()
+            if recovered:
+                logger.warning(
+                    "Marked %d interrupted workflow run(s) as failed after restart",
+                    recovered,
+                )
         except Exception:
-            logger.exception("Failed to start the run queue worker")
-    logger.info("Application started")
+            logger.exception("Failed to recover orphaned workflow runs at startup")
+        # Durable run queue: each worker process polls pending runs and claims
+        # them with FOR UPDATE SKIP LOCKED. Runs stay durable in the database, so
+        # a restart or a crash does not lose queued work.
+        if settings.run_queue_enabled:
+            try:
+                await run_worker.start()
+                logger.info("Run queue worker started (id=%s)", run_worker.worker_id)
+            except Exception:
+                logger.exception("Failed to start the run queue worker")
+        else:
+            logger.info("RUN_QUEUE_ENABLED is false; this process does not claim runs")
+    else:
+        logger.info("PROCESS_ROLE=%s: workflow runs execute in worker processes", role)
+    logger.info("Application started (role=%s)", role)
     yield
     # Graceful shutdown: stop claiming new runs, wait for active runs up to the
     # configured drain timeout, then cancel leftovers (marked failed so they can
@@ -381,25 +321,27 @@ async def lifespan(fastapi_app: FastAPI):
         await run_worker.stop()
     except Exception:
         logger.exception("Failed to stop the run queue worker")
-    try:
-        from app.services.workflow_engine import workflow_engine
-        drained = await workflow_engine.drain_running_runs(
-            timeout=float(settings.shutdown_drain_timeout_seconds)
-        )
-        if drained["cancelled"]:
-            logger.warning(
-                "Shutdown drain timeout: cancelled %d run(s) and marked them failed",
-                drained["cancelled"],
+    if run_execution:
+        try:
+            from app.services.workflow_engine import workflow_engine
+            drained = await workflow_engine.drain_running_runs(
+                timeout=float(settings.shutdown_drain_timeout_seconds)
             )
-        elif drained["waited"]:
-            logger.info("Shutdown drain finished %d run(s)", drained["waited"])
-    except Exception:
-        logger.exception("Failed to drain running workflow runs at shutdown")
-    await scheduler_leader.stop()
-    scheduler_service.stop()
+            if drained["cancelled"]:
+                logger.warning(
+                    "Shutdown drain timeout: cancelled %d run(s) and marked them failed",
+                    drained["cancelled"],
+                )
+            elif drained["waited"]:
+                logger.info("Shutdown drain finished %d run(s)", drained["waited"])
+        except Exception:
+            logger.exception("Failed to drain running workflow runs at shutdown")
+    if run_scheduler_owner:
+        await scheduler_leader.stop()
+        scheduler_service.stop()
     shutdown_tracing()
     await close_db()
-    logger.info("Application stopped")
+    logger.info("Application stopped (role=%s)", role)
 
 
 app = FastAPI(
@@ -899,16 +841,19 @@ async def health_check():
         components["database"] = {"status": "unhealthy", "detail": "database unavailable"}
 
     # Scheduler status
-    try:
-        from app.services.scheduler import scheduler_service
-        active = scheduler_service.get_active_schedules()
-        components["scheduler"] = {
-            "status": "healthy" if scheduler_service._initialized else "degraded",
-            "active_schedules": len(active),
-        }
-    except Exception:
-        logger.exception("Health check: scheduler probe failed")
-        components["scheduler"] = {"status": "unhealthy", "detail": "scheduler unavailable"}
+    if not role_runs_scheduler(settings.process_role):
+        components["scheduler"] = {"status": "healthy", "mode": "separate process"}
+    else:
+        try:
+            from app.services.scheduler import scheduler_service
+            active = scheduler_service.get_active_schedules()
+            components["scheduler"] = {
+                "status": "healthy" if scheduler_service._initialized else "degraded",
+                "active_schedules": len(active),
+            }
+        except Exception:
+            logger.exception("Health check: scheduler probe failed")
+            components["scheduler"] = {"status": "unhealthy", "detail": "scheduler unavailable"}
 
     overall = "healthy" if all(c.get("status") == "healthy" for c in components.values()) else "degraded"
 

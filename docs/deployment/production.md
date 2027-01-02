@@ -309,8 +309,20 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   `MAX_CONCURRENT_RUNS_PER_WORKFLOW` or `MAX_CONCURRENT_RUNS_PER_TENANT`
   (default 0 = unlimited) to limit concurrent runs. If you run several backend
   hosts, also point `SCHEDULER_JOB_STORE_URL` at PostgreSQL (see below).
-- Connection pooling is configured in `backend/app/core/database.py` (`pool_size=20`,
-  `max_overflow=10`)
+- Connection pooling: each process uses `DB_POOL_SIZE` connections (default 20)
+  plus up to `DB_MAX_OVERFLOW` extra connections (default 10). Lower these values
+  when many processes share one Postgres `max_connections` limit.
+- Scaling with separate roles (optional, off by default): `PROCESS_ROLE` selects
+  what a process runs. The default `all` keeps API, run queue worker and scheduler
+  owner in one process, so small and medium installs need no change. For larger
+  installs, start the `scale` profile
+  (`docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile scale up -d`)
+  and set `BACKEND_PROCESS_ROLE=api` in `.env`. The `worker` service runs only
+  the run queue worker, and the `scheduler` service runs only the scheduler owner.
+  Both use the same image (`python -m app.process_roles worker|scheduler`), share
+  the database queue and the advisory locks, and take no HTTP port. Add more
+  `worker` replicas for run concurrency; each worker uses `RUN_WORKER_MAX_CONCURRENT`
+  runs (default 4).
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared
   PostgreSQL URL so scheduled jobs run once (the default file-backed store is for a
   single host)

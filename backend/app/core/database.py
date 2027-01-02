@@ -15,8 +15,8 @@ QUERY_TIMEOUT = getattr(settings, "query_timeout_seconds", 30)
 engine = create_async_engine(
     settings.database_url,
     echo=settings.sql_echo,
-    pool_size=20,
-    max_overflow=10,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
     pool_pre_ping=True,
     pool_recycle=3600,
 )
