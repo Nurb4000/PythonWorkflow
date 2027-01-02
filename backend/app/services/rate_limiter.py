@@ -154,6 +154,25 @@ class MemoryRateLimitStore(RateLimitStore):
         self._requests.clear()
 
 
+def _parse_sentinel_hosts(raw: str) -> list[tuple[str, int]]:
+    """Parse 'host:port,host:port' into a list of (host, port) tuples."""
+    hosts: list[tuple[str, int]] = []
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        host, sep, port = part.rpartition(":")
+        if not sep:
+            host, port = part, "26379"
+        try:
+            port_num = int(port)
+        except ValueError:
+            continue
+        if host:
+            hosts.append((host.strip(), port_num))
+    return hosts
+
+
 class RedisRateLimitStore(RateLimitStore):
     """Redis-backed sliding-window counter for multi-worker deployments.
 
@@ -191,9 +210,42 @@ class RedisRateLimitStore(RateLimitStore):
                 "(pip install redis) and REDIS_URL to be set."
             ) from exc
         url = getattr(settings, "redis_url", None)
+        sentinel_hosts = _parse_sentinel_hosts(
+            getattr(settings, "redis_sentinel_hosts", "") or ""
+        )
+        if sentinel_hosts:
+            from urllib.parse import urlsplit
+
+            from redis.sentinel import Sentinel
+
+            parsed = urlsplit(url) if url else None
+            password = parsed.password if parsed else None
+            username = parsed.username if parsed else None
+            db = 0
+            if parsed is not None and parsed.path and parsed.path != "/":
+                try:
+                    db = int(parsed.path.strip("/"))
+                except ValueError:
+                    db = 0
+            sentinel_password = getattr(settings, "redis_sentinel_password", "") or password
+            sentinel_kwargs = {"password": sentinel_password} if sentinel_password else {}
+            master_kwargs = {}
+            if username:
+                master_kwargs["username"] = username
+            if password:
+                master_kwargs["password"] = password
+            if db:
+                master_kwargs["db"] = db
+            master_name = (getattr(settings, "redis_sentinel_master", "") or "mymaster").strip()
+            sentinel = Sentinel(sentinel_hosts, sentinel_kwargs=sentinel_kwargs)
+            self._client = sentinel.master_for(
+                master_name or "mymaster", redis_class=redis.Redis, **master_kwargs
+            )
+            self._connected = True
+            return
         if not url:
             raise RuntimeError(
-                "rate_limiter_backend='redis' requires REDIS_URL to be set."
+                "rate_limiter_backend='redis' requires REDIS_URL or REDIS_SENTINEL_HOSTS to be set."
             )
         self._client = redis.Redis.from_url(url)
         self._connected = True

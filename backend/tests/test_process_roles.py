@@ -13,6 +13,7 @@ from app.core.config import (
     role_runs_scheduler,
     role_runs_workflows,
     settings,
+    validate_startup_config,
 )
 
 
@@ -46,6 +47,27 @@ def test_role_helpers():
     assert not role_runs_workflows("scheduler") and role_runs_scheduler("scheduler")
     # Missing role falls back to the single-process default.
     assert role_runs_workflows(None) and role_runs_scheduler(None)
+
+
+def test_worker_role_production_skips_scheduler_job_store_check():
+    """Worker roles never start the scheduler, so they need no job store URL."""
+    base = dict(
+        environment="production",
+        debug=False,
+        secret_key="s" * 48,
+        rate_limiter_backend="redis",
+        redis_url="redis://redis:6379/0",
+        cors_origins=["https://workflow.example.com"],
+        frontend_url="https://workflow.example.com",
+        scheduler_job_store_url="sqlite:///backend_data/jobstore.db",
+    )
+    validate_startup_config(Settings(**base, process_role="worker"))
+    # API role serves HTTP only; background jobs run in the scheduler process.
+    validate_startup_config(Settings(**base, process_role="api"))
+    with pytest.raises(RuntimeError, match="SCHEDULER_JOB_STORE_URL"):
+        validate_startup_config(Settings(**base, process_role="scheduler"))
+    with pytest.raises(RuntimeError, match="SCHEDULER_JOB_STORE_URL"):
+        validate_startup_config(Settings(**base, process_role="all"))
 
 
 def test_db_pool_settings_keep_old_defaults_and_validate():

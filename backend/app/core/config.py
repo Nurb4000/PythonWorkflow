@@ -164,6 +164,42 @@ class Settings(BaseSettings):
     #   * redis_url: connection string for rate_limiter_backend="redis" (e.g.
     #     redis://localhost:6379/0). Optional dependency; unused unless backend="redis".
     redis_url: Optional[str] = None
+    #   * Redis Sentinel (high availability, optional). When redis_sentinel_hosts
+    #     is set (comma-separated host:port entries, e.g.
+    #     "sentinel1:26379,sentinel2:26379"), the rate limiter asks Sentinel for
+    #     the master named redis_sentinel_master (default "mymaster") instead of
+    #     connecting to REDIS_URL directly. REDIS_URL becomes optional; its
+    #     username/password/db still apply to the master when set.
+    #     redis_sentinel_password is used for the Sentinel connections themselves
+    #     when they require auth (falls back to the REDIS_URL password).
+    redis_sentinel_hosts: str = ""
+    redis_sentinel_master: str = "mymaster"
+    redis_sentinel_password: str = ""
+
+    @field_validator("redis_sentinel_hosts")
+    @classmethod
+    def check_redis_sentinel_hosts(cls, v):
+        value = (v or "").strip()
+        if not value:
+            return ""
+        for part in value.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            host, sep, port = part.rpartition(":")
+            if not sep or not host:
+                raise ValueError(
+                    "REDIS_SENTINEL_HOSTS must be host:port entries separated by commas"
+                )
+            try:
+                port_num = int(port)
+            except ValueError as exc:
+                raise ValueError(
+                    "REDIS_SENTINEL_HOSTS must be host:port entries separated by commas"
+                ) from exc
+            if port_num < 1 or port_num > 65535:
+                raise ValueError("REDIS_SENTINEL_HOSTS port must be between 1 and 65535")
+        return value
 
     # G7 fix: export alerting. Cap hits (requested/clamped or row count at the
     # 100k hard cap) and export rate-limit hits are pushed through the configured
@@ -511,19 +547,27 @@ def validate_startup_config(config: Settings | None = None) -> None:
     limiter = (getattr(cfg, "rate_limiter_backend", "") or "").strip().lower()
     if limiter != "redis":
         problems.append("RATE_LIMITER_BACKEND must be 'redis' in production")
-    elif not (getattr(cfg, "redis_url", None) or "").strip():
-        problems.append("REDIS_URL must be set when RATE_LIMITER_BACKEND=redis")
+    elif not (getattr(cfg, "redis_url", None) or "").strip() and not (
+        getattr(cfg, "redis_sentinel_hosts", "") or ""
+    ).strip():
+        problems.append(
+            "REDIS_URL must be set when RATE_LIMITER_BACKEND=redis "
+            "(or set REDIS_SENTINEL_HOSTS for Redis Sentinel)"
+        )
     cors = getattr(cfg, "cors_origins", None) or []
     if any(str(origin).strip() == "*" for origin in cors):
         problems.append("CORS_ORIGINS must not contain the wildcard '*'")
     if not (getattr(cfg, "frontend_url", "") or "").strip():
         problems.append("FRONTEND_URL must be set in production")
-    job_store = (getattr(cfg, "scheduler_job_store_url", "") or "").strip()
-    if not job_store or job_store.startswith("sqlite"):
-        problems.append(
-            "SCHEDULER_JOB_STORE_URL must be PostgreSQL or MySQL in production "
-            "(file SQLite is not safe for multiple backend hosts)"
-        )
+    # Worker-only roles never start the scheduler, so they do not need the
+    # shared scheduler job store. API (all) and scheduler roles do.
+    if role_runs_scheduler(getattr(cfg, "process_role", "all")):
+        job_store = (getattr(cfg, "scheduler_job_store_url", "") or "").strip()
+        if not job_store or job_store.startswith("sqlite"):
+            problems.append(
+                "SCHEDULER_JOB_STORE_URL must be PostgreSQL or MySQL in production "
+                "(file SQLite is not safe for multiple backend hosts)"
+            )
     storage_backend = (getattr(cfg, "storage_backend", "local") or "local").strip().lower()
     if storage_backend == "s3" and not (getattr(cfg, "s3_bucket", "") or "").strip():
         problems.append("S3_BUCKET must be set when STORAGE_BACKEND=s3")

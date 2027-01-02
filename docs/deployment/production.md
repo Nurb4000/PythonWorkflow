@@ -342,6 +342,46 @@ CREATE INDEX IF NOT EXISTS idx_ci_items_type_id ON configuration_items (type_id)
   `tenant-dedicated` profile for this. Leave both empty to keep one shared pool
   for all tenants. A tenant marked dedicated with no running dedicated worker
   waits in the queue.
+- Database connection pooler (optional): the `pgbouncer` service behind the
+  `pooler` profile sits in front of PostgreSQL (PgBouncer in session mode, safe
+  with asyncpg prepared statements). Start it with the profile and set
+  `DB_HOST=pgbouncer` (and `DB_PORT=5432`) in `.env`; the backend, worker,
+  scheduler and tenant-worker services then connect through it. Tune
+  `PGBOUNCER_DEFAULT_POOL_SIZE` (default 50), `PGBOUNCER_MAX_CLIENT_CONN`
+  (default 500) and `PGBOUNCER_RESERVE_POOL_SIZE` (default 10). Without the
+  pooler, keep `DB_HOST` unset (default `postgres`) and size `DB_POOL_SIZE` /
+  `DB_MAX_OVERFLOW` so the total stays below Postgres `max_connections`.
+
+## High Availability
+
+The application processes are stateless: run several API workers (behind a load
+balancer) and several `worker` replicas. The Postgres advisory locks, durable
+run queue and shared Redis rate limiter prevent duplicate work and duplicated
+limits. The data stores themselves are single points in the bundled compose
+file; use the following options for a highly available install:
+
+- **PostgreSQL**: use a managed HA PostgreSQL service or your own HA setup
+  (for example Patroni with a proxy/load-balanced endpoint). Point both
+  `DATABASE_URL` and `SCHEDULER_JOB_STORE_URL` at the same HA endpoint. The
+  compose file does not bundle Postgres replication or failover. `/readiness`
+  returns 503 when the database is unreachable, so a load balancer stops
+  routing to an instance with a lost connection.
+- **Redis**: the shared rate limiter supports Redis Sentinel. Set
+  `REDIS_SENTINEL_HOSTS` to comma-separated `host:port` entries (for example
+  `sentinel1:26379,sentinel2:26379`) and `REDIS_SENTINEL_MASTER` (default
+  `mymaster`); `REDIS_URL` becomes optional, but its username, password and
+  database index still apply to the master. Use `REDIS_SENTINEL_PASSWORD` when
+  the Sentinel nodes need their own auth. The production check accepts
+  Sentinel instead of `REDIS_URL`. The bundled compose Redis is a single
+  instance; use Sentinel or a managed Redis endpoint for HA.
+- **Object storage**: keep `STORAGE_BACKEND=local` only when all API and worker
+  processes share the same `uploads/` and `backend_data/` volumes on one host.
+  For multiple hosts, use `STORAGE_BACKEND=s3` with a replicated/versioned
+  bucket. Back up the bucket with bucket versioning or replication;
+  `scripts/backup.sh` only covers the local volumes and the database.
+- **Shared rate limits and sessions**: JWTs are validated without server-side
+  session state, so load-balanced API workers need no sticky sessions. All
+  workers must share Redis (or Sentinel) for rate limits.
 - For more than one backend host, point `SCHEDULER_JOB_STORE_URL` at a shared
   PostgreSQL URL so scheduled jobs run once (the default file-backed store is for a
   single host)

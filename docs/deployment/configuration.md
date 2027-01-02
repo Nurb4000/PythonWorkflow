@@ -47,6 +47,18 @@ LLAMA_CPP_MODEL=default
 # WORKER_TENANT_IDS=[]      # JSON list: this worker claims only these tenant ids
 # DEDICATED_WORKER_TENANTS=[] # JSON list: shared workers skip these tenant ids
 
+# Connection pooler (optional, with the "pooler" profile and PgBouncer service)
+# DB_HOST=pgbouncer          # compose URL host, default postgres
+# DB_PORT=5432
+# PGBOUNCER_DEFAULT_POOL_SIZE=50
+# PGBOUNCER_MAX_CLIENT_CONN=500
+# PGBOUNCER_RESERVE_POOL_SIZE=10
+
+# Redis Sentinel (optional high availability for rate limits)
+# REDIS_SENTINEL_HOSTS=sentinel1:26379,sentinel2:26379
+# REDIS_SENTINEL_MASTER=mymaster
+# REDIS_SENTINEL_PASSWORD=
+
 # File storage (optional; default is local disk)
 # STORAGE_BACKEND=local     # local | s3 (AWS S3, MinIO, Ceph, ...)
 # S3_BUCKET=
@@ -69,5 +81,7 @@ backend validates its configuration at startup and fails fast with one error
 message that lists every problem: `DEBUG` must be `False`, `SECRET_KEY` must be
 at least 32 characters, `RATE_LIMITER_BACKEND` must be `redis` with `REDIS_URL`
 set, `CORS_ORIGINS` must not contain `*`, `FRONTEND_URL` must be set and
-`SCHEDULER_JOB_STORE_URL` must be PostgreSQL or MySQL (file SQLite is rejected). `docker-compose.prod.yml`
+`SCHEDULER_JOB_STORE_URL` must be PostgreSQL or MySQL (file SQLite is rejected).
+When `REDIS_SENTINEL_HOSTS` is set, it replaces `REDIS_URL` for the production
+Redis check. `docker-compose.prod.yml`
 sets `ENVIRONMENT=production`; local development skips these checks.
